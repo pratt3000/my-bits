@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "runtime": "plethora-bit@2",
+  "entry": "main.js",
+  "title": "Gridburn",
+  "description": "Street racing across Port Calder, an open harbor city soaked in violet dusk. Win circuits, sprints and speed gates, drift the wet avenues, burn boost, bend time with Focus, and shake Harbor Patrol through roadblocks, spike strips, rammers and a searchlight helicopter. Build six cars and climb an eight-driver ladder.",
+  "tags": ["racing", "3d", "cars", "open-world", "police-chase", "arcade", "drift", "game", "leaderboard", "singleplayer"],
+  "permissions": ["audio", "backgroundMusic", "haptics", "storage"],
+  "dependencies": ["three@0.164.1"],
+  "display": "fullscreen",
+  "onboarding": { "kind": "immersive", "version": 1 },
+  "memory": {
+    "local": { "garage": {} },
+    "records": {
+      "chase_bounty": {
+        "label": "Biggest Escape", "valueType": "number", "order": "desc", "format": "integer",
+        "periods": ["daily", "weekly", "all_time"], "scopes": ["global", "following"], "dedupe": "best_per_user"
+      },
+      "ring_time": {
+        "label": "Harbor Ring Lap", "valueType": "duration_ms", "order": "asc", "format": "timer",
+        "periods": ["daily", "weekly", "all_time"], "scopes": ["global", "following"], "dedupe": "best_per_user"
+      }
+    }
+  }
+}

@@ -47,6 +47,7 @@ objects built to the `plethora-bit@2` agent contract.
 | [`first-rakhi/`](first-rakhi)           | Tear a strip from a woven sari, thread by thread, and bind a cut with it. |
 | [`cats-cradle/`](cats-cradle)           | The string game that needs two people — take the figure out of the other hands. |
 | [`waveflow/`](waveflow)                 | XY performance pad — 25 synth voices, pitch up the screen, timbre across it. |
+| [`gridburn/`](gridburn)                 | An open-city street racer — win events, outrun the patrol, climb the ladder. |
 
 ### Rakshabandhan set
 

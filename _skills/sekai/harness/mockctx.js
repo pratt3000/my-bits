@@ -55,6 +55,8 @@
     dpr: DPR,
     nativeDpr: window.devicePixelRatio || 1,
     safeArea: window.__safeArea || { top: 47, bottom: 34, left: 0, right: 0 },
+    // Full-screen bits also get the insets moved in past the logo button.
+    contentSafeArea: window.__contentSafeArea || { top: 47, bottom: 108.5, left: 0, right: 0 },
     manifest: window.__manifest || {},
     runtime: { version: "plethora-bit@2", schemaVersion: 1 },
     capabilities: Object.assign(
@@ -131,6 +133,26 @@
     },
 
     onFrame(cb) { frameCbs.push(cb); },
+    onResize(cb, opts) {
+      const fire = () => cb({ width: rect().w, height: rect().h, dpr: DPR, nativeDpr: window.devicePixelRatio || 1,
+        safeArea: ctx.safeArea, contentSafeArea: ctx.contentSafeArea });
+      window.addEventListener("resize", fire);
+      if (opts && opts.immediate) fire();
+      return () => window.removeEventListener("resize", fire);
+    },
+    game: {
+      stopwatch(o) {
+        let acc = (o && o.elapsedMs) || 0, t0 = null;
+        const now = () => acc + (t0 == null ? 0 : performance.now() - t0);
+        return {
+          start() { if (t0 != null) return false; t0 = performance.now(); return true; },
+          pause() { if (t0 == null) return false; acc = now(); t0 = null; return true; },
+          reset(ms) { acc = ms || 0; t0 = null; return true; },
+          get elapsedMs() { return now(); }, get running() { return t0 != null; }, get active() { return t0 != null; },
+          snapshot() { return { elapsedMs: now(), running: t0 != null, active: t0 != null }; }, destroy() { return true; }
+        };
+      }
+    },
     raf(cb) { frameCbs.push(cb); },
 
     timeout(fn, ms) {
@@ -180,7 +202,7 @@
       };
       const handle = Object.create(api);
       handle.stop = () => { state = "stopped"; note("music.stop"); };
-      api.play = async (o) => { state = "playing"; note("music.play", o); return handle; };
+      api.play = (o) => { state = "playing"; note("music.play", o); return handle; };
       api.start = api.play;
       return api;
     })(),
@@ -224,15 +246,18 @@
     memory: {
       local(id) {
         return {
-          async get() { return store.has("mem:" + id) ? JSON.parse(store.get("mem:" + id)) : null; },
-          async set(v) { store.set("mem:" + id, JSON.stringify(v)); return { ok: true }; }
+          async get() { return { value: store.has("mem:" + id) ? JSON.parse(store.get("mem:" + id)) : null, updatedAt: null }; },
+          async set(v) { store.set("mem:" + id, JSON.stringify(v)); return { value: v, updatedAt: new Date().toISOString() }; }
         };
       },
       record(id) {
         return {
           async submit(v, o) { note("record.submit", id, { v, o }); return { ok: true, accepted: true }; },
           async leaderboard() {
-            return { entries: [
+            return { viewerRank: { rank: 2, value: 7, displayLabel: "7" }, totalRanked: 2, rows: [
+              { rank: 1, value: 11, displayLabel: "11", username: "asha" },
+              { rank: 2, value: 7, displayLabel: "7", username: "rohan" }
+            ], entries: [
               { rank: 1, value: 11, label: "11", user: { handle: "asha" } },
               { rank: 2, value: 7, label: "7", user: { handle: "rohan" }, self: true }
             ] };
