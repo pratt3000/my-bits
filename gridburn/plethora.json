@@ -3,7 +3,7 @@
   "runtime": "plethora-bit@2",
   "entry": "main.js",
   "title": "Gridburn",
-  "description": "Street racing across Port Calder, an open harbor city soaked in violet dusk. Win circuits, sprints and speed gates, drift the wet avenues, burn boost, bend time with Focus, and shake Harbor Patrol through roadblocks, spike strips, rammers and a searchlight helicopter. Build six cars and climb an eight-driver ladder.",
+  "description": "Open-city street racing in Port Calder at golden hour. Win circuits, sprints, drift runs and knockouts, burn boost, bend time with Focus, and shake Harbor Patrol through roadblocks, spikes, rammers and a helicopter. Tune and paint six cars, take jobs, smash billboards, beat speed traps, and take prizes from eight ladder rivals.",
   "tags": ["racing", "3d", "cars", "open-world", "police-chase", "arcade", "drift", "game", "leaderboard", "singleplayer"],
   "permissions": ["audio", "backgroundMusic", "haptics", "storage"],
   "dependencies": ["three@0.164.1"],
