@@ -1,0 +1,10 @@
+import fs from 'fs';import zlib from 'zlib';import sharp from 'sharp';
+const K=['harrow','stiletto','monsoon','wasp'],out=[],meta={};const u16=a=>{const lo=Buffer.alloc(a.length),hi=Buffer.alloc(a.length);a.forEach((v,i)=>{lo[i]=v&255;hi[i]=v>>8;});return[hi,lo];};const zz=v=>v<0?-2*v-1:2*v,dl=a=>{let p=0;return a.map(v=>{const d=zz(v-p);p=v;return d&65535;});};
+function enc(o){const n=o.n,lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(let i=0;i<n*3;i++){lo[i%3]=Math.min(lo[i%3],o.pos[i]);hi[i%3]=Math.max(hi[i%3],o.pos[i]);}const q=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/8191,S=[];for(let k=0;k<3;k++)S.push(...u16(dl(Array.from({length:n},(_,i)=>Math.round((o.pos[i*3+k]-lo[k])/q)))));
+ const ox=[],oy=[];for(let i=0;i<n;i++){let [x,y,z]=o.nor.slice(i*3,i*3+3);const s=Math.abs(x)+Math.abs(y)+Math.abs(z)||1;x/=s;y/=s;z/=s;if(y<0){const a=(1-Math.abs(z))*(x<0?-1:1),b=(1-Math.abs(x))*(z<0?-1:1);x=a;z=b;}ox.push(Math.round((x*.5+.5)*254));oy.push(Math.round((z*.5+.5)*254));}
+ const b8=a=>{let p=0;return Buffer.from(a.map(v=>{const d=(v-p)&255;p=v;return d;}));};S.push(b8(ox),b8(oy),b8(o.part),b8(o.ao.map(v=>v>>3<<3)));let hw=0;S.push(...u16(o.idx.map(i=>{const c=hw-i;if(i===hw)hw++;return c;})));S.push(...u16(dl(o.lod)));out.push(...S);return[n,o.idx.length,o.lod.length,...lo.map(v=>+v.toFixed(5)),+q.toPrecision(7)];}
+for(const k of K)meta[k]=enc(JSON.parse(fs.readFileSync(`../baked/${k}.json`)).body);
+const mesh=Buffer.concat(out),hq=fs.readFileSync('height.q'),raw=Buffer.concat([mesh,hq]),def=zlib.deflateRawSync(raw,{level:9,memLevel:9});
+const T=[];for(const [f,sz,q] of [['rocky_terrain_02',512,66],['aerial_rocks_04',512,62],['rock_face_03',512,66],['snow_02',256,60]])T.push(await sharp(`ph/${f}.jpg`).resize(sz,sz).webp({quality:q,effort:6}).toBuffer());
+const all=Buffer.concat([def,...T]);console.log('mesh',mesh.length,'def',def.length,'tex',T.map(t=>t.length),'b64',Math.ceil(all.length*4/3));
+fs.writeFileSync('data.json',JSON.stringify({seg:[def.length,...T.map(t=>t.length)],raw:raw.length,mesh:mesh.length,meta,b64:all.toString('base64')}));

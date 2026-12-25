@@ -48,6 +48,7 @@ objects built to the `plethora-bit@2` agent contract.
 | [`cats-cradle/`](cats-cradle)           | The string game that needs two people — take the figure out of the other hands. |
 | [`waveflow/`](waveflow)                 | XY performance pad — 25 synth voices, pitch up the screen, timbre across it. |
 | [`gridburn/`](gridburn)                 | An open-city street racer — win events, outrun the patrol, climb the ladder. |
+| [`machline/`](machline)                 | Low-level jet flying through mountains, a tunnel, a city and a fjord. |
 
 ### Rakshabandhan set
 

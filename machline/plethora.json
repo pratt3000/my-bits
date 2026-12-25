@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "runtime": "plethora-bit@2",
+  "entry": "main.js",
+  "title": "Machline",
+  "description": "Low-level jet flying through twenty-five kilometres of rain-carved mountains, a tunnel, a city and a fjord. Race the river, roll through a gap thinner than your wings, hunt drones over the lake, and slip under the radar to hit a dam. Fly low to feed the afterburner.",
+  "tags": ["flying", "jets", "3d", "racing", "action", "arcade", "dogfight", "game", "leaderboard", "singleplayer"],
+  "permissions": ["audio", "backgroundMusic", "haptics", "storage"],
+  "dependencies": ["three@0.164.1"],
+  "display": "fullscreen",
+  "onboarding": { "kind": "immersive", "version": 1 },
+  "memory": {
+    "local": { "logbook": {} },
+    "records": {
+      "line_time": { "label": "Machline Run", "valueType": "duration_ms", "order": "asc", "format": "timer", "periods": ["daily", "weekly", "all_time"], "scopes": ["global", "following"], "dedupe": "best_per_user" },
+      "style_score": { "label": "Style Score", "valueType": "number", "order": "desc", "format": "integer", "periods": ["daily", "weekly", "all_time"], "scopes": ["global", "following"], "dedupe": "best_per_user" }
+    }
+  }
+}
