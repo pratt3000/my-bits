@@ -476,7 +476,7 @@
       slab("n", 26, 1.6, 6.4, 0, 4.3, 0.16, "sandstone", T({ col: STONE_A })); slab("n", 26, 2.1, 5.9, 0, 3.8, 0.22, "wood", T({ col: [0.78, 0.7, 0.64] }));
       for (const yy of [0.6, 1.9, 3.2]) slab("n", 26, 2.1, 5.9, yy - 0.07, yy + 0.07, 0.26, "metal", T({ col: [0.4, 0.4, 0.43] }));
       crate(11, 21, 1.5, 1.3); crate(12.5, 21.3, 1.0, 1.0, 0, [0.9, 0.85, 0.8]); crate(-12, 19.5, 1.3);
-      prop("cart", 16.5, 0, 22.8, 0.5, {}); prop("palm", -15.8, 0, 23.6, 0, { h: 7.4, seed: 2 }); prop("palm", 21.4, 0, 23.4, 0, { h: 8.6, seed: 5 });
+      prop("cart", 16.5, 0, 22.8, 0.5, {}); prop("palm", -15.8, 0, 23.6, 0, { h: 7.8, seed: 2 }); prop("palm", 21.4, 0, 23.4, 0, { h: 9.4, seed: 5 }); prop("palm", -14.2, 0, 24.6, 0, { h: 5.6, seed: 8 });
       box("sandstone", -16.6, 0, 22.8, -15.0, 0.45, 24.4, { surf: "stone", col: SAND, showTop: true }); box("sandstone", 20.6, 0, 22.6, 22.2, 0.45, 24.2, { surf: "stone", col: SAND, showTop: true });   // planters
 
       // ---- dressing: the Blue Alley, the Steps, the well court ----
@@ -517,23 +517,64 @@
       prop("sacks", -2.6, 0, -2.4, 0.3, { n: 5, seed: 5 }); prop("sacks", 12.2, 0, -2.2, 1.2, { n: 4, seed: 7 }); prop("barrels", 12.4, 0, 7.6, 0, { n: 3, seed: 12 });
 
       // ---- the town beyond the walls: roofs, a tower, nothing anyone can reach ----
-      const far = (x0, z0, x1, z1, h, col) => box("plaster", x0, 0, z0, x1, h, z1, { col, collide: false, lm: false, clip: false, cut: false, faces: 0b110011, far: true });
+      // Each is a block with a parapet, windows and shutters on every side, and a roof somebody uses.
+      const hsh = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+      let farN = 0;
+      const far = (x0, z0, x1, z1, h, col) => {
+        const O = { collide: false, lm: false, clip: false, cut: false }, id = ++farN;
+        box("plaster", x0, 0, z0, x1, h, z1, Object.assign({ col, faces: 0b110011, far: true }, O));
+        box("plaster", x0 - 0.14, h - 0.34, z0 - 0.14, x1 + 0.14, h - 0.04, z1 + 0.14, Object.assign({ col: [col[0] * 0.86, col[1] * 0.84, col[2] * 0.8] }, O));
+        box("plaster", x0 + 0.5, h - 0.04, z0 + 0.5, x1 - 0.5, h + 0.02, z1 - 0.5, Object.assign({ col: [col[0] * 0.8, col[1] * 0.78, col[2] * 0.74] }, O));
+        let k = 0;
+        for (const [ax, c0, c1, plane, out] of [["x", x0, x1, z0, -1], ["x", x0, x1, z1, 1], ["z", z0, z1, x0, -1], ["z", z0, z1, x1, 1]]) {
+          const n = Math.max(1, Math.floor((c1 - c0) / 3.4));
+          for (let row = 0; row < 2; row++) for (let i = 0; i < n; i++) {
+            const rr2 = hsh(id * 31 + (k++) * 7.3); if (rr2 < 0.28) continue;
+            const c = c0 + (i + 0.5) * (c1 - c0) / n + (hsh(id + k) - 0.5) * 0.6, y = (row ? h * 0.66 : h * 0.34) + (hsh(id * 3 + k) - 0.5) * 0.5, w2 = 0.36 + hsh(k + id) * 0.14, hh = 0.55 + hsh(k * 3 + id) * 0.2, p0 = plane + out * 0.01, p1 = plane + out * 0.07;
+            const shut = rr2 > 0.72, m2 = shut ? "wood" : "dark", cc = shut ? (hsh(k) > 0.5 ? [0.5, 0.8, 0.75] : [1.1, 0.75, 0.5]) : undefined;
+            if (ax === "x") box(m2, c - w2, y - hh, Math.min(p0, p1), c + w2, y + hh, Math.max(p0, p1), Object.assign({ col: cc }, O));
+            else box(m2, Math.min(p0, p1), y - hh, c - w2, Math.max(p0, p1), y + hh, c + w2, Object.assign({ col: cc }, O));
+          }
+        }
+        prop("roofkit", (x0 + x1) / 2, h, (z0 + z1) / 2, 0, { hx: (x1 - x0) / 2 - 0.9, hz: (z1 - z0) / 2 - 0.9, seed: id * 13 + 5, far: true });
+      };
       far(27.5, -30, 36, -12, 11.5, PALE); far(28, -10, 40, 6, 9.6, OCHRE); far(27.5, 8, 34, 24, 12.2, CREAM); far(30, -44, 44, -32, 14, ROSE);
       far(-8, -42, 10, -30.5, 10.4, CREAM); far(12, -40, 26, -30.5, 12.6, PALE); far(-30, -46, -12, -34, 11.8, OCHRE); far(-40, -30, -28, -12, 12.8, PALE);
       far(-38, -10, -27.5, 8, 10.6, ROSE); far(-36, 10, -27.5, 28, 13, CREAM); far(-24, 29.5, -6, 40, 9.2, OCHRE); far(8, 29.5, 30, 42, 10.2, PALE); far(-4, 34, 6, 46, 13.5, ROSE);
+      for (const [x, y, z, hx, hz, seed] of [[21.5, 7, 28.5, 5, 1.6, 91], [9, 6.4, 5, 4, 3, 92], [-22.5, 7, 6, 2.4, 5, 93], [27, 7, -4, 1.2, 6, 94]]) prop("roofkit", x, y, z, 0, { hx, hz, seed, far: true });
       prop("tower", 31, 0, -37, 0, { h: 24 }); prop("dome", -33, 12.8, -21, 0, { r: 2.6 }); prop("dome", 36, 14, -38, 0, { r: 3.0 });
-      for (const [x, z, h, seed] of [[30, 16, 11, 11], [-30, -2, 10.5, 12], [20, -33, 12, 13], [-14, -36, 11, 14], [-10, 32, 10, 15], [33, -4, 12, 16]]) prop("palm", x, 0, z, 0, { h, seed, far: true });
+      for (const [x, z, h, seed] of [[30, 16, 15, 11], [-30, -2, 14.5, 12], [20, -33, 16, 13], [-14, -36, 15, 14], [-10, 32, 13.5, 15], [33, -4, 15.5, 16], [26.8, 27, 14, 17], [-27.2, -27, 16.5, 18]]) prop("palm", x, 0, z, 0, { h, seed, far: true });
 
       // ---- the vats ----
       const VATS = [];
       for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) VATS.push([-1.5 + i * 3.6, -9.6 - k * 3.4, 1.35, [0, 1, 2, 1, 3, 0, 2, 0, 1][i * 3 + k]]);
+      // Years of dye have gone into the stone: deep inside each vat, over its lip, and in runs down the outside.
+      const DYE_RGB = [[0.09, 0.17, 0.5], [0.86, 0.56, 0.1], [0.58, 0.13, 0.08], [0.88, 0.84, 0.74]];
+      const tintOf = (d, k) => { const c = DYE_RGB[d], m = Math.max(c[0], c[1], c[2]); return [1 + (c[0] / m * 1.12 - 1) * k, 1 + (c[1] / m * 1.12 - 1) * k, 1 + (c[2] / m * 1.12 - 1) * k]; };
+      const stains = [];
       for (const [vx, vz, vr, dye] of VATS) {
-        tube("limestone", vx, vz, vr + 0.3, 0, 0.3, { seg: 22 });
-        ring("limestone", vx, vz, vr, vr + 0.3, 0.3, { seg: 22 });
-        tube("limestone", vx, vz, vr, 0.02, 0.3, { seg: 22, inside: true });
+        tube("limestone", vx, vz, vr + 0.3, 0, 0.3, { seg: 32, col: tintOf(dye, 0.3) });
+        ring("limestone", vx, vz, vr, vr + 0.3, 0.3, { seg: 32, col: tintOf(dye, 0.55) });
+        tube("limestone", vx, vz, vr, 0.02, 0.3, { seg: 32, inside: true, col: tintOf(dye, 0.9) });
+        // Splashes and puddles round each one, and drips where cloth was carried away.
+        for (let i = 0; i < 6; i++) { const a = hsh(vx * 3.1 + vz * 1.7 + i * 9.7) * TAU, d = vr + 0.35 + hsh(vx + vz * 2.3 + i * 5.1) * 1.1; stains.push({ x: vx + Math.cos(a) * d, z: vz + Math.sin(a) * d, r: 0.3 + hsh(i * 3.3 + vx - vz) * 0.75, dye, rot: a * 3 }); }
         colliders.push({ t: 1, x: vx, z: vz, r0: vr, r1: vr + 0.3, y0: 0, y1: 0.3, surf: SURF.stone, stand: true });
         colliders.push({ t: 2, x: vx, z: vz, r: vr, y: -0.15, surf: SURF.water });
         prop("dye", vx, 0.12, vz, 0, { r: vr, dye });
+      }
+
+      // A trail of drips from the vats to the drying racks and the pigment store, and under the cloth lines of Long.
+      for (let i = 0; i < 16; i++) stains.push({ x: -2 + hsh(i * 7.7) * 13, z: -24.5 + hsh(i * 3.9 + 2) * 7.5, r: 0.18 + hsh(i * 1.3) * 0.5, dye: (i * 7) % 3, rot: i });
+      for (let i = 0; i < 14; i++) stains.push({ x: 18.6 + hsh(i * 5.3 + 1) * 5.8, z: -16 + hsh(i * 2.9 + 4) * 29, r: 0.16 + hsh(i * 4.1) * 0.42, dye: (i * 5) % 3, rot: i * 2 });
+      // The working floor in front of the pigment store is marked out in old yellow paint: this is where the charge goes.
+      {
+        const S = { x0: -1, z0: -26.5, x1: 13, z1: -18.5 }, L = 1.7, W = 0.15, Y = 0.012, O = { col: [1.45, 1.05, 0.4], collide: false, lm: false, clip: false, cut: false };
+        for (const [cx, cz, sx, sz] of [[S.x0, S.z0, 1, 1], [S.x1, S.z0, -1, 1], [S.x0, S.z1, 1, -1], [S.x1, S.z1, -1, -1]]) {
+          box("plaster", Math.min(cx, cx + sx * L), 0, Math.min(cz, cz + sz * W), Math.max(cx, cx + sx * L), Y, Math.max(cz, cz + sz * W), O);
+          box("plaster", Math.min(cx, cx + sx * W), 0, Math.min(cz, cz + sz * L), Math.max(cx, cx + sx * W), Y, Math.max(cz, cz + sz * L), O);
+        }
+        for (let x = S.x0 + 3.1; x < S.x1 - 2.6; x += 2.5) box("plaster", x, 0, S.z1 - W, x + 1.2, Y, S.z1, O);
+        for (let z = S.z0 + 2.4; z < S.z1 - 2; z += 2.5) { box("plaster", S.x0, 0, z, S.x0 + W, Y, z + 1.2, O); box("plaster", S.x1 - W, 0, z, S.x1, Y, z + 1.2, O); }
       }
 
       // Light, in the units both the baker and the shaders use: sun irradiance at normal incidence
@@ -553,7 +594,7 @@
       const ALBEDO = { plaster: [0.74, 0.71, 0.64], sandstone: [0.62, 0.53, 0.4], paving: [0.5, 0.45, 0.37], yardstone: [0.55, 0.5, 0.42], tile: [0.46, 0.25, 0.16], wood: [0.3, 0.21, 0.13], limestone: [0.66, 0.64, 0.58], metal: [0.3, 0.3, 0.32], dark: [0.02, 0.02, 0.02] };
 
       return Object.assign(finalize(), {
-        colliders, props, decals, SURF, LIGHT, skyRadiance, ALBEDO,
+        colliders, props, decals, stains, DYE_RGB, SURF, LIGHT, skyRadiance, ALBEDO,
         probes: { x0: -26, y0: 0.35, z0: -32, dx: 2, dy: 1.45, dz: 2, nx: 27, ny: 5, nz: 31 },
         bounds: { x0: -27, z0: -33, x1: 27, z1: 28, y1: 9 },
         sun: LIGHT.sun,

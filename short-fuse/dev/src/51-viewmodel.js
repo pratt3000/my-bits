@@ -10,7 +10,7 @@
     const rr = (x0, y0, x1, y1, r, n) => { const out = [], k = n || 3; const corner = (cx, cy, a0) => { for (let i = 0; i <= k; i++) { const a = a0 + (i / k) * PI / 2; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } }; corner(x1 - r, y0 + r, -PI / 2); corner(x1 - r, y1 - r, 0); corner(x0 + r, y1 - r, PI / 2); corner(x0 + r, y0 + r, PI); return out; };
     const scaleP = (p, sx, sy, ox, oy) => p.map(q => [q[0] * sx + (ox || 0), q[1] * sy + (oy || 0)]);
     const vmMat = () => dynMaterial({ vcol: true, vmat: true, vm: true });
-    const LOOKS = [[[0.31, 0.235, 0.16], [0.44, 0.41, 0.32]], [[0.055, 0.057, 0.063], [0.085, 0.11, 0.19]]];     // glove and sleeve. Raiders: worn tan leather, khaki. Wardens: black, navy.
+    const LOOKS = [[[0.31, 0.235, 0.16], [0.33, 0.115, 0.075]], [[0.075, 0.078, 0.086], [0.1, 0.14, 0.26]]];     // glove and sleeve. Raiders: worn tan leather, khaki. Wardens: black, navy.
 
     // A right hand in a glove: wrist at the origin, fingers along -z, palm facing -y, thumb towards -x.
     // o.curl = how far the three joints of the fingers bend towards the palm, o.per = that, scaled per finger
@@ -69,8 +69,8 @@
       stepTo(0, 0.014); stepTo(0.2, 0.014); stepTo(0.55, 0.016); stepTo(0.85, 0.018); stepTo(1, 0.03); stepTo(1, 0.05); stepTo(1, 0.08); stepTo(1, 0.12); stepTo(1, 0.16);
       // The glove's cuff runs up under the sleeve; the sleeve ends in a hem that stands a little proud.
       g.color(glove[0] * 0.9, glove[1] * 0.9, glove[2] * 0.9).mat(0.62, 0).tube(P.slice(0, 5), [0.0272, 0.0286, 0.0296, 0.03, 0.03], 12);
-      g.color(cuff[0] * 0.78, cuff[1] * 0.78, cuff[2] * 0.78).mat(0.9, -2).tube([P[2], P[3]], [0.0343, 0.0352], 12);
-      g.color(cuff).mat(0.92, -2).tube(P.slice(2), [0.0335, 0.0344, 0.0332, 0.036, 0.0352, 0.039, 0.043, 0.047], 14);
+      g.color(cuff[0] * 0.78, cuff[1] * 0.78, cuff[2] * 0.78).mat(0.9, -2).tube([P[2], P[3]], [0.0343, 0.0352], 18);
+      g.color(cuff).mat(0.92, -2).tube(P.slice(2), [0.0335, 0.0344, 0.0338, 0.0352, 0.0366, 0.039, 0.043, 0.047], 18);
       return g.build();
     }
 
@@ -137,20 +137,20 @@
         bolt.color(STEEL_L).mat(0.3, 1).cbox(0.005, 0.03, -0.135, 0.0188, 0.048, -0.06, 0.002); 
         bolt.at(0.0188, 0.038, -0.108, PI / 2, 0, 0).rod(0, 0, 0, 0.022, 0.0045, 8).at(0, 0, 0);
         return { body: b, mag, bolt, muzzle: [0, 0.012, -0.72], port: [0.03, 0.04, -0.1], boltTravel: 0.075,
-          pose: { pos: [0.07, -0.128, -0.2], rot: [0.03, 0.075, 0.03] }, grip: [-0.012, 0.022, 1.2], support: ["guard", 0, -0.032, -0.31], magAt: [0, -0.215, -0.15] };
+          pose: { pos: [0.08, -0.154, -0.225], rot: [-0.018, 0.092, 0.045] }, grip: [-0.012, 0.022, 1.2], support: ["guard", 0, -0.032, -0.31], magAt: [0, -0.215, -0.15] };
       },
       // The Wardens' rifle: aluminium and polymer, a flat top, a round handguard.
       halberd() {
         const b = GB(), mag = GB(), bolt = GB();
-        b.color(0.09, 0.093, 0.098).mat(0.5, 0.3);
+        b.color(0.165, 0.17, 0.18).mat(0.42, 0.45);
         const up = [[-0.018, 0.012], [0.018, 0.012], [0.02, 0.022], [0.02, 0.05], [0.014, 0.062], [-0.014, 0.062], [-0.02, 0.05], [-0.02, 0.022]];
         b.loft([[0.085, up], [-0.13, up], [-0.14, scaleP(up, 0.9, 0.92, 0, 0.002)]]);
         const lo = [[-0.017, -0.022], [0.017, -0.022], [0.019, -0.012], [0.019, 0.014], [-0.019, 0.014], [-0.019, -0.012]];
         b.loft([[0.085, lo], [-0.05, lo], [-0.06, [[-0.016, -0.06], [0.016, -0.06], [0.018, -0.05], [0.018, 0.014], [-0.018, 0.014], [-0.018, -0.05]]], [-0.125, [[-0.016, -0.06], [0.016, -0.06], [0.018, -0.05], [0.018, 0.014], [-0.018, 0.014], [-0.018, -0.05]]], [-0.132, lo]]);
-        for (let z = 0.07; z > -0.125; z -= 0.011) b.cbox(-0.0105, 0.062, z - 0.003, 0.0105, 0.0685, z + 0.003, 0.0012);                // rail
+        b.cbox(-0.0105, 0.062, -0.127, 0.0105, 0.064, 0.074, 0.0008); for (let z = 0.07; z > -0.125; z -= 0.01) b.cbox(-0.0092, 0.064, z - 0.0027, 0.0092, 0.0664, z + 0.0027, 0.0006);                // rail
         b.color(0.02, 0.02, 0.022).mat(0.6, 0).cbox(0.0196, 0.03, -0.09, 0.0208, 0.046, -0.02, 0.0005);                                // port cover
         b.color(STEEL_L).mat(0.4, 1).rod(0.022, 0.024, 0.01, 0.02, 0.006, 8);                                                           // forward assist
-        b.color(0.09, 0.093, 0.098).mat(0.5, 0.3).rod(0, 0.04, 0.085, 0.2, 0.014, 10);                                                  // buffer tube
+        b.color(0.165, 0.17, 0.18).mat(0.42, 0.45).rod(0, 0.04, 0.085, 0.2, 0.014, 10);                                                  // buffer tube
         b.color(POLY).mat(0.62, 0);
         b.loft([[0.14, rr(-0.019, -0.03, 0.019, 0.056, 0.008, 3)], [0.24, rr(-0.02, -0.062, 0.02, 0.056, 0.008, 3)], [0.3, rr(-0.02, -0.078, 0.02, 0.054, 0.008, 3)], [0.308, rr(-0.019, -0.076, 0.019, 0.05, 0.007, 3)]], true);
         b.at(0, -0.02, 0.04, 0, 1.25 - PI, 0).loft([[0, rr(-0.014, -0.02, 0.014, 0.019, 0.008, 3)], [-0.06, rr(-0.0155, -0.022, 0.0155, 0.02, 0.008, 3)], [-0.098, rr(-0.016, -0.022, 0.016, 0.021, 0.008, 3)]], true).at(0, 0, 0);
@@ -160,8 +160,8 @@
         for (let i = 0; i < 9; i++) b.rod(0, 0.03, -0.152 - i * 0.027, -0.175 - i * 0.027, 0.0275 - (i % 2) * 0.0018, 12);
         b.color(STEEL).mat(0.4, 0.3);
         b.rod(0, 0.03, -0.395, -0.54, 0.0085, 10); b.rod(0, 0.03, -0.54, -0.59, 0.011, 10); b.color(0.01, 0.01, 0.01).mat(0.9, 0).rod(0, 0.03, -0.589, -0.5915, 0.0058, 8);
-        b.color(0.085, 0.088, 0.093).mat(0.5, 0.3);
-        b.loft([[-0.42, [[-0.01, 0.03], [0.01, 0.03], [0.004, 0.092], [-0.004, 0.092]]], [-0.45, [[-0.01, 0.03], [0.01, 0.03], [0.004, 0.092], [-0.004, 0.092]]]]); b.rod(0, 0.098, -0.431, -0.439, 0.0018, 6);
+        b.color(0.165, 0.17, 0.18).mat(0.42, 0.45);
+        b.loft([[-0.42, [[-0.01, 0.03], [0.01, 0.03], [0.004, 0.092], [-0.004, 0.092]]], [-0.45, [[-0.01, 0.03], [0.01, 0.03], [0.004, 0.092], [-0.004, 0.092]]]]); b.cbox(-0.0012, 0.09, -0.438, 0.0012, 0.099, -0.432, 0.0003);
         b.cbox(-0.012, 0.0685, 0.03, 0.012, 0.076, 0.072, 0.002); b.cbox(-0.011, 0.076, 0.058, -0.007, 0.096, 0.066, 0.001); b.cbox(0.007, 0.076, 0.058, 0.011, 0.096, 0.066, 0.001); b.cbox(-0.008, 0.086, 0.058, 0.008, 0.096, 0.066, 0.001);
         b.color(STEEL).mat(0.45, 0.3);
         b.sweep([[-0.022, -0.045], [-0.055, -0.044], [-0.058, 0.0], [-0.04, 0.03], [-0.022, 0.032]], [[-0.007, -0.0012], [0.007, -0.0012], [0.007, 0.0012], [-0.007, 0.0012]]);
@@ -172,14 +172,15 @@
           const e = pts[7]; mag.at(0, e[0], e[1], 0, 0.2, 0).color(0.06, 0.063, 0.068).cbox(-0.014, -0.006, -0.033, 0.014, 0.002, 0.033, 0.002).at(0, 0, 0); }
         bolt.color(STEEL_L).mat(0.3, 1).cbox(0.012, 0.03, -0.09, 0.0196, 0.046, -0.02, 0.001); bolt.color(0.08, 0.083, 0.088).mat(0.5, 0.3).cbox(-0.014, 0.05, 0.075, 0.014, 0.06, 0.1, 0.003);
         return { body: b, mag, bolt, muzzle: [0, 0.03, -0.61], port: [0.03, 0.04, -0.05], boltTravel: 0.06,
-          pose: { pos: [0.07, -0.14, -0.21], rot: [0.03, 0.075, 0.03] }, grip: [-0.02, 0.04, 1.25], support: ["guard", 0, -0.002, -0.27], magAt: [0, -0.215, -0.1] };
+          pose: { pos: [0.08, -0.164, -0.235], rot: [-0.018, 0.092, 0.045] }, grip: [-0.02, 0.04, 1.25], support: ["guard", 0, -0.002, -0.27], magAt: [0, -0.215, -0.1] };
       },
       // The sidearm: polymer frame, steel slide.
       pistol(heavy) {
         const b = GB(), mag = GB(), bolt = GB(), L = heavy ? 1.28 : 1, W = heavy ? 1.2 : 1;
         b.color(POLY).mat(0.6, 0);
         b.loft([[0.03, rr(-0.0135 * W, -0.012, 0.0135 * W, 0.016, 0.004, 2)], [-0.13 * L, rr(-0.0135 * W, -0.01, 0.0135 * W, 0.016, 0.004, 2)], [-0.14 * L, rr(-0.012 * W, -0.006, 0.012 * W, 0.016, 0.003, 2)]], true);
-        b.at(0, -0.008, 0.012, 0, 1.36 - PI, 0).loft([[0.004, rr(-0.014 * W, -0.024, 0.014 * W, 0.02, 0.008, 3)], [-0.06, rr(-0.0148 * W, -0.026, 0.0148 * W, 0.021, 0.009, 3)], [-0.108, rr(-0.015 * W, -0.027, 0.015 * W, 0.022, 0.009, 3)]], true).at(0, 0, 0);
+        b.at(0, -0.008, 0.012, 0, 1.36 - PI, 0).loft([[0.004, rr(-0.014 * W, -0.024, 0.014 * W, 0.02, 0.008, 3)], [-0.05, rr(-0.0148 * W, -0.026, 0.0148 * W, 0.021, 0.009, 3)], [-0.09, rr(-0.015 * W, -0.027, 0.015 * W, 0.022, 0.009, 3)]], true).at(0, 0, 0);
+        if (heavy) { b.color(STEEL).mat(0.4, 0.3).cbox(-0.0125, -0.014, -0.176, 0.0125, 0.012, -0.05, 0.004); b.color(0.01, 0.01, 0.01).mat(0.9, 0); for (const z of [-0.1, -0.115, -0.13]) b.cbox(-0.0045, 0.0492, z - 0.004, 0.0045, 0.0508, z + 0.004, 0.0004); b.color(POLY).mat(0.6, 0); }
         b.color(STEEL).mat(0.45, 0.3);
         b.sweep([[-0.012, -0.05], [-0.044, -0.05], [-0.05, -0.026], [-0.046, -0.004], [-0.012, -0.002]], [[-0.006, -0.0014], [0.006, -0.0014], [0.006, 0.0014], [-0.006, 0.0014]]);
         b.sweep([[-0.012, -0.012], [-0.024, -0.008], [-0.034, -0.014]], [[-0.003, -0.003], [0.003, -0.003], [0.003, 0.003], [-0.003, 0.003]]);
@@ -191,29 +192,29 @@
         bolt.cbox(-0.006, heavy ? 0.05 : 0.045, 0.022, 0.006, heavy ? 0.057 : 0.052, 0.034, 0.001); bolt.cbox(-0.002, heavy ? 0.05 : 0.045, -0.128 * L, 0.002, heavy ? 0.056 : 0.051, -0.118 * L, 0.0006);
         bolt.color(0.01, 0.01, 0.01).mat(0.9, 0).rod(0, heavy ? 0.03 : 0.032, -0.14 * L + 0.001, -0.14 * L - 0.0012, heavy ? 0.0068 : 0.0052, 8);
         b.color(STEEL_L).mat(0.3, 1).rod(0, heavy ? 0.03 : 0.032, -0.02, -0.139 * L, heavy ? 0.0085 : 0.0068, 8);
-        mag.color(0.08, 0.083, 0.088).mat(0.45, 0.3).at(0, -0.008, 0.012, 0, 1.36 - PI, 0).cbox(-0.0105 * W, -0.016, -0.112, 0.0105 * W, 0.012, 0.0, 0.002).color(0.05, 0.052, 0.056).cbox(-0.014 * W, -0.022, -0.118, 0.014 * W, 0.018, -0.108, 0.003).at(0, 0, 0);
+        mag.color(0.08, 0.083, 0.088).mat(0.45, 0.3).at(0, -0.008, 0.012, 0, 1.36 - PI, 0).cbox(-0.0105 * W, -0.016, -0.094, 0.0105 * W, 0.012, 0.0, 0.002).color(0.05, 0.052, 0.056).cbox(-0.014 * W, -0.022, -0.1, 0.014 * W, 0.018, -0.09, 0.003).at(0, 0, 0);
         return { body: b, mag, bolt, muzzle: [0, heavy ? 0.03 : 0.032, -0.15 * L], port: [0.018, 0.04, -0.03], boltTravel: 0.045, slide: true,
-          pose: { pos: [0.062, -0.135, -0.52], rot: [0.03, 0.075, 0.03] }, grip: [-0.008, 0.012, 1.36], support: ["support"], magAt: [0, -0.125, 0.036] };
+          pose: { pos: [0.074, -0.152, -0.55], rot: [-0.005, 0.088, 0.035] }, grip: [-0.008, 0.012, 1.36], support: ["support"], magAt: [0, -0.108, 0.032] };
       },
       hammer() { return GUNS.pistol(true); },
       // The SMG: short, boxy, a long straight magazine ahead of the grip.
       wasp() {
         const b = GB(), mag = GB(), bolt = GB();
-        b.color(0.085, 0.088, 0.094).mat(0.5, 0.3);
+        b.color(0.16, 0.165, 0.175).mat(0.42, 0.45);
         b.loft([[0.1, rr(-0.019, -0.01, 0.019, 0.056, 0.006, 2)], [-0.2, rr(-0.019, -0.01, 0.019, 0.056, 0.006, 2)], [-0.215, rr(-0.016, -0.004, 0.016, 0.05, 0.005, 2)]], true);
-        for (let z = 0.08; z > -0.19; z -= 0.012) b.cbox(-0.01, 0.056, z - 0.003, 0.01, 0.062, z + 0.003, 0.001);
+        b.cbox(-0.0095, 0.056, -0.19, 0.0095, 0.0578, 0.085, 0.0008); for (let z = 0.08; z > -0.19; z -= 0.01) b.cbox(-0.0085, 0.0578, z - 0.0027, 0.0085, 0.0602, z + 0.0027, 0.0006);
         b.color(POLY).mat(0.62, 0);
         b.at(0, -0.01, 0.05, 0, 1.3 - PI, 0).loft([[0, rr(-0.014, -0.02, 0.014, 0.019, 0.008, 3)], [-0.095, rr(-0.0155, -0.022, 0.0155, 0.021, 0.008, 3)]], true).at(0, 0, 0);
         b.at(0, -0.01, -0.16, 0, 1.5 - PI, 0).loft([[0, rr(-0.013, -0.016, 0.013, 0.016, 0.007, 3)], [-0.08, rr(-0.014, -0.017, 0.014, 0.017, 0.007, 3)]], true).at(0, 0, 0);
         b.loft([[0.1, rr(-0.016, 0.0, 0.016, 0.05, 0.005, 2)], [0.13, rr(-0.014, 0.004, 0.014, 0.046, 0.005, 2)]], true);
         b.color(STEEL).mat(0.4, 0.3).rod(0, 0.026, -0.2, -0.3, 0.0125, 10); b.rod(0, 0.026, -0.3, -0.33, 0.009, 10); b.color(0.01, 0.01, 0.01).mat(0.9, 0).rod(0, 0.026, -0.329, -0.3315, 0.0052, 8);
-        b.color(0.085, 0.088, 0.094).mat(0.5, 0.3).cbox(-0.004, 0.062, -0.185, 0.004, 0.084, -0.17, 0.001); b.cbox(-0.011, 0.062, 0.06, 0.011, 0.07, 0.085, 0.002); b.cbox(-0.011, 0.07, 0.07, -0.007, 0.086, 0.08, 0.001); b.cbox(0.007, 0.07, 0.07, 0.011, 0.086, 0.08, 0.001);
+        b.color(0.16, 0.165, 0.175).mat(0.42, 0.45).cbox(-0.004, 0.062, -0.185, 0.004, 0.084, -0.17, 0.001); b.cbox(-0.011, 0.062, 0.06, 0.011, 0.07, 0.085, 0.002); b.cbox(-0.011, 0.07, 0.07, -0.007, 0.086, 0.08, 0.001); b.cbox(0.007, 0.07, 0.07, 0.011, 0.086, 0.08, 0.001);
         b.color(0.02, 0.02, 0.022).mat(0.6, 0).cbox(0.0186, 0.026, -0.1, 0.0198, 0.044, -0.03, 0.0005);
         b.color(STEEL).mat(0.45, 0.3).sweep([[-0.01, -0.02], [-0.045, -0.02], [-0.05, 0.02], [-0.03, 0.045], [-0.01, 0.045]], [[-0.007, -0.0012], [0.007, -0.0012], [0.007, 0.0012], [-0.007, 0.0012]]);
         mag.color(0.09, 0.093, 0.098).mat(0.5, 0.3).cbox(-0.0115, -0.2, -0.105, 0.0115, -0.01, -0.062, 0.002).color(0.06, 0.063, 0.068).cbox(-0.014, -0.208, -0.108, 0.014, -0.198, -0.059, 0.002);
         bolt.color(STEEL_L).mat(0.3, 1).cbox(0.012, 0.028, -0.1, 0.0186, 0.042, -0.03, 0.001); bolt.rod(0.026, 0.035, -0.07, -0.055, 0.0048, 8);
         return { body: b, mag, bolt, muzzle: [0, 0.026, -0.345], port: [0.03, 0.036, -0.06], boltTravel: 0.05,
-          pose: { pos: [0.066, -0.13, -0.26], rot: [0.03, 0.07, 0.03] }, grip: [-0.01, 0.05, 1.3], support: ["fore", -0.01, -0.16, 1.5], magAt: [0, -0.208, -0.083] };
+          pose: { pos: [0.078, -0.154, -0.285], rot: [-0.018, 0.088, 0.045] }, grip: [-0.01, 0.05, 1.3], support: ["fore", -0.01, -0.16, 1.5], magAt: [0, -0.208, -0.083] };
       },
       // The bolt rifle: a long barrel, a scope, a green stock.
       longbow() {
@@ -235,7 +236,7 @@
         mag.color(0.06, 0.063, 0.068).mat(0.5, 0.3).cbox(-0.012, -0.075, -0.06, 0.012, -0.03, 0.005, 0.002);
         bolt.color(STEEL_L).mat(0.26, 1).rod(0, 0.03, 0.12, 0.135, 0.012, 10); bolt.at(0.012, 0.03, 0.1, PI / 2, 0.5, 0).rod(0, 0, 0, 0.045, 0.0045, 8).at(0, 0, 0); bolt.at(0.05, 0.008, 0.1).lathe([[0.002, -0.011], [0.009, -0.006], [0.011, 0], [0.009, 0.006], [0.002, 0.011]], 8).at(0, 0, 0);
         return { body: b, mag, bolt, muzzle: [0, 0.03, -0.87], port: [0.03, 0.04, 0.02], boltTravel: 0.07, manual: true,
-          pose: { pos: [0.072, -0.14, -0.17], rot: [0.03, 0.075, 0.03] }, grip: [-0.03, 0.07, 1.25], support: ["guard", 0, -0.038, -0.24], magAt: [0, -0.08, -0.03] };
+          pose: { pos: [0.084, -0.168, -0.2], rot: [-0.018, 0.092, 0.045] }, grip: [-0.03, 0.07, 1.25], support: ["guard", 0, -0.038, -0.24], magAt: [0, -0.08, -0.03] };
       },
     };
 
@@ -257,7 +258,7 @@
       const SHAPES = {
         grip: { curl: [0.95, 1.35, 0.7], per: [0.5, 1, 1, 1], thumb: [1.25, 0.9] },
         guard: { curl: [0.55, 1.35, 0.85], thumb: [0.3, 0.25] },
-        support: { curl: [0.9, 1.3, 0.7], thumb: [0.2, 0.0] },
+        support: { curl: [0.9, 1.3, 0.7], thumb: [1.0, 0.7] },
         fore: { curl: [0.95, 1.35, 0.7], thumb: [1.25, 0.9] },
       };
       vm.shapes = SHAPES;
@@ -285,7 +286,7 @@
           : onGrip(d.grip[0], d.grip[1] - 0.012, d.grip[2] - 0.12, -1, 0.062);
         const home = sp[0] === "guard" ? [sp[1] - 0.006, sp[2], sp[3]] : sp[0] === "fore" ? [0, sp[1] - 0.05, sp[2]] : null;
         d.lhMag = home ? [d.left.pos[0] + d.magAt[0] - home[0], d.left.pos[1] + d.magAt[1] - home[1] - 0.012, d.left.pos[2] + d.magAt[2] - home[2]] : [d.left.pos[0] + 0.012, d.left.pos[1] - 0.085, d.left.pos[2] + 0.03];
-        const armR = armFor(d.right, two ? [0.42, -0.78, 0.46] : [0.36, -0.62, 0.7], false), armL = armFor(d.left, two ? [-0.5, -0.74, 0.45] : [-0.5, -0.66, 0.56], true);
+        const armR = armFor(d.right, two ? [0.36, -0.82, 0.44] : [0.3, -0.72, 0.62], false), armL = armFor(d.left, two ? [-0.4, -0.82, 0.4] : [-0.24, -0.82, 0.52], true);
         d.hands = LOOKS.map(([glove, cuff]) => ({ r: handGeometry(glove, cuff, Object.assign({ arm: armR }, SHAPES.grip)), l: mirrorX(handGeometry(glove, cuff, Object.assign({ arm: armL }, SHAPES[sp[0]]))) }));
         const hr = new THREE.Mesh(d.hands[0].r, mat), hl = new THREE.Mesh(d.hands[0].l, mat); hr.frustumCulled = false; hl.frustumCulled = false;
         g.add(body, mag, bolt, hr, hl); g.visible = false; vm.root.add(g);
@@ -338,8 +339,8 @@ void main(){
       if (e.slot !== camSlot || camSlot !== mySlot) return;
       const w = curWeapon(e);
       vm.kickV += 2.6 * w.kick; vm.rotKV += 9 * w.kick; vm.yawK += (Math.random() - 0.5) * 0.02 * w.kick; vm.rollK += (Math.random() - 0.5) * 0.05 * w.kick;
-      vm.flashT = 0.05; vm.boltT = 0;
-      vm.flash.material.uniforms.uSeed.value = Math.random() * 100; vm.flash.rotation.z = Math.random() * TAU; vm.flash.scale.setScalar((0.8 + Math.random() * 0.5) * (w.id === "longbow" ? 1.5 : w.slot === 1 ? 0.7 : 1));
+      vm.flashT = 0.036; vm.boltT = 0;
+      vm.flash.material.uniforms.uSeed.value = Math.random() * 100; vm.flash.rotation.z = Math.random() * TAU; vm.flash.scale.setScalar((0.46 + Math.random() * 0.22) * (w.id === "longbow" ? 1.5 : w.slot === 1 ? 0.75 : 1));
     });
     bus.on("land", (e, fall) => { if (e.slot === mySlot) vm.landV -= Math.min(1.2, fall * 0.12); });
     function updateViewmodel(dt) {
@@ -391,8 +392,8 @@ void main(){
       // A bolt rifle is worked by hand after every shot.
       const cycle = d.manual && e.reloadT <= 0 ? track([[0.22, 0], [0.42, 1], [0.52, 1], [0.74, 0]], vm.boltT) : 0;
       const crouch = e.crouchAmt, P = d.pose;
-      gun.g.position.set(P.pos[0] + bx + vm.swayX * 0.25 - tilt * 0.03, P.pos[1] + by + breathe + vm.land * 0.05 - dr * 0.3 + tilt * 0.012 - seat * 0.006 - crouch * 0.006 + vm.swayY * 0.2 - cycle * 0.012, P.pos[2] + vm.kick * 0.05 + dr * 0.05 + boltBack * 0.008 + tilt * 0.02);
-      gun.g.rotation.set(P.rot[0] + vm.rotK * 0.045 - dr * 1.0 + tilt * 0.2 + seat * 0.02 + vm.swayY * 0.9 + vm.land * 0.2 + cycle * 0.05, P.rot[1] + vm.yawK + vm.swayX * 1.1 + tilt * 0.16,
+      gun.g.position.set(P.pos[0] + bx + vm.swayX * 0.25 + tilt * 0.006, P.pos[1] + by + breathe + vm.land * 0.05 - dr * 0.3 - tilt * 0.045 - seat * 0.006 - crouch * 0.006 + vm.swayY * 0.2 - cycle * 0.012, P.pos[2] + vm.kick * 0.05 + dr * 0.05 + boltBack * 0.008 + tilt * 0.02);
+      gun.g.rotation.set(P.rot[0] + vm.rotK * 0.045 - dr * 1.0 - tilt * 0.06 + seat * 0.02 + vm.swayY * 0.9 + vm.land * 0.2 + cycle * 0.05, P.rot[1] + vm.yawK + vm.swayX * 1.1 + tilt * 0.16,
         P.rot[2] + vm.rollK - tilt * 0.44 + bx * 2.5 + crouch * 0.04 - cycle * 0.16, "YXZ");
       // Moving parts.
       vm.boltT += dt;
@@ -408,6 +409,6 @@ void main(){
         vm.flashT -= dt;
         gun.g.updateMatrix();
         vm.flash.visible = true; vm.flash.position.set(d.muzzle[0], d.muzzle[1], d.muzzle[2]).applyMatrix4(gun.g.matrix); vm.flash.quaternion.copy(gun.g.quaternion); vm.flash.rotateZ(vm.flash.rotation.z);
-        vm.flash.material.uniforms.uPow.value = clamp01(vm.flashT / 0.05);
+        vm.flash.material.uniforms.uPow.value = clamp01(vm.flashT / 0.036);
       }
     }

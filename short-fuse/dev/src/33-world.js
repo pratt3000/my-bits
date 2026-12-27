@@ -39,7 +39,7 @@ float unpackDepth(vec4 v){ return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1
       bakeSun();
       const WATER = [0.05, 0.09, 0.1];
       for (const p of MAP.props) if (p.type === "dye") {
-        const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 28), dyeMaterial(p.dye === 4 ? WATER : [DYES[p.dye][0] * 0.7, DYES[p.dye][1] * 0.7, DYES[p.dye][2] * 0.7]));
+        const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 36), dyeMaterial(p.dye === 4 ? WATER : [DYES[p.dye][0] * 0.7, DYES[p.dye][1] * 0.7, DYES[p.dye][2] * 0.7], [p.x, p.z, p.r, p.dye === 4 ? 0.6 : 0.18]));
         m.rotation.x = -PI / 2; m.position.set(p.x, p.y, p.z); scene.add(m); world.dyes.push(m);
       }
       const under = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshBasicMaterial({ color: 0x070605 }));
@@ -54,18 +54,23 @@ float h2(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 3
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main(){
   vec3 d = normalize(vDir);
-  // Shown a little brighter than it lights the ground: eyes and cameras both do that to a clear sky.
-  // A band of pale dust haze sits on the horizon and thins quickly with height.
-  float haze = exp(-max(d.y, 0.0) * 7.0);
-  vec3 c = d.y >= 0.0 ? skyColor(d) * 2.3 + vec3(0.62, 0.6, 0.55) * haze * 0.85 : mix(uHorizon * 2.3 + vec3(0.53, 0.51, 0.47), vec3(0.5, 0.44, 0.34), min(1.0, -d.y * 6.0));
-  float s = dot(d, uSunDir);
-  c += vec3(1.0, 0.93, 0.8) * (smoothstep(0.99955, 0.9998, s) * 40.0 + pow(max(s, 0.0), 900.0) * 3.0);
-  // A few fine streaks of high cloud, low on the sky, never a cloud bank.
-  vec2 q = d.xz / (d.y + 0.25);
-  vec2 w = q + vec2(n2(q * 0.7 + 3.1), n2(q * 0.7 - 1.7)) * 0.8;
-  float ci = n2(w * vec2(0.6, 2.6) + vec2(uTime * 0.002, 0.0)) * 0.6 + n2(w * vec2(1.7, 7.0)) * 0.4;
-  ci = smoothstep(0.62, 0.9, ci) * smoothstep(0.03, 0.22, d.y) * (1.0 - smoothstep(0.35, 0.7, d.y));
-  c = mix(c, vec3(1.15, 1.12, 1.08) * (0.9 + 0.5 * pow(max(s, 0.0), 3.0)), ci * 0.34);
+  float up = max(d.y, 0.0), s = max(dot(d, uSunDir), 0.0);
+  // What the eye sees at noon over a hot town: deep blue overhead, paling fast to a warm white band of dust.
+  vec3 zen = vec3(0.05, 0.17, 0.55), mid = vec3(0.16, 0.35, 0.76), hor = vec3(0.78, 0.81, 0.8);
+  vec3 c = mix(hor, mid, smoothstep(0.0, 0.26, up)); c = mix(c, zen, smoothstep(0.12, 0.9, up));
+  c *= 2.35;
+  // The sun: a disc, its glare, and a wide warm bloom in the dust around it.
+  c += vec3(1.0, 0.9, 0.7) * (pow(s, 5.0) * 0.5 + pow(s, 30.0) * 1.1 + pow(s, 400.0) * 5.0);
+  c += vec3(1.0, 0.95, 0.85) * smoothstep(0.99955, 0.9998, s) * 60.0;
+  // High cirrus: a thin torn layer, combed by the wind but never in parallel lines.
+  if (d.y > 0.04) {
+    vec2 q = d.xz / (d.y + 0.18) * 0.8;
+    q += (vec2(n2(q * 0.4 + 1.7), n2(q * 0.4 - 4.2)) - 0.5) * 2.4;
+    float a1 = n2(q * vec2(0.8, 1.5) + vec2(uTime * 0.004, 0.0)), a2 = n2(q * vec2(2.3, 3.6) + 7.3), a3 = n2(q * 6.5 - 2.0);
+    float wisp = smoothstep(0.5, 0.82, a1 * 0.62 + a2 * 0.3 + a3 * 0.08) * smoothstep(0.04, 0.24, d.y) * smoothstep(0.25, 0.6, n2(q * 0.18 + 5.0));
+    c = mix(c, vec3(2.6, 2.56, 2.48) * (0.9 + 0.3 * pow(s, 3.0)), wisp * 0.36);
+  }
+  if (d.y < 0.0) c = mix(hor * 2.35, vec3(1.3, 1.16, 0.92), min(1.0, -d.y * 5.0));
   gl_FragColor = vec4(sfOut(c), 1.0);
 }`,
       }));
@@ -169,8 +174,14 @@ void main(){
     function updateCapsules() {
       for (let i = 0; i < 4; i++) {
         const e = ents[i], a = U.uCapA.value[i], b = U.uCapB.value[i];
-        const on = G.started && (e.alive || e.dieT < 0.6);
+        const on = G.started && (e.alive || e.dieT < 3.2);
         if (!on) { b.w = 0; continue; }
+        if (!e.alive && chars[i] && chars[i].mesh.visible) {
+          // A body on the ground still has a shadow under it: from the hips to the head, where they lie.
+          const p = chars[i].bones[BONE.pelvis].matrixWorld.elements, h = chars[i].bones[BONE.head].matrixWorld.elements;
+          a.set(p[12], p[13], p[14], clamp01((3.2 - e.dieT) / 0.7)); b.set(h[12], h[13] + 0.12, h[14], 0.24);
+          continue;
+        }
         const k = lerp(1, 0.74, e.crouchAmt), fade = e.alive ? 1 : clamp01(1 - e.dieT / 0.6);
         a.set(e.x, e.y + 0.3, e.z, fade); b.set(e.x, e.y + 1.42 * k, e.z, 0.27);
       }

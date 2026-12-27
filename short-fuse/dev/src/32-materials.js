@@ -43,7 +43,7 @@ vec3 applyFog(vec3 c, vec3 world, vec3 camPos) {
   vec3 v = world - camPos; float d = length(v);
   float f = 1.0 - exp(-d * uFogDensity * (1.0 + 0.6 * exp(-max(world.y, 0.0) * 0.25)));
   float s = pow(max(dot(v / max(d, 1e-3), uSunDir), 0.0), 6.0);
-  return mix(c, uFogColor * 1.25 + uGlow * s * 0.9, f);
+  return mix(c, uFogColor + uGlow * s * 0.9, f);
 }
 float ggx(float ndh, float a) { float a2 = a * a, d = ndh * ndh * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
 `;
@@ -61,6 +61,16 @@ uniform sampler2D uDepthMap; uniform mat4 uSunMat; uniform float uDepthTexel;
 float unpackDepth(vec4 v) { return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0)); }
 // Is this point in the static world's shadow? Four taps, bilinear.
 uniform sampler2D uVeilDepth, uVeilTint;
+// Sunlight past solid things only (walls, roofs): for what is itself thin and moving.
+float staticSunSolid(vec3 p, vec3 n) {
+  vec4 l = uSunMat * vec4(p + n * 0.05, 1.0);
+  vec2 uv = l.xy; float z = l.z - 0.0012;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 1.0;
+  vec2 f = fract(uv / uDepthTexel - 0.5), b = uv - f * uDepthTexel;
+  float a0 = step(z, unpackDepth(texture2D(uDepthMap, b))), a1 = step(z, unpackDepth(texture2D(uDepthMap, b + vec2(uDepthTexel, 0.0))));
+  float a2 = step(z, unpackDepth(texture2D(uDepthMap, b + vec2(0.0, uDepthTexel)))), a3 = step(z, unpackDepth(texture2D(uDepthMap, b + uDepthTexel)));
+  return mix(mix(a0, a1, f.x), mix(a2, a3, f.x), f.y);
+}
 // How much sun reaches this point past the static world: four taps, bilinear, then coloured by any cloth in the way.
 vec3 staticSun(vec3 p, vec3 n) {
   vec4 l = uSunMat * vec4(p + n * 0.05, 1.0);
@@ -73,7 +83,7 @@ vec3 staticSun(vec3 p, vec3 n) {
   vec3 tint = z > unpackDepth(texture2D(uVeilDepth, uv)) + 0.002 ? texture2D(uVeilTint, uv).rgb : vec3(1.0);
   return s * tint;
 }`;
-    const DADO_COLORS = [COL(0x2f5f9e), COL(0x2b7a72), COL(0xa8482e), COL(0xc9a13a)];
+    const DADO_COLORS = [COL(0x2f5f9e), COL(0x2b7a72), COL(0xa8482e), COL(0xb08a32)];
     function worldMaterial(name, o) {
       o = o || {};
       const t = textures[name] || textures.plaster;
@@ -163,7 +173,7 @@ void main(){
     function dynMaterial(o) {
       o = o || {};
       const defines = Object.assign({}, DEFINES());
-      if (o.map) defines.SF_MAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1; if (o.vmat) defines.SF_VMAT = 1;
+      if (o.map) defines.SF_MAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1; if (o.vmat) defines.SF_VMAT = 1; if (o.fill) defines.SF_FILL = 1;
       const m = new THREE.ShaderMaterial({
         defines,
         uniforms: Object.assign({
@@ -245,9 +255,9 @@ void main(){
     // Cloth: soft folds that turn the light, and a weave you can just make out.
     vec3 q = vObj * vec3(26.0, 26.0, 9.0);
     float f0 = gn(q), fx = gn(q + vec3(0.35, 0.0, 0.0)), fy = gn(q + vec3(0.0, 0.35, 0.0)), fz = gn(q + vec3(0.0, 0.0, 0.35));
-    N = normalize(N + (vec3(fx, fy, fz) - f0) * 1.5);
-    float wv = sin(dot(vObj, vec3(2600.0, 900.0, 1700.0))) * sin(dot(vObj, vec3(-900.0, 2600.0, 1500.0)));
-    base.rgb *= (0.84 + 0.22 * f0) * (0.95 + 0.07 * wv) * (0.9 + 0.14 * n3);
+    N = normalize(N + (vec3(fx, fy, fz) - f0) * 1.1);
+    float wv = sin(dot(vObj, vec3(2600.0, 900.0, 1700.0))) * sin(dot(vObj, vec3(-900.0, 2600.0, 1500.0))) * clamp(1.0 - length(fwidth(vObj)) * 1100.0, 0.0, 1.0);
+    base.rgb *= (0.92 + 0.1 * f0) * (0.95 + 0.07 * wv) * (0.95 + 0.07 * n3);
     rough = 0.95;
   } else if (vMat.y < -0.5) {
     // Wood laminate: long streaks of lighter and darker plies, fine pores, an oiled sheen.
@@ -288,12 +298,20 @@ void main(){
 #endif
   float ndl = max(dot(N, uSunDir), 0.0);
 #ifdef SF_THIN
-  vec3 sun3 = staticSun(vWorld, N * sign(dot(N, uSunDir)));
+  vec3 sun3 = vec3(staticSunSolid(vWorld, N * sign(dot(N, uSunDir))));
 #else
   vec3 sun3 = ndl > 0.0 ? staticSun(vWorld, N) : vec3(0.0);
 #endif
   float sun = max(sun3.r, max(sun3.g, sun3.b));
   vec3 ind = probeLight(vWorld, N) * uLit;
+#ifdef SF_VM
+  // What is in your own hands is never lost in shadow: a soft fill, a little more from above.
+  ind = max(ind, vec3(0.2, 0.205, 0.22)) + vec3(0.07) * (0.5 + 0.5 * N.y);
+#endif
+#ifdef SF_FILL
+  // People keep their shape in the shade: a floor under the ambient light and a cool rim against the sky.
+  ind = max(ind, vec3(0.14, 0.145, 0.16));
+#endif
   vec3 diff = base.rgb * (1.0 - metal);
   // The muzzle flash is a small, short light of its own.
   vec3 fl = uFlashPos.xyz - vWorld; float fd = dot(fl, fl);
@@ -301,7 +319,7 @@ void main(){
   vec3 c = diff * (uSunE * ndl * sun3 + ind + flash);
 #ifdef SF_THIN
   // Sun from behind comes through thin cloth and leaves, in their own colour.
-  c += diff * base.rgb * uSunE * max(dot(-N, uSunDir), 0.0) * sun3 * 0.75;
+  c += diff * (base.rgb * 0.6 + 0.4 * diff) * uSunE * max(dot(-N, uSunDir), 0.0) * sun3 * 1.25;
 #endif
   vec3 H = normalize(V + uSunDir); float a = max(rough * rough, 0.02);
   vec3 f0 = mix(vec3(0.04), base.rgb, metal);
@@ -313,6 +331,9 @@ void main(){
   vec3 fe = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
   c += env * fe * (0.3 + 0.7 * (1.0 - rough)) * (0.3 + 0.7 * min(1.0, length(ind) * 1.1));
   c += f0 * flash * 0.6;
+#ifdef SF_FILL
+  c += (diff + 0.02) * vec3(0.55, 0.62, 0.75) * pow(1.0 - max(dot(N, V), 0.0), 3.0) * (0.25 + 0.75 * clamp(N.y + 0.6, 0.0, 1.0)) * 0.9;
+#endif
   c += uEmissive;
 #ifndef SF_VM
   c = applyFog(c, vWorld, cameraPosition);
@@ -327,33 +348,42 @@ void main(){
       return m;
     }
 
-    // Dye standing in a vat: deep colour, slow ripples, the sky on top, a crust at the rim.
-    function dyeMaterial(rgb) {
+    // Dye standing in a vat: a deep body colour, slow ripples that bend what it reflects (sky overhead,
+    // sunlit walls lower down), a hard glint of sun, scum drifted to one side, a dark wet line at the stone,
+    // and the rim's shadow worked out from the circle that casts it, so its edge is clean.
+    function dyeMaterial(rgb, vat) {
       return new THREE.ShaderMaterial({
-        defines: DEFINES(), uniforms: Object.assign({ uDye: { value: V3(rgb[0], rgb[1], rgb[2]) } }, U),
+        defines: DEFINES(), uniforms: Object.assign({ uDye: { value: V3(rgb[0], rgb[1], rgb[2]) }, uVat: { value: new THREE.Vector4(vat[0], vat[1], vat[2], vat[3]) } }, U),
         vertexShader: "varying vec3 vWorld; varying vec2 vUv; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
         fragmentShader: GLSL_OUT + GLSL_LIGHT + GLSL_PROBE + `
-uniform vec3 uDye; varying vec3 vWorld; varying vec2 vUv;
+uniform vec3 uDye; uniform vec4 uVat; varying vec3 vWorld; varying vec2 vUv;
 float hh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
-float wave(vec2 p){ return nn(p * 3.0 + vec2(uTime * 0.25, uTime * 0.17)) * 0.6 + nn(p * 7.0 - vec2(uTime * 0.31, uTime * 0.12)) * 0.4; }
+float wave(vec2 p){ return nn(p * 1.9 + vec2(uTime * 0.2, uTime * 0.13)) * 0.62 + nn(p * 4.3 - vec2(uTime * 0.26, uTime * 0.1)) * 0.38; }
 void main(){
-  vec2 p = vWorld.xz; float e = 0.04;
+  vec2 p = vWorld.xz; float e = 0.09;
   float h0 = wave(p), hx = wave(p + vec2(e, 0.0)), hz = wave(p + vec2(0.0, e));
-  vec3 N = normalize(vec3((h0 - hx) * 0.9, 1.0, (h0 - hz) * 0.9));
+  vec3 N = normalize(vec3((h0 - hx) * 0.8, 1.0, (h0 - hz) * 0.8));
   vec3 V = normalize(cameraPosition - vWorld);
   float r = length(vUv - 0.5) * 2.0;
-  vec3 sun3 = staticSun(vWorld, vec3(0.0, 1.0, 0.0));
+  vec2 q = p + uSunDir.xz / uSunDir.y * uVat.w - uVat.xy;
+  float rim = smoothstep(uVat.z + 0.015, uVat.z - 0.035, length(q));
+  vec3 sun3 = staticSun(vWorld + vec3(0.0, uVat.w + 0.08, 0.0), vec3(0.0, 1.0, 0.0)) * rim;
   vec3 ind = probeLight(vWorld, vec3(0.0, 1.0, 0.0));
-  // The liquid itself: saturated, a little lighter where scum gathers near the rim.
-  float scum = smoothstep(0.72, 0.98, r + (nn(p * 5.0) - 0.5) * 0.25);
-  vec3 body = mix(uDye, uDye * 0.6 + 0.3, scum * 0.55) * (0.75 + 0.25 * h0);
-  vec3 c = body * (uSunE * max(uSunDir.y, 0.0) * sun3 * 0.75 + ind);
-  float fres = 0.08 + 0.92 * pow(1.0 - max(dot(V, N), 0.0), 4.0);
-  vec3 R = reflect(-V, N);
-  c = mix(c, skyColor(vec3(R.x, abs(R.y), R.z)) * 1.4 * (0.4 + 0.6 * sun3), fres * (1.0 - scum * 0.7));
-  vec3 H = normalize(V + uSunDir);
-  c += uSunE * sun3 * pow(max(dot(N, H), 0.0), 380.0) * 3.5 * (1.0 - scum);
+  float drift = dot(normalize(vUv - 0.5 + 1e-4), vec2(0.74, 0.5));
+  float sn = nn(p * 4.0 + uTime * 0.03) * 0.6 + nn(p * 11.0 - uTime * 0.02) * 0.4;
+  float scum = smoothstep(0.52, 0.78, sn * 0.75 + r * 0.45 + drift * 0.3 - 0.36) * smoothstep(1.0, 0.9, r);
+  float wet = smoothstep(0.9, 0.985, r);
+  vec3 body = uDye * (0.72 + 0.28 * h0);
+  body = mix(body, uDye * 0.4 + vec3(0.46, 0.44, 0.4), scum * 0.75) * (1.0 - wet * 0.5);
+  vec3 c = body * (uSunE * max(uSunDir.y, 0.0) * sun3 * 0.8 + ind * 1.15);
+  float fres = 0.05 + 0.95 * pow(1.0 - max(dot(V, N), 0.0), 4.0);
+  vec3 R = reflect(-V, N); R.y = abs(R.y);
+  vec3 sky = mix(vec3(0.78, 0.82, 0.8), vec3(0.08, 0.26, 0.7), smoothstep(0.0, 0.8, R.y)) * 2.4;
+  vec3 walls = vec3(1.0, 0.95, 0.84) * (0.35 + 1.5 * dot(ind, vec3(0.333)));
+  c = mix(c, mix(walls, sky, smoothstep(0.03, 0.32, R.y)), fres * (1.0 - scum * 0.85));
+  float nh = max(dot(N, normalize(V + uSunDir)), 0.0);
+  c += uSunE * sun3 * (pow(nh, 500.0) * 6.0 + pow(nh, 40.0) * 0.2) * (1.0 - scum);
   c = applyFog(c, vWorld, cameraPosition);
   gl_FragColor = vec4(sfOut(c), 1.0);
 }`,

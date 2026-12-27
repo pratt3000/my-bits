@@ -23,7 +23,7 @@
     function setupLobby() {
       const room = ctx.room, lobby = room && room.lobby;
       if (!lobby || typeof lobby.kit !== "function") return;
-      try { lobbyKit = lobby.kit({ accent: "#f2a03d", onAccent: "#16110a", surface: "#14161a", onSurface: "#f4efe4", muted: "#9a927f", font: "'SF Inter', system-ui", radius: 4, edge: "hard", backdrop: "dim" }); } catch (e) { lobbyKit = null; }
+      try { lobbyKit = lobby.kit({ accent: "#f4efe4", onAccent: "#16130e", surface: "#14161a", onSurface: "#f4efe4", muted: "#9a927f", font: "'SF Inter', system-ui", radius: 4, edge: "hard", backdrop: "dim" }); } catch (e) { lobbyKit = null; }
       const refresh = () => { el.together.hidden = !lobbyKit || lobby.state === "off"; };
       if (typeof lobby.on === "function") lobby.on("state", (s) => { refresh(); if ((lobby.state === "joining" || lobby.state === "seated") && !playing) startFromMenu(); });
       refresh();
@@ -153,11 +153,11 @@
       // The eye adapts: step into the Store and it opens up, step out and it stops down.
       probeAt(camera.position.x, camera.position.y, camera.position.z, _pl);
       const lumHere = _pl[0] * 0.25 + _pl[1] * 0.6 + _pl[2] * 0.15;
-      const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.3 + 0.6 * (1 - sstep(0.08, 0.5, lumHere));
+      const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.275 + 0.78 * (1 - sstep(0.05, 0.5, lumHere));
       U.uExposure.value = damp(U.uExposure.value, wantExp, TEST && TEST.fastEye ? 40 : 1.6, dt);
       if (TEST) { if (TEST.clean !== ui.hidden) ui.hidden = !!TEST.clean; if (TEST.noRender) return; }
       updateCapsules();
-      vmCam.aspect = camera.aspect; vmCam.fov = TEST && TEST.vmFov ? TEST.vmFov : view.portrait ? 66 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
+      vmCam.aspect = camera.aspect; vmCam.fov = TEST && TEST.vmFov ? TEST.vmFov : view.portrait ? 62 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
       renderer.info.reset();
       renderer.setRenderTarget(post.target); renderer.setClearColor(0x000000, 1); renderer.clear();
       renderer.render(scene, camera);

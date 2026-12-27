@@ -292,15 +292,42 @@
           paint.at(p.x, p.y, p.z).color(0.82, 0.84, 0.86).lathe([[0.02, 0.85], [0.58, 0.85], [0.6, 0.9], [0.6, 2.0], [0.5, 2.2], [0.14, 2.28], [0.12, 2.34], [0.02, 2.34]], 16);
           metal.at(p.x, p.y, p.z).color(0.3, 0.3, 0.32); for (const [x, z] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) metal.box(x - 0.03, 0, z - 0.03, x + 0.03, 0.86, z + 0.03); metal.box(-0.5, 0.8, -0.5, 0.5, 0.85, 0.5);
         } else if (p.type === "palm") {
-          // A leaning trunk ringed with old leaf bases, and a crown of arching fronds.
-          const lean = (r() - 0.5) * 0.9, dir = r() * TAU, pts = [], rad = [];
-          for (let i = 0; i <= 12; i++) { const t = i / 12, off = lean * t * t; pts.push([p.x + Math.cos(dir) * off, p.y + p.h * t, p.z + Math.sin(dir) * off]); rad.push(0.24 - 0.09 * t + (i % 2 ? 0.018 : 0)); }
-          wood.at(0, 0, 0).color(0.7, 0.64, 0.58).tube(pts, rad, 9);
-          const top = pts[12];
-          for (let f = 0; f < 15; f++) {
-            const a = f / 15 * TAU + r() * 0.3, up = 0.15 + r() * 0.75, len = 2.6 + r() * 0.9, wd = 0.85;
-            leaf.at(0, 0, 0).color(0.8 + r() * 0.3, 0.9 + r() * 0.2, 0.75 + r() * 0.2);
-            leaf.sheet(2, 7, (u, v) => { const d = len * v, y = up * d - 0.26 * d * d * (0.6 + up * 0.5), sx = -Math.sin(a) * (u - 0.5) * wd, sz = Math.cos(a) * (u - 0.5) * wd, fold = -Math.abs(u - 0.5) * 0.22; return [top[0] + Math.cos(a) * d + sx, top[1] + y + fold, top[2] + Math.sin(a) * d + sz, v * v * 0.55]; });
+          // A date palm: a trunk that swells at the foot and is ringed with old leaf scars, a boss of cut
+          // bases under the crown, young fronds rising, older ones arching out and down, a few dead ones hanging.
+          const lean = (r() - 0.5) * 0.75, dir = r() * TAU, pts = [], rad = [], N = 24;
+          for (let i = 0; i <= N; i++) {
+            const t = i / N, off = lean * t * t;
+            pts.push([p.x + Math.cos(dir) * off, p.y + p.h * t, p.z + Math.sin(dir) * off]);
+            rad.push((0.29 - 0.12 * Math.pow(t, 0.6)) * (i % 2 ? 1.08 : 0.96) + (t < 0.1 ? (0.1 - t) * 1.5 : 0) + (t > 0.9 ? (t - 0.9) * 1.1 : 0));
+          }
+          wood.at(0, 0, 0).color(0.56, 0.47, 0.38).tube(pts, rad, 10);
+          const top = pts[N];
+          for (let f = 0; f < 22; f++) {
+            const tier = f < 8 ? 0 : f < 18 ? 1 : 2, a = (tier === 0 ? f / 8 : tier === 1 ? (f - 8) / 10 : (f - 18) / 4) * TAU + r() * 0.45 + tier * 0.37;
+            const up = tier === 0 ? 0.85 + r() * 0.55 : tier === 1 ? 0.2 + r() * 0.4 : -1.0 - r() * 0.4;
+            const len = (tier === 0 ? 2.5 : tier === 1 ? 3.2 : 2.2) + r() * 0.8, wd = tier === 2 ? 0.7 : 1.15, droop = tier === 0 ? 0.2 : tier === 1 ? 0.3 : 0.1;
+            const tint = tier === 2 ? [1.25, 0.8, 0.4] : tier === 0 ? [1.0 + r() * 0.2, 1.2, 0.7] : [0.82 + r() * 0.2, 1.0, 0.68];
+            const cx = Math.cos(a), cz = Math.sin(a);
+            leaf.at(0, 0, 0).color(tint[0], tint[1], tint[2]);
+            leaf.sheet(2, 9, (u, v) => {
+              const d = len * v, y = up * d - droop * d * d, wv = (u - 0.5) * wd * (0.3 + 0.7 * Math.sin(Math.min(1, v * 1.25 + 0.08) * PI)), fold = -Math.abs(u - 0.5) * 0.12 * wd;
+              return [top[0] + cx * d - cz * wv, top[1] + 0.12 + y + fold, top[2] + cz * d + cx * wv, v * v * (tier === 2 ? 0.2 : 0.55)];
+            });
+          }
+        } else if (p.type === "roofkit") {
+          // What people keep on a flat roof: a stair-head room, water jars, a line of washing between two poles.
+          const x0 = p.x - p.hx, z0 = p.z - p.hz, at = (u, v) => [x0 + u * p.hx * 2, z0 + v * p.hz * 2];
+          const [sx, sz] = at(0.2 + r() * 0.6, 0.2 + r() * 0.6), sw = 1.0 + r() * 0.8, sh = 1.9 + r() * 0.5;
+          paint.at(sx, p.y, sz, r() < 0.5 ? 0 : PI / 2).color(0.8 + r() * 0.1, 0.74 + r() * 0.08, 0.62 + r() * 0.08).box(-sw, 0, -1.1, sw, sh, 1.1);
+          paint.color(0.66, 0.6, 0.5).box(-sw - 0.1, sh, -1.2, sw + 0.1, sh + 0.12, 1.2).color(0.12, 0.1, 0.08).box(-0.4, 0, 1.1, 0.4, 1.7, 1.13);
+          for (let i = 0; i < 3; i++) { const [jx, jz] = at(r(), r()), k = 0.7 + r() * 0.6; paint.at(jx, p.y, jz, 0, 0, 0, k).color(0.62 + r() * 0.1, 0.34 + r() * 0.1, 0.2).lathe([[0.16, 0], [0.3, 0.2], [0.34, 0.45], [0.24, 0.75], [0.14, 0.86], [0.17, 0.92]], 9); }
+          const [ax0, az0] = at(0.08, 0.15 + r() * 0.7), [ax1, az1] = at(0.92, 0.15 + r() * 0.7), py = p.y + 2.2;
+          wood.at(0, 0, 0).color(0.5, 0.42, 0.34); pole(wood, [ax0, p.y, az0], [ax0, py + 0.15, az0], 0.04); pole(wood, [ax1, p.y, az1], [ax1, py + 0.15, az1], 0.04); pole(wood, [ax0, py, az0], [ax1, py, az1], 0.014);
+          const n = 3 + r.int(3), dx = ax1 - ax0, dz = az1 - az0, L = Math.hypot(dx, dz);
+          for (let i = 0; i < n; i++) {
+            const t0 = (i + 0.2 + r() * 0.2) / n, wdt = (0.45 + r() * 0.25) / n, len = 0.9 + r() * 0.7, d = r() < 0.5 ? DYES[r.int(4)] : [0.86, 0.84, 0.78];
+            cloth.at(0, 0, 0).color(d[0], d[1], d[2]);
+            cloth.sheet(3, 4, (u, v) => { const t = t0 + wdt * u; return [ax0 + dx * t, py - len * v - Math.sin(t * PI) * 0.06, az0 + dz * t + Math.sin(u * 7 + i) * 0.04 * v, v * v]; }, wdt * L, len);
           }
         }
         if (p.type === "rack") veilBoxes.push(p);

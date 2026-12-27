@@ -23,12 +23,12 @@ vec3 vor(vec2 uv, float per){ vec2 p = uv * per, i = floor(p), f = fract(p); flo
 float surf(vec2 uv, out vec3 alb, out float rough){
   float big = fbm(uv, 3.0, 4), tr = fbm(uv * vec2(1.0, 2.0) + big * 0.2, 8.0, 3), grain = vn(uv * 96.0, 96.0) * 0.6 + vn(uv * 192.0, 192.0) * 0.4;
   vec3 v = vor(uv + (big - 0.5) * 0.06, 7.0);
-  float crack = smoothstep(0.02, 0.0, v.y - v.x) * smoothstep(0.52, 0.6, fbm(uv + 3.7, 4.0, 2));
+  float crack = smoothstep(0.012, 0.0, v.y - v.x) * smoothstep(0.6, 0.7, fbm(uv + 3.7, 4.0, 2));       // hairlines, and only here and there
   float chip = smoothstep(0.69, 0.73, fbm(uv + 9.1, 3.0, 5));
-  float h = 0.5 + (big - 0.5) * 0.4 + (tr - 0.5) * 0.18 + (grain - 0.5) * 0.08 - crack * 0.14 - chip * 0.1;
+  float h = 0.5 + (big - 0.5) * 0.4 + (tr - 0.5) * 0.18 + (grain - 0.5) * 0.08 - crack * 0.09 - chip * 0.1;
   alb = vec3(0.80, 0.77, 0.70) * (0.92 + 0.13 * big + 0.06 * (tr - 0.5) + 0.04 * (grain - 0.5));
   alb = mix(alb, vec3(0.7, 0.64, 0.54) * (0.9 + 0.2 * grain), chip * 0.5);
-  alb *= 1.0 - crack * 0.4;
+  alb *= 1.0 - crack * 0.22;
   rough = 0.93 - 0.06 * tr + chip * 0.04;
   return h;
 }` },
@@ -151,13 +151,17 @@ float surf(vec2 uv, out vec3 alb, out float rough){
       // A palm frond: a rib and slanted leaflets, kept as cut-out alpha.
       leaf: { bump: 1.0, alpha: true, src: `
 float surf(vec2 uv, out vec3 alb, out float rough){
+  // A palm frond: a pale rib, and leaflets slanting away from it that part more and more towards their tips.
   float x = abs(uv.x - 0.5) * 2.0;
-  float taper = smoothstep(0.0, 0.1, uv.y) * (1.0 - smoothstep(0.5, 1.0, uv.y) * 0.8);
-  float lf = abs(fract(uv.y * 24.0 + x * 4.5) - 0.5) * 2.0;
-  float a = step(x, taper) * smoothstep(0.86, 0.6, lf);
-  a = max(a, step(x, 0.06) * step(uv.y, 0.97));
-  alb = mix(vec3(0.1, 0.22, 0.05), vec3(0.3, 0.4, 0.1), lf * 0.5 + x * 0.35) * (0.8 + 0.4 * vn(uv * 32.0, 32.0));
-  alb = mix(alb, vec3(0.4, 0.34, 0.15), step(x, 0.06) * 0.8);
+  float taper = smoothstep(0.0, 0.08, uv.y) * (1.0 - smoothstep(0.55, 1.0, uv.y) * 0.85);
+  float lf = abs(fract(uv.y * 30.0 + x * 5.5) - 0.5) * 2.0;
+  float gap = mix(0.82, 0.3, smoothstep(0.1, 1.0, x / max(taper, 0.05)));
+  float a = step(x, taper) * smoothstep(gap + 0.08, gap, lf);
+  a = max(a, step(x, 0.05) * step(uv.y, 0.98));
+  vec3 young = vec3(0.4, 0.52, 0.1), old = vec3(0.12, 0.26, 0.05);
+  alb = mix(young, old, smoothstep(0.1, 0.9, x) * 0.7 + lf * 0.3) * (0.85 + 0.3 * vn(uv * 32.0, 32.0));
+  alb = mix(alb, vec3(0.5, 0.4, 0.16), smoothstep(0.75, 1.0, x / max(taper, 0.05)) * 0.35);
+  alb = mix(alb, vec3(0.52, 0.5, 0.26), step(x, 0.05) * 0.85);
   rough = a;
   return 0.5;
 }` },
