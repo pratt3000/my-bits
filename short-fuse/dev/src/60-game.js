@@ -312,6 +312,9 @@
       } else if (G.phase === "end") { if (t >= G.phaseEnd) hostAfterEnd(); }
       else if (G.phase === "over") { if (t >= G.phaseEnd) hostNewMatch(); }
       if (TEST && TEST.noBots) { /* tests park the bots */ }
-      else if (canAct() || G.phase === "freeze") { for (const e of ents) if (driven(e) && e.alive) { if (!e.ai) botReset(e); botTick(e, dt); } }
+      else if (canAct() || G.phase === "freeze") {
+        // A bot that trips over its own thinking starts thinking again; it must never take the match down with it.
+        for (const e of ents) if (driven(e) && e.alive) { if (!e.ai) botReset(e); try { botTick(e, dt); } catch (err) { botReset(e); if (TEST) throw err; } }
+      }
       else for (const e of ents) if (driven(e) && e.alive) bodyTick(e, 0, 0, 0, false, dt);      // the round is over: come to rest
     }

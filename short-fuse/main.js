@@ -67,7 +67,7 @@ window.plethoraBit = {
     const haptic = (kind) => { if (settings.haptics && ctx.capabilities && ctx.capabilities.haptics) { try { ctx.platform.haptic(kind); } catch (e) { /* not available here */ } } };
 
     // Device-local settings. Storage can be missing or refuse: the game never depends on it.
-    const settings = { sens: 1, sound: true, haptics: true, autoFire: true, lefty: false, quality: 0, seenHints: 0 };
+    const settings = { sens: 1, sound: true, haptics: true, autoFire: true, seenHints: 0 };
     function loadSettings() {
       try { const s = ctx.storage && ctx.storage.get("sf-settings"); if (s && typeof s === "object") for (const k of Object.keys(settings)) if (typeof s[k] === typeof settings[k]) settings[k] = s[k]; } catch (e) { /* keep defaults */ }
     }
@@ -111,7 +111,7 @@ window.plethoraBit = {
       wasp: { name: "Wasp", slot: 0, price: 1250, dmg: 26, pen: 0.6, rpm: 857, auto: true, mag: 30, reserve: 90, reload: 2.1, speed: 6.0, range: 0.86, reward: 600,
         inacc: [0.38, 0.3, 1.6, 6], recoilUp: 0.62, recoilSide: 0.42, settle: 9, recover: 10, kick: 0.6, zoom: 0 },
       kestrel: { name: "Kestrel", slot: 0, price: 2700, team: TEAM_R, dmg: 36, pen: 0.775, rpm: 600, auto: true, mag: 30, reserve: 90, reload: 2.5, speed: 5.4, range: 0.98, reward: 300,
-        inacc: [0.1, 0.07, 4.6, 12], recoilUp: 1.15, recoilSide: 0.75, settle: 8, recover: 7, kick: 1.25, zoom: 0 },
+        inacc: [0.1, 0.07, 4.6, 12], recoilUp: 1.04, recoilSide: 0.64, settle: 8, recover: 7.5, kick: 1.12, zoom: 0 },
       halberd: { name: "Halberd", slot: 0, price: 2900, team: TEAM_W, dmg: 33, pen: 0.7, rpm: 666, auto: true, mag: 30, reserve: 90, reload: 3.0, speed: 5.6, range: 0.97, reward: 300,
         inacc: [0.1, 0.07, 4.2, 11], recoilUp: 0.92, recoilSide: 0.55, settle: 9, recover: 8, kick: 1.0, zoom: 0 },
       longbow: { name: "Longbow", slot: 0, price: 4750, dmg: 115, pen: 0.975, rpm: 41, auto: false, mag: 5, reserve: 20, reload: 3.6, speed: 5.0, range: 0.99, reward: 100,
@@ -3482,7 +3482,10 @@ void main(){
       } else if (G.phase === "end") { if (t >= G.phaseEnd) hostAfterEnd(); }
       else if (G.phase === "over") { if (t >= G.phaseEnd) hostNewMatch(); }
       if (TEST && TEST.noBots) { /* tests park the bots */ }
-      else if (canAct() || G.phase === "freeze") { for (const e of ents) if (driven(e) && e.alive) { if (!e.ai) botReset(e); botTick(e, dt); } }
+      else if (canAct() || G.phase === "freeze") {
+        // A bot that trips over its own thinking starts thinking again; it must never take the match down with it.
+        for (const e of ents) if (driven(e) && e.alive) { if (!e.ai) botReset(e); try { botTick(e, dt); } catch (err) { botReset(e); if (TEST) throw err; } }
+      }
       else for (const e of ents) if (driven(e) && e.alive) bodyTick(e, 0, 0, 0, false, dt);      // the round is over: come to rest
     }
 
@@ -3743,7 +3746,7 @@ void main(){
       e.ai = {
         path: null, pi: 0, goal: null, repathT: 0, stuckT: 0, lx: e.x, lz: e.z,
         target: -1, seen: [0, 0, 0, 0], lastSeen: [null, null, null, null], react: 0, errX: 0, errY: 0, burst: 0, rest: 0, strafe: 0, strafeT: 0,
-        mode: "go", spot: null, via: [], hear: null, hearT: 0, lookYaw: e.yaw, wait: 0, planned: false, headAim: Math.random() < 0.25 + BOT.skill * 0.4, giveUp: 0,
+        mode: "go", spot: null, plantAt: null, via: [], hear: null, hearT: 0, lookYaw: e.yaw, wait: 0, planned: false, headAim: Math.random() < 0.05 + BOT.skill * 0.2, giveUp: 0,
       };
     }
     function botBuy(e) {
@@ -3803,14 +3806,18 @@ void main(){
           if (d < bestD) { bestD = d; target = o; }
         } else ai.seen[o.slot] = Math.max(0, ai.seen[o.slot] - dt * 2);
       }
-      const reaction = lerp(0.62, 0.2, BOT.skill) * (bestD > 30 ? 1.3 : 1) * (e.hurtT < 1 ? 0.6 : 1);
+      // Whoever comes round the corner expecting trouble is quicker than whoever was waiting for it.
+      const pushing = e.team === TEAM_R && b.st !== "planted", peeked = target && !pushing && target.speed > 2.5;
+      const reaction = lerp(0.62, 0.2, BOT.skill) * (bestD > 30 ? 1.3 : 1) * (e.hurtT < 1 ? 0.6 : 1) * (pushing ? 0.7 : 1) * (peeked ? 1.25 : 1);
       const engaged = target && ai.seen[target.slot] >= reaction;
       if (target && ai.target !== target.slot) { ai.target = target.slot; ai.errX = (Math.random() - 0.5) * lerp(0.2, 0.06, BOT.skill); ai.errY = (Math.random() - 0.5) * lerp(0.14, 0.04, BOT.skill); ai.burst = 0; ai.rest = 0; }
       if (!target) ai.target = -1;
 
       /* -- what am I doing -- */
       const hasBomb = b.st === "carried" && b.c === e.slot;
-      if (teamPlan.round !== G.round) { teamPlan.round = G.round; const r = SPOTS.routes; teamPlan.route[0] = r[(Math.random() * r.length) | 0]; teamPlan.route[1] = Math.random() < 0.6 ? teamPlan.route[0] : r[(Math.random() * r.length) | 0]; teamPlan.holds = SPOTS.hold.slice().sort(() => Math.random() - 0.5); }
+      if (teamPlan.round !== G.round) { teamPlan.round = G.round; const r = SPOTS.routes; teamPlan.route[0] = r[(Math.random() * r.length) | 0]; teamPlan.route[1] = Math.random() < 0.85 ? teamPlan.route[0] : r[(Math.random() * r.length) | 0]; // One Warden anchors the yard, the other goes forward to meet them: a plant then means a retake.
+        const pick = (tags) => { const l = SPOTS.hold.filter(h => tags.includes(h.tag)); return l[(Math.random() * l.length) | 0]; };
+        teamPlan.holds = [pick(["site", "back", "door"]), pick(["arch", "terrace", "steps", "long"])]; }
       let wantPlant = false, wantDefuse = false;
       if (e.team === TEAM_R) {
         if (b.st === "dropped") { ai.mode = "fetch"; botGo(e, b.x, b.z, "bomb"); }
@@ -3818,9 +3825,11 @@ void main(){
           if (ai.mode !== "guard") { ai.mode = "guard"; ai.spot = SPOTS.guard.slice().sort((p, q) => Math.hypot(p.x - e.x, p.z - e.z) - Math.hypot(q.x - e.x, q.z - e.z))[(Math.random() * 2) | 0]; }
           botGo(e, ai.spot.x, ai.spot.z, "guard");
         } else if (hasBomb) {
-          if (ai.mode !== "plant" && ai.mode !== "route") { ai.mode = "route"; ai.via = teamPlan.route[0].via.slice(); ai.spot = SPOTS.plant[(Math.random() * SPOTS.plant.length) | 0]; }
+          if (!ai.plantAt) ai.plantAt = SPOTS.plant[(Math.random() * SPOTS.plant.length) | 0];       // whoever ends up with the charge needs somewhere to put it
+          if (ai.mode !== "plant" && ai.mode !== "route") { const near = Math.hypot(e.x - 6, e.z + 22) < 26; ai.mode = near ? "plant" : "route"; ai.via = near ? [] : teamPlan.route[0].via.slice(); }
           if (ai.mode === "route") { if (!ai.via.length) ai.mode = "plant"; else { botGo(e, ai.via[0][0], ai.via[0][1], "via"); if (Math.hypot(e.x - ai.via[0][0], e.z - ai.via[0][1]) < 1.6) ai.via.shift(); } }
-          if (ai.mode === "plant") { botGo(e, ai.spot.x, ai.spot.z, "plant"); if (Math.hypot(e.x - ai.spot.x, e.z - ai.spot.z) < 0.7 && !engaged) wantPlant = true; }
+          if (ai.mode === "plant") { botGo(e, ai.plantAt.x, ai.plantAt.z, "plant"); if (Math.hypot(e.x - ai.plantAt.x, e.z - ai.plantAt.z) < 0.7 && !engaged) wantPlant = true; }
+          ai.slow = ai.mode === "route" && ents.some(o => o !== e && o.alive && o.team === e.team);       // let the other Raider go first
           // Out of time: plant wherever the site is.
           if (G.phase === "live" && G.phaseEnd - t < 12 && inSite(e.x, e.z) && !engaged) wantPlant = true;
         } else {
@@ -3851,7 +3860,7 @@ void main(){
       if (p && ai.pi < p.length) {
         let wp = p[ai.pi];
         if (Math.hypot(wp.x - e.x, wp.z - e.z) < 0.45) { ai.pi++; wp = p[Math.min(ai.pi, p.length - 1)]; }
-        if (ai.pi < p.length) { const dx = wp.x - e.x, dz = wp.z - e.z, d = Math.hypot(dx, dz) || 1; wx = dx / d; wz = dz / d; frac = 1; moveYaw = Math.atan2(-dx, -dz); }
+        if (ai.pi < p.length) { const dx = wp.x - e.x, dz = wp.z - e.z, d = Math.hypot(dx, dz) || 1; wx = dx / d; wz = dz / d; frac = ai.slow && hasBomb ? 0.82 : 1; moveYaw = Math.atan2(-dx, -dz); }
       }
       ai.repathT += dt;
       if (frac > 0) {
@@ -3865,7 +3874,8 @@ void main(){
       let wantYaw = moveYaw, wantPitch = 0, fire = false;
       if (engaged) {
         const o = target, k = lerp(1, 0.74, o.crouchAmt), dist = Math.hypot(o.x - e.x, o.z - e.z);
-        const ty = ai.headAim && dist < 28 ? eyeY(o) + 0.04 : o.y + 1.22 * k;
+        // The Kestrel is the rifle that rewards going for the head; bots that carry it try a little more often.
+        const ty = (ai.headAim || (w.id === "kestrel" && (e.slot + G.round) % 3 === 0)) && dist < 28 ? eyeY(o) + 0.02 : o.y + 1.06 * k;
         // The error drifts and shrinks while the target stays in view.
         const settle = Math.exp(-dt * lerp(1.6, 4.5, BOT.skill));
         ai.errX = ai.errX * settle + (Math.random() - 0.5) * dt * lerp(0.5, 0.12, BOT.skill); ai.errY = ai.errY * settle + (Math.random() - 0.5) * dt * lerp(0.3, 0.08, BOT.skill);
@@ -3882,13 +3892,30 @@ void main(){
           else { fire = true; if (ai.burst <= 0) ai.burst = w.auto ? (dist > 26 ? 2 : dist > 12 ? 4 : 8) + ((Math.random() * 3) | 0) : 1; }
         }
         // Stand still to shoot at range, shuffle up close.
-        if (dist > 7) { frac = 0; e.crouch = dist > 16 && ai.seen[o.slot] > 0.9 && w.auto ? 1 : 0; }
+        // Whoever has the charge keeps going for the yard while a teammate can do the fighting.
+        const carryOn = hasBomb && dist > 9 && !inSite(e.x, e.z) && ents.some(m => m !== e && m.alive && m.team === e.team);
+        if (carryOn) { e.crouch = 0; }
+        else if (dist > 7) { frac = 0; e.crouch = dist > 16 && ai.seen[o.slot] > 0.9 && w.auto ? 1 : 0; }
         else { ai.strafeT -= dt; if (ai.strafeT <= 0) { ai.strafe = Math.random() < 0.5 ? -1 : 1; ai.strafeT = 0.35 + Math.random() * 0.5; } wx = Math.cos(e.yaw) * ai.strafe; wz = -Math.sin(e.yaw) * ai.strafe; frac = 0.85; e.crouch = 0; }
         ai.giveUp = 2.5;
       } else {
         e.crouch = 0;
+        const hitBy = e.hurtT < 1.5 && e.lastHitBy >= 0 ? ents[e.lastHitBy] : null;
         if (target) { const ax = target.x - e.x, az = target.z - e.z; wantYaw = Math.atan2(-ax, -az); wantPitch = Math.atan2(target.y + 1.2 - eyeY(e), Math.hypot(ax, az)); frac *= 0.5; }
+        // Shot from somewhere unseen: turn to where it came from.
+        else if (hitBy && hitBy.alive) { wantYaw = Math.atan2(-(hitBy.x - e.x), -(hitBy.z - e.z)); wantPitch = Math.atan2(hitBy.y + 1.2 - eyeY(e), Math.hypot(hitBy.x - e.x, hitBy.z - e.z)); }
         else if (ai.giveUp > 0 && ai.target < 0) { ai.giveUp -= dt; }
+        // Gunfire close by, even on the move, gets a look.
+        else if (ai.hear && ai.hear.loud >= 2 && frac > 0 && Math.hypot(ai.hear.x - e.x, ai.hear.z - e.z) < 28) { wantYaw = Math.atan2(-(ai.hear.x - e.x), -(ai.hear.z - e.z)); }
+        // Pushing in: check the places somebody could be holding, nearest first, instead of staring down the path.
+        else if (pushing && frac > 0) {
+          ai.checkT = (ai.checkT || 0) - dt;
+          if (ai.checkT <= 0) {
+            ai.checkT = 0.4; ai.check = null; let bd = 30;
+            for (const h of SPOTS.hold) { const d = Math.hypot(h.x - e.x, h.z - e.z); if (d > 3 && d < bd && lineClear(e.x, eyeY(e), e.z, h.x, (h.y || 0) + 1.4, h.z)) { bd = d; ai.check = h; } }
+          }
+          if (ai.check) { wantYaw = Math.atan2(-(ai.check.x - e.x), -(ai.check.z - e.z)); wantPitch = Math.atan2((ai.check.y || 0) + 1.3 - eyeY(e), Math.hypot(ai.check.x - e.x, ai.check.z - e.z)); }
+        }
         else if (ai.hear && (ai.mode === "hold" || ai.mode === "guard" || frac === 0)) { wantYaw = Math.atan2(-(ai.hear.x - e.x), -(ai.hear.z - e.z)); }
         else if (frac === 0 && ai.spot && ai.spot.lx !== undefined) { wantYaw = Math.atan2(-(ai.spot.lx - e.x), -(ai.spot.lz - e.z)) + Math.sin(t * 0.7 + e.slot) * 0.35; }
         // Out of sight and low: reload.

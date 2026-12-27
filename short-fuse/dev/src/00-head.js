@@ -67,7 +67,7 @@ window.plethoraBit = {
     const haptic = (kind) => { if (settings.haptics && ctx.capabilities && ctx.capabilities.haptics) { try { ctx.platform.haptic(kind); } catch (e) { /* not available here */ } } };
 
     // Device-local settings. Storage can be missing or refuse: the game never depends on it.
-    const settings = { sens: 1, sound: true, haptics: true, autoFire: true, lefty: false, quality: 0, seenHints: 0 };
+    const settings = { sens: 1, sound: true, haptics: true, autoFire: true, seenHints: 0 };
     function loadSettings() {
       try { const s = ctx.storage && ctx.storage.get("sf-settings"); if (s && typeof s === "object") for (const k of Object.keys(settings)) if (typeof s[k] === typeof settings[k]) settings[k] = s[k]; } catch (e) { /* keep defaults */ }
     }
