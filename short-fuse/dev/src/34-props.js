@@ -10,7 +10,7 @@
       const pos = [], nrm = [], uv = [], col = [], wind = [], idx = [], matA = [];
       let mr = 0.7, mm = 0, ew = 0, eh = 0;
       const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), q = new THREE.Quaternion(), eu = new THREE.Euler(), p = V3(), s = V3(1, 1, 1), v = V3(), n = V3();
-      let c = [1, 1, 1], w = 0, cfn = null;
+      let c = [1, 1, 1], w = 0, cfn = null, sk = null; const skI = [], skW = [];
       const g = {
         count: () => pos.length / 3,
         color(r, gg, b) { c = Array.isArray(r) ? r : [r, gg, b]; return g; },
@@ -19,8 +19,12 @@
         mat(rough, metal) { mr = rough; mm = metal || 0; return g; },
         // A colour that depends on where the vertex is (in the part's own space, before at()): fn(x, y, z) -> [r, g, b], or null to stop.
         shade(fn) { cfn = fn; return g; },
+        // Which bone moves what follows: one bone, or two with fn(x, y, z) -> how much of the second (0..1), judged where the vertex ends up.
+        skin(a, b, fn) { sk = [a, b === undefined ? a : b, fn || null]; return g; },
         at(x, y, z, ry, rx, rz, sc) { eu.set(rx || 0, ry || 0, rz || 0, "YXZ"); q.setFromEuler(eu); p.set(x, y, z); if (Array.isArray(sc)) s.set(sc[0], sc[1], sc[2]); else s.setScalar(sc === undefined ? 1 : sc); m.compose(p, q, s); nm.getNormalMatrix(m); return g; },
-        vert(x, y, z, nx, ny, nz, u, vv, ww) { const cc = cfn ? cfn(x, y, z) : c; v.set(x, y, z).applyMatrix4(m); n.set(nx, ny, nz).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z); nrm.push(n.x, n.y, n.z); uv.push(u, vv); col.push(cc[0], cc[1], cc[2]); wind.push(ww === undefined ? w : ww); matA.push(mr, mm, ew, eh); return pos.length / 3 - 1; },
+        vert(x, y, z, nx, ny, nz, u, vv, ww) { const cc = cfn ? cfn(x, y, z) : c; v.set(x, y, z).applyMatrix4(m); n.set(nx, ny, nz).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z); nrm.push(n.x, n.y, n.z); uv.push(u, vv); col.push(cc[0], cc[1], cc[2]); wind.push(ww === undefined ? w : ww); matA.push(mr, mm, ew, eh);
+          if (sk) { const k = sk[2] ? clamp01(sk[2](v.x, v.y, v.z)) : 0; skI.push(sk[0], sk[1], 0, 0); skW.push(1 - k, k, 0, 0); }
+          return pos.length / 3 - 1; },
         tri(a, b, d) { idx.push(a, b, d); },
         // us, vs: the face's size (its uv runs 0..us, 0..vs). we, he: the same sizes again when the face's
         // edges across u (and v) are real edges of the part, so the shader can wear them.
@@ -123,6 +127,7 @@
           geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nrm), 3));
           geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2)); geo.setAttribute("aCol", new THREE.BufferAttribute(new Float32Array(col), 3)); geo.setAttribute("aWind", new THREE.BufferAttribute(new Float32Array(wind), 1));
           geo.setAttribute("aMat", new THREE.BufferAttribute(new Float32Array(matA), 4));
+          if (skI.length) { geo.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint16Array(skI), 4)); geo.setAttribute("skinWeight", new THREE.BufferAttribute(new Float32Array(skW), 4)); }
           geo.setIndex(new THREE.BufferAttribute(pos.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
           return geo;
         },
@@ -136,6 +141,26 @@
       for (let i = 0; i < p.length; i += 3) { p[i] = -p[i]; n[i] = -n[i]; }
       for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
       return m;
+    }
+    // Several meshes as one. Each item: { geo, off: [x, y, z] to move it, bone: the bone that carries it when it has no skin of its own }.
+    function mergeGeos(list) {
+      const size = { position: 3, normal: 3, uv: 2, aCol: 3, aWind: 1, aMat: 4 }, names = Object.keys(size);
+      let nv = 0, ni = 0; for (const it of list) { nv += it.geo.attributes.position.count; ni += it.geo.index.count; }
+      const out = new THREE.BufferGeometry(), arr = {}; for (const n of names) arr[n] = new Float32Array(nv * size[n]);
+      const skin = list.some(it => it.geo.attributes.skinIndex || it.bone !== undefined), sI = skin ? new Uint16Array(nv * 4) : null, sW = skin ? new Float32Array(nv * 4) : null, idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+      let v0 = 0, i0 = 0;
+      for (const it of list) {
+        const ga = it.geo.attributes, n = ga.position.count, ix = it.geo.index.array;
+        for (const nm of names) arr[nm].set(ga[nm].array, v0 * size[nm]);
+        if (it.off) for (let i = 0; i < n; i++) { arr.position[(v0 + i) * 3] += it.off[0]; arr.position[(v0 + i) * 3 + 1] += it.off[1]; arr.position[(v0 + i) * 3 + 2] += it.off[2]; }
+        if (skin) { if (ga.skinIndex) { sI.set(ga.skinIndex.array, v0 * 4); sW.set(ga.skinWeight.array, v0 * 4); } else for (let i = 0; i < n; i++) { sI[(v0 + i) * 4] = it.bone || 0; sW[(v0 + i) * 4] = 1; } }
+        for (let i = 0; i < ix.length; i++) idx[i0 + i] = ix[i] + v0;
+        v0 += n; i0 += ix.length;
+      }
+      for (const nm of names) out.setAttribute(nm, new THREE.BufferAttribute(arr[nm], size[nm]));
+      if (skin) { out.setAttribute("skinIndex", new THREE.BufferAttribute(sI, 4)); out.setAttribute("skinWeight", new THREE.BufferAttribute(sW, 4)); }
+      out.setIndex(new THREE.BufferAttribute(idx, 1));
+      return out;
     }
     // Dye colours as cloth, as powder, and as light coming through cloth.
     // Indigo, saffron, madder, undyed; then the rarer ones: henna, walnut green, woad.

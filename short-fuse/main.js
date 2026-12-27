@@ -1438,7 +1438,9 @@ void main(){
 #ifndef SF_VM
   c = applyFog(c, vWorld, cameraPosition);
 #endif
-  gl_FragColor = vec4(sfOut(c), uFade);
+  // Fading is done by leaving pixels out, so nothing needs sorting.
+  if (uFade < 0.999 && fract(dot(floor(gl_FragCoord.xy), vec2(0.7548777, 0.5698403))) > uFade) discard;
+  gl_FragColor = vec4(sfOut(c), 1.0);
 }`,
       });
       if (o.skin) m.skinning = true;
@@ -1665,7 +1667,7 @@ void main(){
       const pos = [], nrm = [], uv = [], col = [], wind = [], idx = [], matA = [];
       let mr = 0.7, mm = 0, ew = 0, eh = 0;
       const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), q = new THREE.Quaternion(), eu = new THREE.Euler(), p = V3(), s = V3(1, 1, 1), v = V3(), n = V3();
-      let c = [1, 1, 1], w = 0, cfn = null;
+      let c = [1, 1, 1], w = 0, cfn = null, sk = null; const skI = [], skW = [];
       const g = {
         count: () => pos.length / 3,
         color(r, gg, b) { c = Array.isArray(r) ? r : [r, gg, b]; return g; },
@@ -1674,8 +1676,12 @@ void main(){
         mat(rough, metal) { mr = rough; mm = metal || 0; return g; },
         // A colour that depends on where the vertex is (in the part's own space, before at()): fn(x, y, z) -> [r, g, b], or null to stop.
         shade(fn) { cfn = fn; return g; },
+        // Which bone moves what follows: one bone, or two with fn(x, y, z) -> how much of the second (0..1), judged where the vertex ends up.
+        skin(a, b, fn) { sk = [a, b === undefined ? a : b, fn || null]; return g; },
         at(x, y, z, ry, rx, rz, sc) { eu.set(rx || 0, ry || 0, rz || 0, "YXZ"); q.setFromEuler(eu); p.set(x, y, z); if (Array.isArray(sc)) s.set(sc[0], sc[1], sc[2]); else s.setScalar(sc === undefined ? 1 : sc); m.compose(p, q, s); nm.getNormalMatrix(m); return g; },
-        vert(x, y, z, nx, ny, nz, u, vv, ww) { const cc = cfn ? cfn(x, y, z) : c; v.set(x, y, z).applyMatrix4(m); n.set(nx, ny, nz).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z); nrm.push(n.x, n.y, n.z); uv.push(u, vv); col.push(cc[0], cc[1], cc[2]); wind.push(ww === undefined ? w : ww); matA.push(mr, mm, ew, eh); return pos.length / 3 - 1; },
+        vert(x, y, z, nx, ny, nz, u, vv, ww) { const cc = cfn ? cfn(x, y, z) : c; v.set(x, y, z).applyMatrix4(m); n.set(nx, ny, nz).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z); nrm.push(n.x, n.y, n.z); uv.push(u, vv); col.push(cc[0], cc[1], cc[2]); wind.push(ww === undefined ? w : ww); matA.push(mr, mm, ew, eh);
+          if (sk) { const k = sk[2] ? clamp01(sk[2](v.x, v.y, v.z)) : 0; skI.push(sk[0], sk[1], 0, 0); skW.push(1 - k, k, 0, 0); }
+          return pos.length / 3 - 1; },
         tri(a, b, d) { idx.push(a, b, d); },
         // us, vs: the face's size (its uv runs 0..us, 0..vs). we, he: the same sizes again when the face's
         // edges across u (and v) are real edges of the part, so the shader can wear them.
@@ -1778,6 +1784,7 @@ void main(){
           geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nrm), 3));
           geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2)); geo.setAttribute("aCol", new THREE.BufferAttribute(new Float32Array(col), 3)); geo.setAttribute("aWind", new THREE.BufferAttribute(new Float32Array(wind), 1));
           geo.setAttribute("aMat", new THREE.BufferAttribute(new Float32Array(matA), 4));
+          if (skI.length) { geo.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint16Array(skI), 4)); geo.setAttribute("skinWeight", new THREE.BufferAttribute(new Float32Array(skW), 4)); }
           geo.setIndex(new THREE.BufferAttribute(pos.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
           return geo;
         },
@@ -1791,6 +1798,26 @@ void main(){
       for (let i = 0; i < p.length; i += 3) { p[i] = -p[i]; n[i] = -n[i]; }
       for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
       return m;
+    }
+    // Several meshes as one. Each item: { geo, off: [x, y, z] to move it, bone: the bone that carries it when it has no skin of its own }.
+    function mergeGeos(list) {
+      const size = { position: 3, normal: 3, uv: 2, aCol: 3, aWind: 1, aMat: 4 }, names = Object.keys(size);
+      let nv = 0, ni = 0; for (const it of list) { nv += it.geo.attributes.position.count; ni += it.geo.index.count; }
+      const out = new THREE.BufferGeometry(), arr = {}; for (const n of names) arr[n] = new Float32Array(nv * size[n]);
+      const skin = list.some(it => it.geo.attributes.skinIndex || it.bone !== undefined), sI = skin ? new Uint16Array(nv * 4) : null, sW = skin ? new Float32Array(nv * 4) : null, idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+      let v0 = 0, i0 = 0;
+      for (const it of list) {
+        const ga = it.geo.attributes, n = ga.position.count, ix = it.geo.index.array;
+        for (const nm of names) arr[nm].set(ga[nm].array, v0 * size[nm]);
+        if (it.off) for (let i = 0; i < n; i++) { arr.position[(v0 + i) * 3] += it.off[0]; arr.position[(v0 + i) * 3 + 1] += it.off[1]; arr.position[(v0 + i) * 3 + 2] += it.off[2]; }
+        if (skin) { if (ga.skinIndex) { sI.set(ga.skinIndex.array, v0 * 4); sW.set(ga.skinWeight.array, v0 * 4); } else for (let i = 0; i < n; i++) { sI[(v0 + i) * 4] = it.bone || 0; sW[(v0 + i) * 4] = 1; } }
+        for (let i = 0; i < ix.length; i++) idx[i0 + i] = ix[i] + v0;
+        v0 += n; i0 += ix.length;
+      }
+      for (const nm of names) out.setAttribute(nm, new THREE.BufferAttribute(arr[nm], size[nm]));
+      if (skin) { out.setAttribute("skinIndex", new THREE.BufferAttribute(sI, 4)); out.setAttribute("skinWeight", new THREE.BufferAttribute(sW, 4)); }
+      out.setIndex(new THREE.BufferAttribute(idx, 1));
+      return out;
     }
     // Dye colours as cloth, as powder, and as light coming through cloth.
     // Indigo, saffron, madder, undyed; then the rarer ones: henna, walnut green, woad.
@@ -2192,67 +2219,6 @@ void main(){
     })();
 
     /* ================================================================ *
-     * PLACEHOLDER BODIES, WEAPON AND EFFECTS (first pass; replaced in the art pass)
-     * ================================================================ */
-    const chars = [];
-    function buildChars() {
-      for (const e of ents) {
-        const g = new THREE.Group();
-        const mat = dynMaterial({ color: 0x888888, rough: 0.8 });
-        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.95, 4, 10), mat); body.position.y = 0.78;
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), dynMaterial({ color: 0xd9b38c, rough: 0.7 })); head.position.y = 1.68;
-        const gun = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.75), dynMaterial({ color: 0x222426, rough: 0.4, metal: 0.8 })); gun.position.set(0.2, 1.35, -0.42);
-        g.add(body, head, gun); g.visible = false; scene.add(g);
-        chars.push({ g, body, head, gun, mat });
-      }
-    }
-    function updateChars(alpha) {
-      for (const e of ents) {
-        const c = chars[e.slot];
-        const show = e.alive ? !(e.slot === camSlot) : e.dieT < 1.6 && G.started;
-        c.g.visible = show && G.started;
-        if (!c.g.visible) continue;
-        c.mat.uniforms.uColor.value.set(e.team === TEAM_R ? 0xc77a2c : 0x33507f);
-        c.g.position.set(lerp(e.px, e.x, alpha), lerp(e.py, e.y, alpha), lerp(e.pz, e.z, alpha));
-        c.g.rotation.set(0, e.yaw, 0);
-        const k = lerp(1, 0.74, e.crouchAmt);
-        c.g.scale.set(1, k, 1);
-        c.head.position.y = 1.68; c.gun.rotation.x = e.pitch * 0.8;
-        if (!e.alive) { c.g.rotation.x = -Math.min(1.45, e.dieT * 5); c.g.position.y += 0.15; }
-      }
-    }
-    const fx = (() => {
-      const tracers = [], puffs = [];
-      const tMat = new THREE.LineBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.9, depthWrite: false });
-      for (let i = 0; i < 24; i++) { const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3)); const l = new THREE.Line(geo, tMat.clone()); l.visible = false; l.frustumCulled = false; scene.add(l); tracers.push({ l, t: 0 }); }
-      const pGeo = new THREE.SphereGeometry(0.06, 6, 5);
-      for (let i = 0; i < 32; i++) { const m = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: 0xd8c9a8, transparent: true, depthWrite: false })); m.visible = false; scene.add(m); puffs.push({ m, t: 0 }); }
-      let ti = 0, pi = 0;
-      const bomb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.22), dynMaterial({ color: 0x2a2d30, rough: 0.5 })); bomb.visible = false; scene.add(bomb);
-      const boom = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffc96a, transparent: true, depthWrite: false })); boom.visible = false; scene.add(boom);
-      let boomT = -1;
-      bus.on("shot", (e, s) => {
-        const tr = tracers[ti++ % tracers.length], p = tr.l.geometry.attributes.position;
-        const mine = e.slot === camSlot;
-        const sx = mine ? s.ox + s.dx * 0.9 + Math.cos(e.yaw) * 0.14 : s.ox + s.dx * 0.9, sy = s.oy + s.dy * 0.9 - (mine ? 0.12 : 0.22), sz = mine ? s.oz + s.dz * 0.9 - Math.sin(e.yaw) * 0.14 : s.oz + s.dz * 0.9;
-        p.setXYZ(0, sx, sy, sz); p.setXYZ(1, s.ox + s.dx * s.t, s.oy + s.dy * s.t, s.oz + s.dz * s.t); p.needsUpdate = true; tr.l.visible = true; tr.t = 0.07;
-        const pf = puffs[pi++ % puffs.length]; pf.m.position.set(s.ox + s.dx * (s.t - 0.03), s.oy + s.dy * (s.t - 0.03), s.oz + s.dz * (s.t - 0.03)); pf.m.visible = true; pf.t = 0.3; pf.m.scale.setScalar(1); pf.m.material.color.set(s.victim ? 0xffe9b0 : 0xd8c9a8);
-      });
-      bus.on("bomb", (d) => { if (d.st === "exploded") { boomT = 0; boom.position.set(d.x, d.y + 0.5, d.z); } });
-      return {
-        clearRound() { for (const t of tracers) t.l.visible = false; for (const p of puffs) p.m.visible = false; boomT = -1; boom.visible = false; },
-        update(dt) {
-          for (const t of tracers) if (t.l.visible) { t.t -= dt; t.l.material.opacity = clamp01(t.t / 0.07) * 0.9; if (t.t <= 0) t.l.visible = false; }
-          for (const p of puffs) if (p.m.visible) { p.t -= dt; p.m.scale.setScalar(1 + (0.3 - p.t) * 5); p.m.material.opacity = clamp01(p.t / 0.3) * 0.8; if (p.t <= 0) p.m.visible = false; }
-          const b = G.bomb;
-          bomb.visible = G.started && (b.st === "dropped" || b.st === "planted" || b.st === "defused");
-          if (bomb.visible) { bomb.position.set(b.x, b.y + 0.06, b.z); const left = b.boomAt - now(); bomb.material.uniforms.uEmissive.value.setHex(b.st === "planted" && (now() * (left < 10 ? 6 : left < 20 ? 3 : 1.5)) % 1 < 0.2 ? 0xff2200 : 0x000000).multiplyScalar(6); }
-          if (boomT >= 0) { boomT += dt; boom.visible = boomT < 1.2; boom.scale.setScalar(1 + boomT * 14); boom.material.opacity = clamp01(1 - boomT / 1.2); }
-        },
-      };
-    })();
-
-    /* ================================================================ *
      * THE WEAPON IN YOUR HANDS
      * Modelled in code, part by part, in metres: the muzzle points down -z, up is +y. Each
      * weapon is a body plus the parts that move (magazine, bolt or slide). Two gloved
@@ -2263,6 +2229,7 @@ void main(){
     const rr = (x0, y0, x1, y1, r, n) => { const out = [], k = n || 3; const corner = (cx, cy, a0) => { for (let i = 0; i <= k; i++) { const a = a0 + (i / k) * PI / 2; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } }; corner(x1 - r, y0 + r, -PI / 2); corner(x1 - r, y1 - r, 0); corner(x0 + r, y1 - r, PI / 2); corner(x0 + r, y0 + r, PI); return out; };
     const scaleP = (p, sx, sy, ox, oy) => p.map(q => [q[0] * sx + (ox || 0), q[1] * sy + (oy || 0)]);
     const vmMat = () => dynMaterial({ vcol: true, vmat: true, vm: true });
+    const LOOKS = [[[0.31, 0.235, 0.16], [0.44, 0.41, 0.32]], [[0.055, 0.057, 0.063], [0.085, 0.11, 0.19]]];     // glove and sleeve. Raiders: worn tan leather, khaki. Wardens: black, navy.
 
     // A right hand in a glove: wrist at the origin, fingers along -z, palm facing -y, thumb towards -x.
     // o.curl = how far the three joints of the fingers bend towards the palm, o.per = that, scaled per finger
@@ -2313,6 +2280,7 @@ void main(){
         x -= Math.sin(yaw) * 0.006; z -= Math.cos(yaw) * 0.006; pts.push([x, y, z]); rs.push(0.0045);
         g.tube(pts, rs, 8, [0, 1, 0]);
       }
+      if (o.noArm) { g.color(glove[0] * 0.9, glove[1] * 0.9, glove[2] * 0.9).mat(0.62, 0).at(0, 0, 0.004, 0, PI / 2, 0).lathe([[0.0, -0.03], [0.02, -0.024], [0.031, -0.008], [0.031, 0.008], [0.02, 0.024], [0.0, 0.03]], 10).at(0, 0, 0); return g.build(); }
       // Sleeve: it leaves the wrist the way the forearm goes, with a few folds where it bunches.
       const al = Math.hypot(o.arm[0], o.arm[1], o.arm[2]), ax = o.arm[0] / al, ay = o.arm[1] / al, az = o.arm[2] / al;
       const P = [[0, 0, -0.006]]; let px = 0, py = 0, pz = -0.006;
@@ -2511,7 +2479,7 @@ void main(){
         support: { curl: [0.9, 1.3, 0.7], thumb: [0.2, 0.0] },
         fore: { curl: [0.95, 1.35, 0.7], thumb: [1.25, 0.9] },
       };
-      const LOOKS = [[[0.31, 0.235, 0.16], [0.44, 0.41, 0.32]], [[0.055, 0.057, 0.063], [0.085, 0.11, 0.19]]];     // Raiders: worn tan leather, khaki. Wardens: black, navy.
+      vm.shapes = SHAPES;
       // Where a hand's wrist goes so its palm lies on a given point, fingers one way, palm another.
       const place = (contact, fwd, palm) => {
         const f = V3(fwd[0], fwd[1], fwd[2]).normalize(), pm = V3(palm[0], palm[1], palm[2]); pm.addScaledVector(f, -pm.dot(f)).normalize();
@@ -2542,6 +2510,10 @@ void main(){
         g.add(body, mag, bolt, hr, hl); g.visible = false; vm.root.add(g);
         hr.position.set(d.right.pos[0], d.right.pos[1], d.right.pos[2]); orient(hr, d.right.fwd, d.right.palm);
         hl.position.set(d.left.pos[0], d.left.pos[1], d.left.pos[2]); orient(hl, d.left.fwd, d.left.palm);
+        // The same hands, as the weapon sees them, for the people other players see.
+        const frame = (h) => { const f = V3(h.fwd[0], h.fwd[1], h.fwd[2]), pm = V3(h.palm[0], h.palm[1], h.palm[2]), z = f.clone().multiplyScalar(-1), y = pm.clone().multiplyScalar(-1); return { x: new THREE.Vector3().crossVectors(y, z), y, z }; };
+        d.rightF = frame(d.right); d.leftF = frame(d.left);
+        d.world = mergeGeos([{ geo: body.geometry }, { geo: mag.geometry }, { geo: bolt.geometry }]);
         vm.guns[id] = { g, body, mag, bolt, hr, hl, d, hlPos: hl.position.clone(), hlQuat: hl.quaternion.clone() };
       }
       // The muzzle flash: a burst seen from the side and one seen end-on, drawn bright enough to bloom.
@@ -2602,7 +2574,7 @@ void main(){
         vm.cur = null; return;
       }
       const e = ents[camSlot] || null;
-      const show = !!e && e.alive && camSlot === mySlot && G.started && !(e.scoped && curWeapon(e).zoom);
+      const show = !!e && e.alive && camSlot === mySlot && G.started && !(e.scoped && curWeapon(e).zoom) && !(TEST && TEST.thirdPerson);
       if (vm.cur && (!show || vm.cur !== e.cur)) { vm.guns[vm.cur].g.visible = false; vm.cur = null; }
       vm.flash.visible = false;
       if (!show) return;
@@ -2656,6 +2628,534 @@ void main(){
         vm.flash.material.uniforms.uPow.value = clamp01(vm.flashT / 0.05);
       }
     }
+
+    /* ================================================================ *
+     * PEOPLE
+     * One skinned body per player, modelled standing with arms down and moved by seventeen
+     * bones. Nothing is keyframed: the pelvis rides the stride, feet are placed where steps
+     * land and the legs are solved to reach them, the weapon points where its owner looks
+     * and the arms are solved to hold it.
+     * ================================================================ */
+    const BONE = { root: 0, pelvis: 1, spine: 2, chest: 3, head: 4, armL: 5, foreL: 6, handL: 7, armR: 8, foreR: 9, handR: 10, thighL: 11, shinL: 12, footL: 13, thighR: 14, shinR: 15, footR: 16 };
+    const BIND = [[0, 0, 0], [0, 0.95, 0], [0, 1.03, 0], [0, 1.23, 0], [0, 1.51, 0], [-0.205, 1.43, 0], [-0.205, 1.14, 0], [-0.205, 0.87, 0], [0.205, 1.43, 0], [0.205, 1.14, 0], [0.205, 0.87, 0],
+      [-0.095, 0.93, 0], [-0.095, 0.5, 0], [-0.095, 0.09, 0], [0.095, 0.93, 0], [0.095, 0.5, 0], [0.095, 0.09, 0]];
+    const L_THIGH = 0.43, L_SHIN = 0.41, L_ARM = 0.29, L_FORE = 0.27;
+
+    // The body, facing -z. Raiders: desert irregulars in khaki with a saffron head wrap and sash.
+    // Wardens: the town guard in navy, a helmet with an indigo band, a black vest.
+    function bodyGeometry(team) {
+      const g = GB(), R = team === TEAM_R, B = BONE;
+      const C = R ? { jacket: [0.44, 0.41, 0.32], pants: [0.25, 0.21, 0.15], gear: [0.17, 0.12, 0.08], accent: [0.8, 0.4, 0.04], boot: [0.11, 0.085, 0.065], skin: [0.5, 0.34, 0.24], wrap: [0.6, 0.5, 0.35] }
+        : { jacket: [0.085, 0.11, 0.19], pants: [0.062, 0.078, 0.125], gear: [0.045, 0.047, 0.052], accent: [0.1, 0.22, 0.68], boot: [0.03, 0.03, 0.035], skin: [0.55, 0.4, 0.31], wrap: [0.04, 0.04, 0.046] };
+      const el = (rx, rf, rb, n) => { const o = [], N = n || 12; for (let i = 0; i < N; i++) { const a = i / N * TAU, s2 = Math.sin(a); o.push([Math.cos(a) * rx, s2 * (s2 > 0 ? rf : rb)]); } return o; };
+      const up = (cx, cz) => g.at(cx || 0, 0, cz || 0, 0, -PI / 2, 0);        // lofts that rise instead of running along z; a profile's second number is "towards the front"
+      const CLOTH = -2;
+      // Hips and seat.
+      g.mat(0.9, CLOTH).color(C.pants).skin(B.pelvis);
+      up().loft([[0.8, el(0.1, 0.07, 0.08)], [0.86, el(0.162, 0.106, 0.122)], [0.94, el(0.172, 0.115, 0.128)], [1.02, el(0.162, 0.108, 0.115)]], true);
+      // Jacket, in two lengths so it can bend at the waist and again under the ribs.
+      g.color(C.jacket).skin(B.pelvis, B.spine, (x, y) => (y - 0.99) / 0.1);
+      up().loft(R ? [[0.84, el(0.196, 0.135, 0.15)], [0.92, el(0.186, 0.127, 0.14)], [0.99, el(0.174, 0.118, 0.128)], [1.1, el(0.166, 0.113, 0.117)], [1.2, el(0.173, 0.121, 0.115)]]
+        : [[0.915, el(0.18, 0.122, 0.136)], [0.99, el(0.173, 0.117, 0.127)], [1.04, el(0.17, 0.115, 0.122)], [1.1, el(0.166, 0.113, 0.117)], [1.2, el(0.173, 0.121, 0.115)]], true);
+      g.skin(B.spine, B.chest, (x, y) => (y - 1.2) / 0.1);
+      up().loft([[1.2, el(0.173, 0.121, 0.115)], [1.3, el(0.19, 0.128, 0.118)], [1.4, el(0.2, 0.125, 0.12)], [1.455, el(0.185, 0.105, 0.112)], [1.49, el(0.1, 0.075, 0.09)], [1.515, el(0.062, 0.058, 0.062)]], true);
+      // Belt and buckle.
+      if (!R) {
+        g.color(C.gear).mat(0.5, 0).skin(B.pelvis);
+        up().loft([[0.975, el(0.181, 0.124, 0.136)], [1.02, el(0.178, 0.122, 0.132)]], true);
+        g.color(0.5, 0.46, 0.36).mat(0.35, 1).at(0, 0, 0).cbox(-0.022, 0.98, -0.134, 0.022, 1.016, -0.12, 0.004);
+      }
+      if (R) {
+        // A saffron sash over the belt, a leather rig with pouches, a satchel on the hip.
+        g.color(C.accent).mat(0.9, CLOTH).skin(B.pelvis, B.spine, (x, y) => (y - 1.0) / 0.1);
+        up().loft([[1.0, el(0.18, 0.124, 0.134)], [1.03, el(0.188, 0.132, 0.138)], [1.09, el(0.186, 0.134, 0.134)], [1.13, el(0.178, 0.13, 0.124)]], true);
+        g.skin(B.pelvis).at(-0.176, 0, 0.02).cbox(-0.012, 0.8, -0.03, 0.012, 1.03, 0.03, 0.006).at(0, 0, 0);   // the sash's tail
+        g.color(C.gear).mat(0.55, 0).skin(B.spine, B.chest, (x, y) => (y - 1.17) / 0.08);
+        up().loft([[1.12, el(0.176, 0.134, 0.118)], [1.24, el(0.186, 0.142, 0.12)], [1.36, el(0.197, 0.142, 0.122)], [1.4, el(0.19, 0.128, 0.12)]], true);
+        g.skin(B.chest);
+        for (const x of [-0.09, -0.028, 0.034, 0.096]) g.cbox(x - 0.027, 1.16, -0.178, x + 0.027, 1.262, -0.136, 0.006).cbox(x - 0.028, 1.25, -0.182, x + 0.028, 1.272, -0.136, 0.004);
+        for (const sx of [-1, 1]) g.at(sx * 0.115, 0, 0, 0, 0, 0).cbox(-0.024, 1.38, -0.1, 0.024, 1.478, 0.1, 0.012).at(0, 0, 0);   // straps over the shoulders
+        g.skin(B.pelvis).color(C.gear[0] * 1.5, C.gear[1] * 1.5, C.gear[2] * 1.5).mat(0.7, 0).cbox(-0.235, 0.82, -0.02, -0.165, 0.97, 0.1, 0.014);
+      } else {
+        // A plate carrier with pouches and an indigo flash.
+        g.color(C.gear).mat(0.72, 0).skin(B.spine, B.chest, (x, y) => (y - 1.14) / 0.08);
+        up().loft([[1.08, el(0.178, 0.14, 0.13)], [1.18, el(0.184, 0.152, 0.136)], [1.36, el(0.198, 0.152, 0.14)], [1.425, el(0.176, 0.128, 0.128)]], true);
+        g.skin(B.chest);
+        for (const x of [-0.07, 0, 0.07]) g.cbox(x - 0.03, 1.1, -0.2, x + 0.03, 1.215, -0.148, 0.006);
+        g.cbox(-0.085, 1.26, -0.165, 0.085, 1.345, -0.148, 0.004);
+        g.color(C.accent).mat(0.7, 0).cbox(-0.06, 1.285, -0.169, 0.06, 1.322, -0.164, 0.002);
+        g.color(C.gear).mat(0.72, 0);
+        for (const sx of [-1, 1]) g.at(sx * 0.118, 0, 0).cbox(-0.03, 1.39, -0.105, 0.03, 1.482, 0.105, 0.012).at(0, 0, 0);
+        g.cbox(-0.11, 1.12, 0.128, 0.11, 1.36, 0.165, 0.012);                                                             // the plate on the back
+        g.skin(B.pelvis).cbox(0.16, 0.8, -0.05, 0.215, 0.95, 0.04, 0.012);                                                // a holster
+      }
+      for (const sx of [-1, 1]) {
+        const T = sx < 0 ? B.thighL : B.thighR, S = T + 1, F = T + 2, x = sx * 0.095, A = sx < 0 ? B.armL : B.armR, ax = sx * 0.205;
+        // Leg: one sleeve of cloth from the hip to the boot, bending at the knee. Thigh, knee and calf each have their own swell.
+        g.mat(0.9, CLOTH).color(C.pants).skin(T, S, (X, y) => (0.54 - y) / 0.08);
+        g.tube([[x, 0.99, 0.004], [x, 0.93, 0.004], [x * 1.02, 0.84, 0], [x * 1.02, 0.72, -0.006], [x, 0.6, -0.01], [x, 0.52, -0.014], [x, 0.47, -0.008], [x, 0.4, 0.008], [x, 0.31, 0.014], [x, 0.24, 0.008], [x, 0.2, 0.004]],
+          R ? [0.06, 0.1, 0.103, 0.097, 0.085, 0.078, 0.074, 0.076, 0.076, 0.07, 0.062] : [0.06, 0.097, 0.098, 0.09, 0.078, 0.072, 0.068, 0.07, 0.069, 0.062, 0.056], 10, [1, 0, 0]);
+        if (!R) { g.skin(S).color(C.gear).mat(0.6, 0).at(x, 0.505, 0).cbox(-0.044, -0.062, -0.1, 0.044, 0.058, -0.064, 0.013).at(0, 0, 0); }
+        // Boot: a shaft that bends at the ankle, and a foot with a heel, an instep and a rounded toe.
+        g.color(C.boot).mat(0.5, 0).skin(S, F, (X, y) => (0.15 - y) / 0.07);
+        g.tube([[x, 0.285, 0.006], [x, 0.25, 0.006], [x, 0.17, 0.004], [x, 0.1, 0.002], [x, 0.06, 0]], [0.054, 0.062, 0.058, 0.056, 0.05], 10, [1, 0, 0]);
+        const sole = [C.boot[0] * 0.45, C.boot[1] * 0.45, C.boot[2] * 0.45];
+        g.skin(F).shade((px, py) => (py < 0.022 ? sole : C.boot)).at(x, 0, 0);
+        g.loft([[0.082, rr(-0.036, 0, 0.036, 0.07, 0.016, 3)], [0.06, rr(-0.043, 0, 0.043, 0.1, 0.022, 3)], [0.01, rr(-0.046, 0, 0.046, 0.118, 0.026, 3)], [-0.05, rr(-0.049, 0, 0.049, 0.104, 0.028, 3)],
+          [-0.11, rr(-0.05, 0, 0.05, 0.08, 0.026, 3)], [-0.16, rr(-0.047, 0, 0.047, 0.066, 0.024, 3)], [-0.188, rr(-0.04, 0, 0.04, 0.056, 0.022, 3)], [-0.2, rr(-0.028, 0.004, 0.028, 0.042, 0.016, 3)]], true);
+        g.shade(null).at(0, 0, 0);
+        // Arm, with a ball at the shoulder so no gap ever opens there.
+        g.mat(0.9, CLOTH).color(C.jacket).skin(B.chest).at(ax * 0.97, 1.432, 0).lathe([[0, -0.07], [0.04, -0.058], [0.064, -0.03], [0.07, 0], [0.064, 0.03], [0.04, 0.058], [0, 0.07]], 10).at(0, 0, 0);
+        g.skin(A, A + 1, (X, y) => (1.17 - y) / 0.06);
+        g.tube([[ax, 1.47, 0], [ax, 1.44, 0], [ax, 1.38, 0], [ax, 1.28, 0], [ax, 1.18, 0], [ax, 1.14, 0], [ax, 1.1, 0], [ax, 1.0, 0], [ax, 0.9, 0], [ax, 0.868, 0]], [0.03, 0.06, 0.063, 0.056, 0.05, 0.05, 0.047, 0.044, 0.04, 0.041], 10, [1, 0, 0]);
+        // The colours you tell a side by: an armband.
+        g.skin(A).color(C.accent).mat(0.85, CLOTH).tube([[ax, 1.345, 0], [ax, 1.33, 0], [ax, 1.29, 0], [ax, 1.275, 0]], [0.056, 0.0625, 0.0595, 0.053], 10, [1, 0, 0]);
+      }
+      // Neck and head.
+      g.skin(B.chest, B.head, (x, y) => (y - 1.47) / 0.06).mat(0.7, 0).color(C.skin);
+      g.tube([[0, 1.45, 0.006], [0, 1.5, 0.0], [0, 1.565, -0.006]], [0.056, 0.052, 0.055], 10, [1, 0, 0]);
+      g.skin(B.head);
+      const head = () => g.at(0, 0, -0.012, 0, 0, 0, [1, 1, 1.13]);
+      head().lathe([[0.0, 1.548], [0.05, 1.555], [0.074, 1.59], [0.088, 1.64], [0.093, 1.7], [0.088, 1.755], [0.066, 1.795], [0.03, 1.812], [0.0, 1.815]], 14);
+      g.color(C.skin[0] * 0.55, C.skin[1] * 0.5, C.skin[2] * 0.45).at(0, 1.69, -0.113).cbox(-0.01, -0.016, -0.008, 0.01, 0.014, 0.006, 0.005);   // the bridge of the nose
+      g.color(0.03, 0.024, 0.02).mat(0.5, 0);
+      for (const sx of [-1, 1]) g.at(sx * 0.036, 1.693, -0.104, sx * -0.34, 0, 0).cbox(-0.017, -0.005, -0.004, 0.017, 0.005, 0.004, 0.002).at(sx * 0.037, 1.706, -0.106, sx * -0.34, 0, sx * 0.12).cbox(-0.021, -0.003, -0.004, 0.021, 0.003, 0.004, 0.0015);   // eyes and brows
+      g.at(0, 0, 0);
+      if (R) {
+        // A scarf over the nose and mouth, bunched at the neck; a saffron wrap on the head with its tail down the back.
+        g.color(C.wrap).mat(0.9, CLOTH);
+        head().lathe([[0.066, 1.505], [0.072, 1.55], [0.084, 1.59], [0.097, 1.64], [0.1, 1.668], [0.095, 1.674]], 14);
+        g.skin(B.chest, B.head, (x, y) => (y - 1.47) / 0.08).at(0, 0, 0).lathe([[0.066, 1.462], [0.098, 1.478], [0.108, 1.51], [0.094, 1.545], [0.07, 1.552]], 14);
+        g.skin(B.head).color(C.accent);
+        head().lathe([[0.096, 1.706], [0.112, 1.714], [0.118, 1.745], [0.113, 1.78], [0.099, 1.806], [0.074, 1.83], [0.038, 1.845], [0.0, 1.848]], 14);
+        g.color(C.accent[0] * 0.8, C.accent[1] * 0.8, C.accent[2] * 0.8).at(0, 1.75, -0.012, 0, 0.1, 0.3, [1, 1, 1.13]).lathe([[0.112, -0.016], [0.125, 0], [0.112, 0.016]], 14);
+        g.at(0, 1.765, -0.012, 0, -0.08, -0.22, [1, 1, 1.13]).lathe([[0.108, -0.014], [0.121, 0], [0.108, 0.014]], 14);
+        g.color(C.accent[0] * 0.9, C.accent[1] * 0.9, C.accent[2] * 0.9).skin(B.chest, B.head, (x, y) => (y - 1.5) / 0.14).at(-0.04, 1.49, 0.112, 0, -0.1, 0.05).cbox(-0.034, 0, -0.007, 0.034, 0.22, 0.007, 0.004);
+      } else {
+        // A balaclava, goggles, a helmet with the indigo band.
+        g.color(C.wrap).mat(0.85, CLOTH);
+        head().lathe([[0.062, 1.5], [0.07, 1.55], [0.082, 1.59], [0.095, 1.64], [0.098, 1.672], [0.094, 1.678]], 14);
+        head().lathe([[0.093, 1.712], [0.096, 1.716], [0.094, 1.76], [0.07, 1.8], [0.0, 1.82]], 14);
+        g.color(0.02, 0.022, 0.03).mat(0.12, 0.3).at(0, 1.695, -0.1).cbox(-0.066, -0.022, -0.024, 0.066, 0.022, 0.0, 0.008);
+        g.color(0.03, 0.03, 0.034).mat(0.7, 0); head().lathe([[0.094, 1.68], [0.101, 1.686], [0.101, 1.706], [0.094, 1.712]], 14);
+        g.color(0.075, 0.09, 0.135).mat(0.45, 0);
+        head().lathe([[0.104, 1.69], [0.118, 1.694], [0.123, 1.735], [0.118, 1.785], [0.1, 1.826], [0.064, 1.855], [0.0, 1.866]], 14);
+        g.color(C.accent).mat(0.6, 0); head().lathe([[0.119, 1.7], [0.1255, 1.708], [0.1265, 1.74], [0.1225, 1.75]], 14);
+        g.color(0.075, 0.09, 0.135).mat(0.45, 0).at(0, 1.705, -0.13).cbox(-0.07, -0.006, -0.03, 0.07, 0.008, 0.01, 0.004);   // the helmet's brim
+      }
+      g.at(0, 0, 0);
+      const look = LOOKS[team], shape = Object.assign({ noArm: true }, vm.shapes.grip);
+      const hr = handGeometry(look[0], look[1], shape), hl = mirrorX(handGeometry(look[0], look[1], Object.assign({ noArm: true }, vm.shapes.guard)));
+      return mergeGeos([{ geo: g.build() }, { geo: hr, off: BIND[B.handR], bone: B.handR }, { geo: hl, off: BIND[B.handL], bone: B.handL }]);
+    }
+
+    const chars = [], UP = V3(0, 1, 0);
+    const _t = Array.from({ length: 24 }, () => V3()), _mf = new THREE.Matrix4(), _mr = new THREE.Matrix4();
+    function buildChars() {
+      const geos = [bodyGeometry(TEAM_R), bodyGeometry(TEAM_W)];
+      const guns = {}; for (const id of WEAPON_IDS) guns[id] = vm.guns[id].d.world;
+      for (const e of ents) {
+        const bones = BIND.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; return b; });
+        const skeleton = new THREE.Skeleton(bones, BIND.map(p => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2])));
+        const mat = dynMaterial({ vcol: true, vmat: true }), mesh = new THREE.SkinnedMesh(geos[0], mat);
+        mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.visible = false; mesh.matrixAutoUpdate = false; scene.add(mesh);
+        const gun = new THREE.Mesh(guns.pistol, dynMaterial({ vcol: true, vmat: true })); gun.frustumCulled = false; gun.matrixAutoUpdate = false; gun.visible = false; scene.add(gun);
+        chars.push({ mesh, bones, skeleton, gun, geos, guns, team: -1, cur: "", phase: e.slot * 1.7, lx: 0, lz: 0, vx: 0, vz: 0, air: 0, kick: 0, twist: 0, flashT: 0,
+          f: V3(), r: V3(), a: V3(), P: V3(), gunO: V3(), Xg: V3(), Yg: V3(), Zg: V3(), muzzle: V3() });
+      }
+    }
+    const setBone = (b, o, X, Y, Z) => { b.matrixWorld.makeBasis(X, Y, Z).setPosition(o); };
+    // A frame for a limb that runs along dir, its back towards zRef.
+    function limbFrame(dir, zRef, X, Y, Z) { Y.copy(dir).multiplyScalar(-1); Z.copy(zRef).addScaledVector(Y, -zRef.dot(Y)).normalize(); X.crossVectors(Y, Z); }
+    // Two bones from A reaching for T (pulled in if it is too far), bending towards pole. K is where the joint ends up.
+    function ik2(A, T, l1, l2, pole, K) {
+      const d = _t[20].subVectors(T, A); let dist = d.length(); const far = (l1 + l2) * 0.998;
+      if (dist > far) { T.copy(A).addScaledVector(d, far / dist); dist = far; }
+      dist = Math.max(dist, Math.abs(l1 - l2) + 0.01); d.normalize();
+      const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+      const p = _t[21].copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+      K.copy(A).addScaledVector(d, a).addScaledVector(p, h);
+    }
+    // up leaned towards fwd by ang: fills Y (the new up) and Z (the new back).
+    function leanFrame(up, fwd, ang, Y, Z) { const c = Math.cos(ang), s2 = Math.sin(ang); Y.copy(up).multiplyScalar(c).addScaledVector(fwd, s2); Z.copy(fwd).multiplyScalar(-c).addScaledVector(up, s2); }
+
+    function poseChar(c, e, x, y, z, dt) {
+      const B = BONE, bn = c.bones, id = e.cur, gd = vm.guns[id].d, w = WEAPONS[id], long = w.slot === 0;
+      const act = e.alive && (e.planting >= 0 || e.defusing >= 0) ? 1 : 0;
+      c.act = damp(c.act || 0, act, 9, dt);
+      // Bladed towards the weapon: the left shoulder leads.
+      const twist = (long ? 0.42 : 0.12) * (1 - c.act), yawB = e.yaw - twist * 0.45, yawC = e.yaw - twist;
+      const f = c.f.set(-Math.sin(yawB), 0, -Math.cos(yawB)), r = c.r.set(Math.cos(yawB), 0, -Math.sin(yawB));
+      const fc = _t[0].set(-Math.sin(yawC), 0, -Math.cos(yawC)), rc = _t[1].set(Math.cos(yawC), 0, -Math.sin(yawC));
+      const pitch = clamp(e.pitch + (e.slot === mySlot ? e.recY * DEG : 0), -1.35, 1.35);
+      // How it is moving, as the eye would judge it.
+      if (dt > 0) { const ivx = (x - c.lx) / dt, ivz = (z - c.lz) / dt; if (Math.hypot(ivx, ivz) < 12) { c.vx = damp(c.vx, ivx, 14, dt); c.vz = damp(c.vz, ivz, 14, dt); } else { c.vx = c.vz = 0; } c.lx = x; c.lz = z; }
+      if (TEST && TEST.charVel) { c.vx = TEST.charVel[0]; c.vz = TEST.charVel[1]; }
+      const dead = !e.alive, sp = dead ? 0 : Math.hypot(c.vx, c.vz), mv = clamp01(sp / 1.1);
+      c.air = damp(c.air, e.ground || dead ? 0 : 1, 14, dt);
+      const half = 0.13 + 0.04 * sp;
+      c.phase += sp / (half * 1.3) * dt;
+      if (TEST && TEST.charPhase !== undefined) c.phase = TEST.charPhase;
+      const md = _t[2]; if (sp > 0.25) md.set(c.vx / sp, 0, c.vz / sp); else md.copy(f);
+      const vf = c.vx * f.x + c.vz * f.z, cr = Math.max(e.crouchAmt, c.act * 0.95);
+      // A body that has been hit folds at the knees first, then goes over backwards.
+      const fall = dead ? clamp01(e.dieT / 0.75) : 0, fk = fall * fall * (3 - 2 * fall), buckle = dead ? Math.sin(Math.min(1, e.dieT / 0.5) * PI) * 0.3 : 0;
+      c.kick = damp(c.kick, 0, 16, dt);
+      const bob = (1 - Math.abs(Math.cos(c.phase))) * 0.04 * mv * (1 - c.air);
+      const P = c.P.set(x, y + 0.885 - cr * 0.36 - bob - buckle + c.air * 0.03, z).addScaledVector(r, Math.sin(c.phase) * 0.02 * mv).addScaledVector(f, -0.02 - cr * 0.06 + c.act * 0.1);
+      setBone(bn[B.root], _t[3].set(x, y, z), r, UP, _t[4].copy(f).multiplyScalar(-1));
+      setBone(bn[B.pelvis], P, r, UP, _t[4]);
+      // Spine, chest and head lean with the stride, the crouch and the aim.
+      const lean = 0.08 + cr * 0.3 + clamp(vf, -3, 6) * 0.02 - pitch * 0.28 + c.act * 0.45, Ys = _t[5], Zs = _t[6];
+      leanFrame(UP, f, lean, Ys, Zs);
+      const spineO = _t[7].copy(P).addScaledVector(UP, 0.08); setBone(bn[B.spine], spineO, r, Ys, Zs);
+      const Yc = _t[8], Zc = _t[9]; leanFrame(UP, fc, lean + 0.06 + cr * 0.12 - pitch * 0.22, Yc, Zc);
+      const chestO = _t[10].copy(spineO).addScaledVector(Ys, 0.2); setBone(bn[B.chest], chestO, rc, Yc, Zc);
+      const fh = _t[11].set(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)), rh = _t[12].set(Math.cos(e.yaw), 0, -Math.sin(e.yaw)), Yh = _t[13], Zh = _t[14];
+      leanFrame(UP, fh, 0.05 - pitch * 0.85 + c.act * 0.4 + fk * 0.2, Yh, Zh);
+      const headO = _t[15].copy(chestO).addScaledVector(Yc, 0.28); setBone(bn[B.head], headO, rh, Yh, Zh);
+      // The weapon points where its owner looks.
+      const rl = e.reloadT > 0 ? 1 - e.reloadT / w.reload : -1, tilt = rl >= 0 ? track([[0, 0], [0.12, 1], [0.75, 1], [0.9, 0]], rl) : 0;
+      const gp = pitch + tilt * 0.3 - c.kick * 0.02, cp = Math.cos(gp), a = c.a.set(-Math.sin(e.yaw) * cp, Math.sin(gp), -Math.cos(e.yaw) * cp);
+      const Zg = c.Zg.copy(a).multiplyScalar(-1), Xg = c.Xg.copy(rh), Yg = c.Yg.crossVectors(Zg, Xg), gunO = c.gunO.copy(chestO);
+      if (long) gunO.addScaledVector(rc, 0.085).addScaledVector(Yc, 0.178 - tilt * 0.05).addScaledVector(a, 0.2 - c.kick * 0.03);
+      else gunO.addScaledVector(rc, 0.03).addScaledVector(Yc, 0.2 - tilt * 0.06).addScaledVector(a, 0.5 - c.kick * 0.04 - tilt * 0.12);
+      // Arms: wrists where the hands sit on the weapon, elbows down and out.
+      const gs = (p, out) => out.copy(gunO).addScaledVector(Xg, p[0]).addScaledVector(Yg, p[1]).addScaledVector(Zg, p[2]);
+      const hold = (1 - c.act) * (1 - fk);
+      for (let k = 0; k < 2; k++) {
+        const sx = k ? 1 : -1, A = k ? B.armR : B.armL, hp = k ? gd.right : gd.left, hf = k ? gd.rightF : gd.leftF;
+        const S = _t[16].copy(chestO).addScaledVector(rc, sx * 0.205).addScaledVector(Yc, 0.2), W = gs(hp.pos, _t[17]);
+        if (!k && rl >= 0) { const tm = track([[0.06, 0], [0.22, 1], [0.7, 1], [0.86, 0]], rl), dip = track([[0.24, 0], [0.38, 1], [0.5, 1], [0.66, 0]], rl); W.lerp(gs(gd.lhMag, _t[18]), tm).addScaledVector(UP, -0.22 * dip); }
+        // Hands that are not on the weapon: down to the charge, or loose at the sides.
+        if (hold < 0.999) { const rest = _t[18]; if (c.act > 0.01 && !dead) rest.set(x, y + 0.2, z).addScaledVector(f, 0.42).addScaledVector(r, sx * 0.09); else rest.copy(S).addScaledVector(UP, -0.5).addScaledVector(r, sx * 0.12).addScaledVector(f, 0.05); W.lerp(rest, 1 - hold); }
+        const pole = _t[19].set(0, -1, 0).addScaledVector(rc, sx * (k ? 0.75 : 0.35)).addScaledVector(fc, k ? -0.3 : 0.1), E = _t[22];
+        ik2(S, W, L_ARM, L_FORE, pole, E);
+        const X = _t[23], Y = _t[18], Z = _t[19], d1 = _t[21].subVectors(E, S).normalize(); limbFrame(d1, Zg, X, Y, Z); setBone(bn[A], S, X, Y, Z);
+        const d2 = _t[21].subVectors(W, E).normalize(); limbFrame(d2, Zg, X, Y, Z); setBone(bn[A + 1], E, X, Y, Z);
+        // The hand keeps the weapon's grip; let go, it simply follows the forearm.
+        if (hold > 0.5) { X.set(0, 0, 0).addScaledVector(Xg, hf.x.x).addScaledVector(Yg, hf.x.y).addScaledVector(Zg, hf.x.z); Y.set(0, 0, 0).addScaledVector(Xg, hf.y.x).addScaledVector(Yg, hf.y.y).addScaledVector(Zg, hf.y.z); Z.crossVectors(X, Y); }
+        else { Z.copy(d2).multiplyScalar(-1); Y.copy(rc).multiplyScalar(-sx).addScaledVector(Z, sx * rc.dot(Z)).normalize(); X.crossVectors(Y, Z); }
+        setBone(bn[A + 2], W, X, Y, Z);
+      }
+      // Legs: each foot goes where its step lands; the knee points the way the body faces.
+      const back = _t[4].copy(f).multiplyScalar(-1);
+      for (let k = 0; k < 2; k++) {
+        const sx = k ? 1 : -1, T = k ? B.thighR : B.thighL, ph = c.phase + (k ? PI : 0), swing = Math.max(0, -Math.sin(ph)), idle = 1 - mv;
+        let along = half * Math.cos(ph) * mv, lift = swing * (0.07 + 0.035 * sp) * mv;
+        const tuck = c.air; along = lerp(along, k ? -0.16 : 0.14, tuck); lift = lerp(lift, k ? 0.2 : 0.12, tuck);
+        const foot = _t[16].set(x, y + lift, z).addScaledVector(r, sx * (0.105 + 0.035 * idle + cr * 0.04)).addScaledVector(md, along).addScaledVector(f, idle * (k ? -0.13 : 0.13) * (1 - c.act * 0.6));
+        const ankle = _t[17].copy(foot).addScaledVector(UP, 0.09), hip = _t[22].copy(P).addScaledVector(r, sx * 0.095).addScaledVector(UP, -0.02), K = _t[5];
+        const pole = _t[6].copy(f).addScaledVector(r, sx * 0.28).addScaledVector(UP, 0.15);
+        ik2(hip, ankle, L_THIGH, L_SHIN, pole, K);
+        const X = _t[23], Y = _t[18], Z = _t[19], d1 = _t[21].subVectors(K, hip).normalize(); limbFrame(d1, back, X, Y, Z); setBone(bn[T], hip, X, Y, Z);
+        const d2 = _t[21].subVectors(ankle, K).normalize(); limbFrame(d2, back, X, Y, Z); setBone(bn[T + 1], K, X, Y, Z);
+        // Toes down while the foot is in the air, flat when it is planted.
+        leanFrame(UP, f, Math.min(0.7, lift * 5) + tuck * 0.3, Y, Z); setBone(bn[T + 2], ankle, r, Y, Z);
+      }
+      // Going over: the whole pose turns about the heels and settles on its back.
+      if (fk > 0) {
+        const side = (e.slot & 1 ? 1 : -1) * 0.5;
+        _mf.makeTranslation(x, y + fk * 0.125, z); _mr.makeRotationAxis(r, fk * (PI / 2 - 0.05)); _mf.multiply(_mr); _mr.makeRotationY(fk * side); _mf.multiply(_mr); _mr.makeTranslation(-x, -y, -z); _mf.multiply(_mr);
+        for (let i = 0; i < bn.length; i++) bn[i].matrixWorld.premultiply(_mf);
+      }
+      c.skeleton.update();
+      // The weapon itself, and where its muzzle is for the flash and the tracer.
+      c.gun.matrix.makeBasis(Xg, Yg, Zg).setPosition(gunO);
+      if (fk > 0) { _mr.makeRotationAxis(Zg, fk * 1.4); c.gun.matrix.multiply(_mr); c.gun.matrix.elements[13] = lerp(gunO.y, y + 0.05, fk); }
+      c.gun.matrixWorldNeedsUpdate = true;
+      gs(gd.muzzle, c.muzzle);
+    }
+    bus.on("shot", (e) => { const c = chars[e.slot]; if (c) { c.kick = 1; c.flashT = 0.05; } });
+
+    function updateChars(alpha, dt) {
+      for (const e of ents) {
+        const c = chars[e.slot];
+        const tp = TEST && TEST.thirdPerson;
+        const show = G.started && (e.alive ? (e.slot !== camSlot || tp || !playing) : e.dieT < 3.2);
+        c.mesh.visible = show; c.gun.visible = show && c.act < 0.5;
+        if (!show) continue;
+        if (c.team !== e.team) { c.team = e.team; c.mesh.geometry = c.geos[e.team]; }
+        if (c.cur !== e.cur) { c.cur = e.cur; c.gun.geometry = c.guns[e.cur]; }
+        const own = e.slot === mySlot || (isHost() && e.bot);
+        const x = own ? lerp(e.px, e.x, alpha) : e.x, y = own ? lerp(e.py, e.y, alpha) : e.y, z = own ? lerp(e.pz, e.z, alpha) : e.z;
+        poseChar(c, e, x, y, z, dt);
+        const fade = e.alive ? 1 : clamp01((3.2 - e.dieT) / 0.7);
+        c.mesh.material.uniforms.uFade.value = fade; c.gun.material.uniforms.uFade.value = fade;
+      }
+    }
+
+    /* ================================================================ *
+     * WHAT A SHOT LEAVES BEHIND
+     * Tracers, muzzle light, dust and chips and sparks where bullets land, holes in the
+     * walls, brass on the ground, the charge itself, and what happens when it goes off:
+     * in a dye works, that is a lot of colour.
+     * ================================================================ */
+    function bombGeometry() {
+      const g = GB();
+      g.color(0.46, 0.1, 0.07).mat(0.8, 0);
+      for (const [x, y] of [[-0.043, 0.022], [0, 0.022], [0.043, 0.022], [-0.0215, 0.059], [0.0215, 0.059]]) { g.rod(x, y, -0.115, 0.115, 0.021, 8); }
+      g.color(0.75, 0.7, 0.6).mat(0.9, 0); for (const [x, y] of [[-0.043, 0.022], [0, 0.022], [0.043, 0.022], [-0.0215, 0.059], [0.0215, 0.059]]) for (const z of [-0.117, 0.117]) g.rod(x, y, z - 0.002, z + 0.002, 0.0195, 8);
+      g.color(0.06, 0.06, 0.065).mat(0.6, 0);
+      for (const z of [-0.07, 0.07]) g.loft([[z - 0.012, [[-0.066, 0], [0.066, 0], [0.068, 0.03], [0.045, 0.082], [-0.045, 0.082], [-0.068, 0.03]]], [z + 0.012, [[-0.066, 0], [0.066, 0], [0.068, 0.03], [0.045, 0.082], [-0.045, 0.082], [-0.068, 0.03]]]]);
+      g.color(0.2, 0.21, 0.23).mat(0.42, 0.3).cbox(-0.04, 0.078, -0.045, 0.04, 0.108, 0.045, 0.005);
+      g.color(0.02, 0.05, 0.03).mat(0.15, 0).cbox(-0.03, 0.108, -0.03, 0.012, 0.1095, 0.03, 0.0005);
+      g.color(0.7, 0.5, 0.08).mat(0.5, 0).tube([[0.03, 0.1, 0.04], [0.055, 0.1, 0.07], [0.05, 0.07, 0.11], [0.03, 0.05, 0.118]], 0.0035, 6).tube([[-0.03, 0.1, 0.04], [-0.05, 0.11, 0.08], [-0.03, 0.075, 0.115]], 0.0035, 6);
+      return g.build();
+    }
+    const fx = (() => {
+      /* ---- particles: one pool, one draw ---- */
+      const MAXP = 360;
+      const px = new Float32Array(MAXP * 3), pv = new Float32Array(MAXP * 3), pc = new Float32Array(MAXP * 4), pm = new Float32Array(MAXP * 4);
+      const life = new Float32Array(MAXP), maxLife = new Float32Array(MAXP), grow = new Float32Array(MAXP), spin = new Float32Array(MAXP), drag = new Float32Array(MAXP), grav = new Float32Array(MAXP), alpha0 = new Float32Array(MAXP), floorY = new Float32Array(MAXP);
+      let pNext = 0;
+      const quad = new THREE.InstancedBufferGeometry();
+      quad.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3)); quad.setIndex([0, 1, 2, 0, 2, 3]);
+      const aPos = new THREE.InstancedBufferAttribute(px, 3), aVel = new THREE.InstancedBufferAttribute(pv, 3), aCol = new THREE.InstancedBufferAttribute(pc, 4), aMisc = new THREE.InstancedBufferAttribute(pm, 4);
+      for (const a of [aPos, aVel, aCol, aMisc]) a.setUsage(THREE.DynamicDrawUsage);
+      quad.setAttribute("iPos", aPos); quad.setAttribute("iVel", aVel); quad.setAttribute("iCol", aCol); quad.setAttribute("iMisc", aMisc);
+      quad.instanceCount = MAXP;
+      const pMat = new THREE.ShaderMaterial({
+        defines: DEFINES(), transparent: true, premultipliedAlpha: true, depthWrite: false, uniforms: {},
+        vertexShader: `
+attribute vec3 iPos, iVel; attribute vec4 iCol, iMisc;
+varying vec2 vUv; varying vec4 vCol; varying vec3 vK;
+void main(){
+  vec4 mv = viewMatrix * vec4(iPos, 1.0); vec2 q = position.xy, off; float kind = iMisc.z;
+  if (kind > 0.5 && kind < 1.5) {
+    // A spark is drawn stretched along the way it is flying.
+    vec3 vv = mat3(viewMatrix) * iVel; vec2 d = normalize(vv.xy + vec2(1e-4)); float len = iMisc.x * (1.0 + length(vv) * 0.09);
+    off = d * q.y * len + vec2(-d.y, d.x) * q.x * iMisc.x * 0.22;
+  } else { float c = cos(iMisc.y), s = sin(iMisc.y); off = vec2(q.x * c - q.y * s, q.x * s + q.y * c) * iMisc.x; }
+  mv.xy += off; gl_Position = projectionMatrix * mv;
+  if (iCol.a <= 0.0 && kind < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vUv = q + 0.5; vCol = iCol; vK = vec3(kind, iMisc.w, iMisc.y);
+}`,
+        fragmentShader: GLSL_OUT + `
+varying vec2 vUv; varying vec4 vCol; varying vec3 vK;
+void main(){
+  vec2 p = vUv - 0.5; float r = length(p) * 2.0, kind = vK.x;
+  if (kind < 0.5) {
+    // Smoke and dust: soft, with a ragged edge that is different for every puff.
+    float n = sin(p.x * 9.0 + vK.z * 7.0) * sin(p.y * 8.0 - vK.z * 5.0) * 0.22 + sin(p.x * 23.0 - vK.z * 3.0) * sin(p.y * 19.0 + vK.z * 2.0) * 0.1;
+    float a = smoothstep(1.0, 0.2, r + n) * vCol.a;
+    gl_FragColor = vec4(sfOut(vCol.rgb * (0.82 + 0.3 * (0.5 - p.y))) * a, a);
+  } else if (kind < 1.5) {
+    float a = smoothstep(0.5, 0.0, abs(p.x)) * smoothstep(0.5, 0.2, abs(p.y));
+    gl_FragColor = vec4(sfOut(vCol.rgb * a * vCol.a), 0.0);
+  } else if (kind < 2.5) {
+    float a = pow(max(0.0, 1.0 - r), 2.2);
+    gl_FragColor = vec4(sfOut(vCol.rgb * a * vCol.a), 0.0);
+  } else {
+    if (r > 0.82) discard;
+    gl_FragColor = vec4(sfOut(vCol.rgb), 1.0);
+  }
+}`,
+      });
+      const pMesh = new THREE.Mesh(quad, pMat); pMesh.frustumCulled = false; pMesh.renderOrder = 20; scene.add(pMesh);
+      const _lp = [0, 0, 0];
+      // kind 0 smoke/dust (lit by the place it is in), 1 spark, 2 glow, 3 chip. o: { grow, spin, drag, grav, floor, raw }
+      function emit(kind, x, y, z, vx, vy, vz, size, lifeS, r, g, b, a, o) {
+        const i = pNext; pNext = (pNext + 1) % MAXP; o = o || {};
+        if (kind === 0 || kind === 3) { probeAt(x, y, z, _lp); const k = o.raw ? 1 : 1.9; r *= _lp[0] * k + 0.02; g *= _lp[1] * k + 0.02; b *= _lp[2] * k + 0.02; }
+        px[i * 3] = x; px[i * 3 + 1] = y; px[i * 3 + 2] = z; pv[i * 3] = vx; pv[i * 3 + 1] = vy; pv[i * 3 + 2] = vz;
+        pc[i * 4] = r; pc[i * 4 + 1] = g; pc[i * 4 + 2] = b; pc[i * 4 + 3] = a; alpha0[i] = a;
+        pm[i * 4] = size; pm[i * 4 + 1] = Math.random() * TAU; pm[i * 4 + 2] = kind; pm[i * 4 + 3] = 0;
+        life[i] = maxLife[i] = lifeS; grow[i] = o.grow || 0; spin[i] = o.spin === undefined ? (Math.random() - 0.5) * 1.2 : o.spin; drag[i] = o.drag === undefined ? 2 : o.drag; grav[i] = o.grav || 0; floorY[i] = o.floor === undefined ? -99 : o.floor;
+      }
+      function stepParticles(dt) {
+        for (let i = 0; i < MAXP; i++) {
+          if (life[i] <= 0) continue;
+          life[i] -= dt;
+          if (life[i] <= 0) { pc[i * 4 + 3] = 0; pm[i * 4] = 0; continue; }
+          const k = Math.exp(-drag[i] * dt), j = i * 3;
+          pv[j] *= k; pv[j + 1] = pv[j + 1] * k - grav[i] * dt; pv[j + 2] *= k;
+          px[j] += pv[j] * dt; px[j + 1] += pv[j + 1] * dt; px[j + 2] += pv[j + 2] * dt;
+          if (px[j + 1] < floorY[i]) { px[j + 1] = floorY[i]; pv[j + 1] *= -0.35; pv[j] *= 0.6; pv[j + 2] *= 0.6; }
+          pm[i * 4] += grow[i] * dt; pm[i * 4 + 1] += spin[i] * dt;
+          const f = life[i] / maxLife[i], kind = pm[i * 4 + 2];
+          pc[i * 4 + 3] = alpha0[i] * (kind < 0.5 ? Math.min(1, f * 1.6) * Math.min(1, (1 - f) * 12 + 0.2) : kind > 2.5 ? 1 : f);
+        }
+        aPos.needsUpdate = aVel.needsUpdate = aCol.needsUpdate = aMisc.needsUpdate = true;
+      }
+      const rnd = (a) => (Math.random() - 0.5) * 2 * a;
+
+      /* ---- tracers ---- */
+      const MAXT = 14, tPos = new Float32Array(MAXT * 12), tUv = new Float32Array(MAXT * 12), tGeo = new THREE.BufferGeometry(), tIdx = [];
+      for (let i = 0; i < MAXT; i++) { tIdx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); for (let k = 0; k < 4; k++) { tUv[(i * 4 + k) * 3] = k === 0 || k === 3 ? -1 : 1; tUv[(i * 4 + k) * 3 + 1] = k < 2 ? 0 : 1; } }
+      const tPosA = new THREE.BufferAttribute(tPos, 3); tPosA.setUsage(THREE.DynamicDrawUsage); const tUvA = new THREE.BufferAttribute(tUv, 3); tUvA.setUsage(THREE.DynamicDrawUsage);
+      tGeo.setAttribute("position", tPosA); tGeo.setAttribute("aUvw", tUvA); tGeo.setIndex(tIdx);
+      const tMesh = new THREE.Mesh(tGeo, new THREE.ShaderMaterial({
+        defines: DEFINES(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        vertexShader: "attribute vec3 aUvw; varying vec3 vU; void main(){ vU = aUvw; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }",
+        fragmentShader: GLSL_OUT + "varying vec3 vU; void main(){ float a = smoothstep(1.0, 0.0, abs(vU.x)) * smoothstep(0.0, 0.25, vU.y) * smoothstep(1.0, 0.85, vU.y); gl_FragColor = vec4(sfOut(vec3(1.0, 0.82, 0.5) * a * vU.z * 2.2), 1.0); }",
+      }));
+      tMesh.frustumCulled = false; tMesh.renderOrder = 21; scene.add(tMesh);
+      const tr = Array.from({ length: MAXT }, () => ({ on: false, sx: 0, sy: 0, sz: 0, dx: 0, dy: 0, dz: 0, len: 0, t: 0, w: 0.012 }));
+      let tNext = 0;
+      const _s = V3(), _h = V3(), _sd = V3(), _cm = V3();
+      function stepTracers(dt) {
+        for (let i = 0; i < MAXT; i++) {
+          const t = tr[i], o = i * 12;
+          if (t.on) { t.t += dt; if (t.t * 260 > t.len + 8) t.on = false; }
+          if (!t.on) { for (let k = 0; k < 12; k++) tPos[o + k] = 0; for (let k = 0; k < 4; k++) tUv[(i * 4 + k) * 3 + 2] = 0; continue; }
+          const head = Math.min(t.len, t.t * 260 + 1.2), tail = Math.max(0, Math.min(t.len, t.t * 260 - 7));
+          _s.set(t.sx + t.dx * tail, t.sy + t.dy * tail, t.sz + t.dz * tail); _h.set(t.sx + t.dx * head, t.sy + t.dy * head, t.sz + t.dz * head);
+          _cm.copy(camera.position).sub(_s); _sd.set(t.dx, t.dy, t.dz).cross(_cm).normalize();
+          // The same thin line on screen at both ends, however near or far each end is.
+          const w = Math.min(t.w, 0.003 + _cm.length() * 0.0022), w2 = Math.min(t.w, 0.003 + camera.position.distanceTo(_h) * 0.0022), fade = head - tail < 0.3 ? 0 : 1;
+          tPos[o] = _s.x - _sd.x * w; tPos[o + 1] = _s.y - _sd.y * w; tPos[o + 2] = _s.z - _sd.z * w; tPos[o + 3] = _s.x + _sd.x * w; tPos[o + 4] = _s.y + _sd.y * w; tPos[o + 5] = _s.z + _sd.z * w;
+          tPos[o + 6] = _h.x + _sd.x * w2; tPos[o + 7] = _h.y + _sd.y * w2; tPos[o + 8] = _h.z + _sd.z * w2; tPos[o + 9] = _h.x - _sd.x * w2; tPos[o + 10] = _h.y - _sd.y * w2; tPos[o + 11] = _h.z - _sd.z * w2;
+          for (let k = 0; k < 4; k++) tUv[(i * 4 + k) * 3 + 2] = fade;
+        }
+        tPosA.needsUpdate = tUvA.needsUpdate = true;
+      }
+
+      /* ---- holes and scorches: darkening painted onto what is there ---- */
+      const MAXD = 56, dMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+        defines: DEFINES(), transparent: true, depthWrite: false, blending: THREE.MultiplyBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+        vertexShader: "varying vec2 vUv; varying float vSeed; void main(){ vUv = uv; vSeed = instanceMatrix[3].x * 7.3 + instanceMatrix[3].z * 3.1; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }",
+        fragmentShader: `
+varying vec2 vUv; varying float vSeed;
+void main(){
+  vec2 p = vUv - 0.5; float a = atan(p.y, p.x), r = length(p) * 2.0;
+  float rag = 0.12 * sin(a * 5.0 + vSeed) + 0.07 * sin(a * 11.0 - vSeed * 2.0);
+  float hole = smoothstep(0.34, 0.2, r + rag * 0.5), soot = smoothstep(1.0, 0.25, r + rag);
+  float k = max(hole * 0.88, soot * 0.42);
+  gl_FragColor = vec4(vec3(1.0 - k), 1.0);
+}`,
+      }), MAXD);
+      dMesh.frustumCulled = false; dMesh.renderOrder = 5; dMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(dMesh);
+      const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _dz = V3(0, 0, 1), _dn = V3(), _dp = V3(), _ds = V3(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+      let dNext = 0;
+      for (let i = 0; i < MAXD; i++) dMesh.setMatrixAt(i, ZERO);
+      function decal(x, y, z, nx, ny, nz, size) {
+        _dn.set(nx, ny, nz); _dq.setFromUnitVectors(_dz, _dn); _dp.set(x + nx * 0.006, y + ny * 0.006, z + nz * 0.006); _ds.set(size, size, 1);
+        dMesh.setMatrixAt(dNext, _dm.compose(_dp, _dq, _ds)); dNext = (dNext + 1) % MAXD; dMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      /* ---- brass ---- */
+      const MAXC = 10, cGeo = new THREE.CylinderGeometry(0.0056, 0.0056, 0.026, 7); cGeo.rotateX(PI / 2);
+      const cMesh = new THREE.InstancedMesh(cGeo, dynMaterial({ color: 0xb98a35, metal: 1, rough: 0.3 }), MAXC);
+      cMesh.frustumCulled = false; cMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(cMesh);
+      const cs = Array.from({ length: MAXC }, () => ({ t: 0, p: V3(), v: V3(), e: new THREE.Euler(), w: V3(), floor: 0 }));
+      let cNext = 0;
+      for (let i = 0; i < MAXC; i++) cMesh.setMatrixAt(i, ZERO);
+      function stepCasings(dt) {
+        for (let i = 0; i < MAXC; i++) {
+          const c = cs[i]; if (c.t <= 0) continue;
+          c.t -= dt; c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt);
+          if (c.p.y < c.floor + 0.006) { c.p.y = c.floor + 0.006; if (Math.abs(c.v.y) > 0.6) bus.emit("casing", c.p); c.v.y *= -0.38; c.v.x *= 0.55; c.v.z *= 0.55; c.w.multiplyScalar(0.5); }
+          c.e.x += c.w.x * dt; c.e.y += c.w.y * dt; c.e.z += c.w.z * dt;
+          if (c.t <= 0) cMesh.setMatrixAt(i, ZERO); else { _dq.setFromEuler(c.e); _ds.setScalar(1); cMesh.setMatrixAt(i, _dm.compose(c.p, _dq, _ds)); }
+        }
+        cMesh.instanceMatrix.needsUpdate = true;
+      }
+
+      /* ---- the charge ---- */
+      const bomb = new THREE.Mesh(bombGeometry(), dynMaterial({ vcol: true, vmat: true })); bomb.visible = false; bomb.matrixAutoUpdate = false; bomb.frustumCulled = false; scene.add(bomb);
+      let beepAt = 0, shake = 0, flashLife = 0;
+      const _bm = new THREE.Matrix4(), _bp = V3();
+
+      /* ---- what the dust looks like for each thing a bullet can hit ---- */
+      const SURF_DUST = [[0.62, 0.59, 0.53], [0.8, 0.76, 0.68], [0.42, 0.3, 0.19], [0.5, 0.5, 0.52], [0.72, 0.64, 0.5], [0.8, 0.78, 0.72], [0.2, 0.3, 0.6], [0.6, 0.36, 0.25]];
+      function dyeAt(x, z) { for (const p of MAP.props) if (p.type === "dye" && Math.hypot(x - p.x, z - p.z) < p.r + 0.1) return p.dye === 4 ? [0.3, 0.38, 0.4] : DYES[p.dye]; return null; }
+      function impact(s) {
+        const h = s.wall, x = h.x, y = h.y, z = h.z, nx = h.nx, ny = h.ny, nz = h.nz, sf = h.surf, S = MAP.SURF;
+        if (sf === S.water) {
+          const d = dyeAt(x, z) || [0.3, 0.38, 0.4];
+          for (let i = 0; i < 7; i++) emit(3, x + rnd(0.05), y + 0.03, z + rnd(0.05), rnd(1.2), 1.6 + Math.random() * 2.4, rnd(1.2), 0.03 + Math.random() * 0.03, 0.9, d[0], d[1], d[2], 1, { grav: 9, drag: 0.3, raw: false });
+          emit(0, x, y + 0.08, z, 0, 0.9, 0, 0.16, 0.5, d[0], d[1], d[2], 0.55, { grow: 0.9, drag: 2 });
+          return;
+        }
+        const c = SURF_DUST[sf] || SURF_DUST[0];
+        if (sf === S.metal) {
+          for (let i = 0; i < 6; i++) emit(1, x, y, z, nx * 3 + rnd(3.5), ny * 3 + rnd(3.5) + 1, nz * 3 + rnd(3.5), 0.05, 0.16 + Math.random() * 0.14, 9, 5.5, 2.2, 1, { grav: 7, drag: 1 });
+          emit(2, x + nx * 0.03, y + ny * 0.03, z + nz * 0.03, 0, 0, 0, 0.32, 0.06, 7, 4.5, 2, 1);
+          decal(x, y, z, nx, ny, nz, 0.055);
+          return;
+        }
+        // A burst along the wall's normal, a slower cloud that hangs, and bits that fall.
+        emit(0, x + nx * 0.04, y + ny * 0.04, z + nz * 0.04, nx * 1.6 + rnd(0.3), ny * 1.6 + 0.3, nz * 1.6 + rnd(0.3), 0.1, 0.42, c[0], c[1], c[2], 0.6, { grow: 1.3, drag: 5 });
+        emit(0, x + nx * 0.06, y + ny * 0.06, z + nz * 0.06, nx * 0.5 + rnd(0.2), ny * 0.5 + 0.25, nz * 0.5 + rnd(0.2), 0.16, 0.95, c[0], c[1], c[2], 0.32, { grow: 0.55, drag: 2.5 });
+        if (sf !== S.cloth) {
+          const n = sf === S.wood ? 5 : 4;
+          for (let i = 0; i < n; i++) emit(3, x + nx * 0.02, y + ny * 0.02, z + nz * 0.02, nx * 2.2 + rnd(1.6), ny * 2.2 + rnd(1.6) + 1.2, nz * 2.2 + rnd(1.6), 0.012 + Math.random() * 0.016, 0.8, c[0] * 0.8, c[1] * 0.8, c[2] * 0.8, 1, { grav: 9.5, drag: 0.4 });
+          decal(x, y, z, nx, ny, nz, sf === S.wood ? 0.06 : 0.075 + Math.random() * 0.03);
+        }
+      }
+      function fleshless(s) {
+        // A hit on a person: cloth dust and a couple of threads, never anything red.
+        const x = s.ox + s.dx * s.t, y = s.oy + s.dy * s.t, z = s.oz + s.dz * s.t;
+        emit(0, x, y, z, -s.dx * 0.8 + rnd(0.3), 0.5, -s.dz * 0.8 + rnd(0.3), 0.09, 0.4, 0.85, 0.82, 0.76, 0.55, { grow: 1.1, drag: 4 });
+        for (let i = 0; i < 3; i++) emit(3, x, y, z, -s.dx * 1.5 + rnd(1.5), 1 + rnd(1), -s.dz * 1.5 + rnd(1.5), 0.01 + Math.random() * 0.01, 0.6, 0.7, 0.66, 0.58, 1, { grav: 9, drag: 0.5 });
+      }
+      const _mz = V3();
+      bus.on("shot", (e, s) => {
+        const mine = e.slot === camSlot && camSlot === mySlot && !(TEST && TEST.thirdPerson), c = chars[e.slot];
+        // Where the bullet seems to leave from: my own weapon's muzzle, or theirs.
+        if (mine) { if (vm.cur) vmToWorld(vm.guns[vm.cur].d.muzzle, _mz); else _mz.set(s.ox + s.dx * 0.6, s.oy - 0.08, s.oz + s.dz * 0.6); }
+        else if (c && c.mesh.visible) _mz.copy(c.muzzle); else _mz.set(s.ox + s.dx * 0.7, s.oy - 0.1, s.oz + s.dz * 0.7);
+        const ex = s.ox + s.dx * s.t, ey = s.oy + s.dy * s.t, ez = s.oz + s.dz * s.t, dx = ex - _mz.x, dy = ey - _mz.y, dz = ez - _mz.z, len = Math.hypot(dx, dy, dz);
+        if (len > 2.5) { const t = tr[tNext]; tNext = (tNext + 1) % MAXT; t.on = true; t.t = mine ? 0.004 : 0; t.len = len; t.sx = _mz.x; t.sy = _mz.y; t.sz = _mz.z; t.dx = dx / len; t.dy = dy / len; t.dz = dz / len; t.w = s.w.id === "longbow" ? 0.05 : 0.03; }
+        // The flash lights what is near it for an instant.
+        U.uFlashPos.value.set(_mz.x, _mz.y, _mz.z, mine ? 1.0 : 1.6); flashLife = 0.055;
+        if (!mine) { emit(2, _mz.x, _mz.y, _mz.z, 0, 0, 0, s.w.slot === 0 ? 0.55 : 0.36, 0.05, 9, 5.5, 2.2, 1, { drag: 0 }); emit(2, _mz.x + s.dx * 0.12, _mz.y + s.dy * 0.12, _mz.z + s.dz * 0.12, 0, 0, 0, 0.3, 0.05, 12, 10, 7, 1, { drag: 0 }); }
+        // A wisp of smoke at the muzzle.
+        emit(0, _mz.x + s.dx * 0.1, _mz.y + s.dy * 0.1, _mz.z + s.dz * 0.1, s.dx * 0.9 + rnd(0.15), 0.25 + s.dy * 0.9, s.dz * 0.9 + rnd(0.15), 0.05, 0.5, 0.75, 0.75, 0.75, mine ? 0.1 : 0.18, { grow: 0.5, drag: 3.5 });
+        if (s.victim) fleshless(s); else if (s.wall) impact(s);
+        // Brass, for my own weapon only: it is the one close enough to see.
+        if (mine && vm.cur) {
+          const k = cs[cNext]; cNext = (cNext + 1) % MAXC; const d = vm.guns[vm.cur].d;
+          vmToWorld(d.port, k.p); const rx = Math.cos(e.yaw), rz = -Math.sin(e.yaw);
+          k.v.set(rx * (1.5 + Math.random()) + e.vx - s.dx * 0.4, 1.6 + Math.random() * 0.8, rz * (1.5 + Math.random()) + e.vz - s.dz * 0.4); k.w.set(rnd(25), rnd(25), rnd(25)); k.e.set(rnd(3), rnd(3), rnd(3)); k.t = 1.6; k.floor = e.y;
+        }
+      });
+      bus.on("step", (e) => { if (e.slot !== camSlot) emit(0, e.x + rnd(0.1), e.y + 0.05, e.z + rnd(0.1), rnd(0.2), 0.25, rnd(0.2), 0.14, 0.55, 0.72, 0.66, 0.55, 0.16, { grow: 0.5, drag: 3 }); });
+      bus.on("land", (e, fall) => { const n = Math.min(5, 2 + (fall | 0)); for (let i = 0; i < n; i++) emit(0, e.x + rnd(0.2), e.y + 0.05, e.z + rnd(0.2), rnd(0.8), 0.3, rnd(0.8), 0.18, 0.6, 0.72, 0.66, 0.55, 0.2, { grow: 0.7, drag: 3 }); });
+      bus.on("kill", (d) => { const v = ents[d.v]; if (v) for (let i = 0; i < 5; i++) after(0.55, () => emit(0, v.x + rnd(0.5), v.y + 0.1, v.z + rnd(0.5), rnd(0.7), 0.35, rnd(0.7), 0.25, 0.9, 0.72, 0.66, 0.55, 0.22, { grow: 0.8, drag: 2.5 })); });
+      bus.on("bomb", (d) => {
+        if (d.st !== "exploded") return;
+        const x = d.x, y = d.y, z = d.z, dist = camera.position.distanceTo(_bp.set(x, y + 1, z));
+        shake = Math.max(shake, clamp(1.8 - dist / 22, 0.25, 1.6));
+        U.uFlashPos.value.set(x, y + 1.2, z, 60); flashLife = 0.5;
+        emit(2, x, y + 1.2, z, 0, 0, 0, 16, 0.16, 40, 32, 20, 1, { drag: 0 });
+        for (let i = 0; i < 16; i++) emit(2, x + rnd(1.2), y + 0.6 + Math.random() * 1.6, z + rnd(1.2), rnd(5), 2 + Math.random() * 5, rnd(5), 1.4 + Math.random() * 1.4, 0.5 + Math.random() * 0.5, 7, 2.6, 0.5, 1, { grow: 3.5, drag: 2.2 });
+        for (let i = 0; i < 18; i++) emit(0, x + rnd(1.5), y + 0.8 + Math.random() * 2, z + rnd(1.5), rnd(3.5), 2.2 + Math.random() * 3.5, rnd(3.5), 1.6 + Math.random(), 3.6 + Math.random() * 1.6, 0.13, 0.115, 0.1, 0.8, { grow: 1.3, drag: 1.1, grav: -0.5 });
+        // The dye store goes up with it: every colour the yard has.
+        for (let i = 0; i < 34; i++) { const c = DYES[i % 4], a = Math.random() * TAU, sp = 4 + Math.random() * 9; emit(0, x + Math.cos(a) * 0.8, y + 0.6 + Math.random(), z + Math.sin(a) * 0.8, Math.cos(a) * sp, 3 + Math.random() * 7, Math.sin(a) * sp, 1.0 + Math.random() * 0.8, 4.2 + Math.random() * 1.5, c[0] * 1.15, c[1] * 1.15, c[2] * 1.15, 0.78, { grow: 1.15, drag: 1.5, grav: 0.5 }); }
+        for (let i = 0; i < 46; i++) emit(1, x, y + 0.5, z, rnd(16), 4 + Math.random() * 15, rnd(16), 0.09, 0.5 + Math.random() * 0.7, 10, 5, 1.6, 1, { grav: 9, drag: 0.6 });
+        for (let i = 0; i < 30; i++) emit(3, x + rnd(0.6), y + 0.3, z + rnd(0.6), rnd(9), 3 + Math.random() * 9, rnd(9), 0.03 + Math.random() * 0.05, 2.2, 0.35, 0.3, 0.24, 1, { grav: 9.8, drag: 0.3, floor: y + 0.03 });
+        decal(x, y, z, 0, 1, 0, 5.5);
+      });
+      bus.on("dmg", (d) => { if (d.v === mySlot) shake = Math.max(shake, 0.22 + Math.min(0.4, d.d / 120)); });
+      return {
+        get shake() { return shake; },
+        emit, decal,
+        clearRound() { for (let i = 0; i < MAXP; i++) { life[i] = 0; pc[i * 4 + 3] = 0; pm[i * 4] = 0; } for (const t of tr) t.on = false; for (let i = 0; i < MAXD; i++) dMesh.setMatrixAt(i, ZERO); dMesh.instanceMatrix.needsUpdate = true; for (const c of cs) c.t = 0; shake = 0; },
+        update(dt) {
+          stepParticles(dt); stepTracers(dt); stepCasings(dt);
+          shake = damp(shake, 0, 5, dt);
+          if (flashLife > 0) { flashLife -= dt; U.uFlashPos.value.w *= Math.exp(-dt * 40); if (flashLife <= 0) U.uFlashPos.value.w = 0; }
+          // The charge: on its carrier's back, on the ground where it fell, or set and counting.
+          const b = G.bomb, t = now();
+          bomb.visible = false;
+          if (!G.started) return;
+          if (b.st === "carried") {
+            const e = ents[b.c], c = e && chars[e.slot];
+            if (e && e.alive && c && c.mesh.visible) { bomb.visible = true; _bm.makeRotationY(PI / 2); _bm.setPosition(0, 0.03, 0.2); bomb.matrix.multiplyMatrices(c.bones[BONE.chest].matrixWorld, _bm); _bm.makeRotationX(PI / 2); bomb.matrix.multiply(_bm); }
+          } else if (b.st === "dropped" || b.st === "planted" || b.st === "defused") {
+            bomb.visible = true; bomb.matrix.makeRotationY(b.x * 3.1 + b.z); bomb.matrix.setPosition(b.x, b.y + 0.002, b.z);
+            if (b.st === "planted") {
+              // It beeps faster as the time runs out, and the lamp flashes with each beep.
+              const left = Math.max(0, b.boomAt - t), every = left < 4 ? 0.13 : left < 10 ? 0.3 : left < 20 ? 0.55 : 0.95;
+              if (t >= beepAt) { beepAt = t + every; emit(2, b.x, b.y + 0.13, b.z, 0, 0, 0, 0.3, 0.1, 14, 1.2, 0.6, 1, { drag: 0 }); bus.emit("beep", b, left); }
+            } else if (b.st === "dropped" && t >= beepAt) { beepAt = t + 1.3; emit(2, b.x, b.y + 0.13, b.z, 0, 0, 0, 0.22, 0.14, 8, 5, 1, 1, { drag: 0 }); }
+          }
+          bomb.matrixWorldNeedsUpdate = true;
+        },
+      };
+    })();
 
     /* ================================================================ *
      * THE MATCH
@@ -4106,7 +4606,10 @@ void main(){
       camera.position.set(x, cam.eyeY, z);
       const yaw = viewYaw(e), pitch = viewPitch(e);
       if (mine) { cam.yaw = yaw; cam.pitch = pitch; } else { cam.yaw = dampAngle(cam.yaw, yaw, 14, dt); cam.pitch = damp(cam.pitch, pitch, 14, dt); }
-      camera.rotation.set(e.alive ? cam.pitch : Math.max(-1.2, cam.pitch - Math.min(0.5, e.dieT)), cam.yaw, e.alive ? 0 : Math.min(0.35, e.dieT * 0.6));
+      // Explosions and hits shake the view a little.
+      const sh = fx.shake, st = simTime * 37;
+      camera.position.x += Math.sin(st * 1.3) * sh * 0.035; camera.position.y += Math.sin(st * 1.7 + 1) * sh * 0.03;
+      camera.rotation.set((e.alive ? cam.pitch : Math.max(-1.2, cam.pitch - Math.min(0.5, e.dieT))) + Math.sin(st) * sh * 0.016, cam.yaw + Math.sin(st * 0.8 + 2) * sh * 0.014, (e.alive ? 0 : Math.min(0.35, e.dieT * 0.6)) + Math.sin(st * 1.1 + 4) * sh * 0.02);
       if (!e.alive) camera.position.y = Math.max(e.y + 0.35, cam.eyeY - Math.min(1.1, e.dieT * 2.2));
       const w = curWeapon(e), want = e.scoped && w.zoom ? view.baseFov / w.zoom : view.baseFov;
       if (Math.abs(camera.fov - want) > 0.05) { camera.fov = damp(camera.fov, want, 18, dt); camera.updateProjectionMatrix(); }
@@ -4116,7 +4619,7 @@ void main(){
       const dt = frameDt;
       placeCamera(alpha || 0, dt);
       if (TEST && TEST.cam) { const c = TEST.cam; camera.position.set(c.x, c.y, c.z); camera.up.set(0, c.up || 1, c.up ? 0 : 0); if (c.down) camera.rotation.set(-PI / 2, 0, 0); else camera.lookAt(c.tx, c.ty, c.tz); if (c.fov) { camera.fov = c.fov; camera.updateProjectionMatrix(); } }
-      updateChars(alpha || 0);
+      updateChars(alpha || 0, dt);
       updateViewmodel(dt);
       updateHud(dt);
       if (TEST) { if (TEST.clean !== ui.hidden) ui.hidden = !!TEST.clean; if (TEST.noRender) return; }
@@ -4136,8 +4639,8 @@ void main(){
 
     /* ---- start ---- */
     buildWorld();
-    buildChars();
     buildViewmodel();
+    buildChars();
     ctx.onResize(resize, { immediate: true });
     layoutUi();
     for (const [family, name, weight] of [["SF Bebas", "bebas-neue", 400], ["SF Inter", "inter", 400], ["SF Inter", "inter", 700]]) {
@@ -4147,7 +4650,7 @@ void main(){
     setupLobby();
     showScreen(playing ? "play" : "menu");
     if (TEST) {
-      TEST.api = { THREE, G, ents, input, net, MAP, U, quality, post, world, textures, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
+      TEST.api = { THREE, G, ents, chars, vm, input, net, MAP, U, quality, post, world, textures, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
         get mySlot() { return mySlot; }, get camSlot() { return camSlot; }, get simTime() { return simTime; }, get playing() { return playing; },
         startFromMenu, startLocalMatch, hostNewMatch, hostEndRound, hostDamage, hostRequest, floorAt, blockedAt, rayWorld, lineClear, now, openBuy, request, fireShot, botReset, placeAt, SPOTS, teamPlan, BOT, reducers, packMatch, hostEmit };
     }

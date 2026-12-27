@@ -310,7 +310,9 @@ void main(){
 #ifndef SF_VM
   c = applyFog(c, vWorld, cameraPosition);
 #endif
-  gl_FragColor = vec4(sfOut(c), uFade);
+  // Fading is done by leaving pixels out, so nothing needs sorting.
+  if (uFade < 0.999 && fract(dot(floor(gl_FragCoord.xy), vec2(0.7548777, 0.5698403))) > uFade) discard;
+  gl_FragColor = vec4(sfOut(c), 1.0);
 }`,
       });
       if (o.skin) m.skinning = true;

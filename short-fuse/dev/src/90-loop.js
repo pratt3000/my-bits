@@ -104,7 +104,10 @@
       camera.position.set(x, cam.eyeY, z);
       const yaw = viewYaw(e), pitch = viewPitch(e);
       if (mine) { cam.yaw = yaw; cam.pitch = pitch; } else { cam.yaw = dampAngle(cam.yaw, yaw, 14, dt); cam.pitch = damp(cam.pitch, pitch, 14, dt); }
-      camera.rotation.set(e.alive ? cam.pitch : Math.max(-1.2, cam.pitch - Math.min(0.5, e.dieT)), cam.yaw, e.alive ? 0 : Math.min(0.35, e.dieT * 0.6));
+      // Explosions and hits shake the view a little.
+      const sh = fx.shake, st = simTime * 37;
+      camera.position.x += Math.sin(st * 1.3) * sh * 0.035; camera.position.y += Math.sin(st * 1.7 + 1) * sh * 0.03;
+      camera.rotation.set((e.alive ? cam.pitch : Math.max(-1.2, cam.pitch - Math.min(0.5, e.dieT))) + Math.sin(st) * sh * 0.016, cam.yaw + Math.sin(st * 0.8 + 2) * sh * 0.014, (e.alive ? 0 : Math.min(0.35, e.dieT * 0.6)) + Math.sin(st * 1.1 + 4) * sh * 0.02);
       if (!e.alive) camera.position.y = Math.max(e.y + 0.35, cam.eyeY - Math.min(1.1, e.dieT * 2.2));
       const w = curWeapon(e), want = e.scoped && w.zoom ? view.baseFov / w.zoom : view.baseFov;
       if (Math.abs(camera.fov - want) > 0.05) { camera.fov = damp(camera.fov, want, 18, dt); camera.updateProjectionMatrix(); }
@@ -114,7 +117,7 @@
       const dt = frameDt;
       placeCamera(alpha || 0, dt);
       if (TEST && TEST.cam) { const c = TEST.cam; camera.position.set(c.x, c.y, c.z); camera.up.set(0, c.up || 1, c.up ? 0 : 0); if (c.down) camera.rotation.set(-PI / 2, 0, 0); else camera.lookAt(c.tx, c.ty, c.tz); if (c.fov) { camera.fov = c.fov; camera.updateProjectionMatrix(); } }
-      updateChars(alpha || 0);
+      updateChars(alpha || 0, dt);
       updateViewmodel(dt);
       updateHud(dt);
       if (TEST) { if (TEST.clean !== ui.hidden) ui.hidden = !!TEST.clean; if (TEST.noRender) return; }
@@ -134,8 +137,8 @@
 
     /* ---- start ---- */
     buildWorld();
-    buildChars();
     buildViewmodel();
+    buildChars();
     ctx.onResize(resize, { immediate: true });
     layoutUi();
     for (const [family, name, weight] of [["SF Bebas", "bebas-neue", 400], ["SF Inter", "inter", 400], ["SF Inter", "inter", 700]]) {
@@ -145,7 +148,7 @@
     setupLobby();
     showScreen(playing ? "play" : "menu");
     if (TEST) {
-      TEST.api = { THREE, G, ents, input, net, MAP, U, quality, post, world, textures, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
+      TEST.api = { THREE, G, ents, chars, vm, input, net, MAP, U, quality, post, world, textures, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
         get mySlot() { return mySlot; }, get camSlot() { return camSlot; }, get simTime() { return simTime; }, get playing() { return playing; },
         startFromMenu, startLocalMatch, hostNewMatch, hostEndRound, hostDamage, hostRequest, floorAt, blockedAt, rayWorld, lineClear, now, openBuy, request, fireShot, botReset, placeAt, SPOTS, teamPlan, BOT, reducers, packMatch, hostEmit };
     }

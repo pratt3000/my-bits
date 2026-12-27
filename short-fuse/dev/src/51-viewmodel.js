@@ -10,6 +10,7 @@
     const rr = (x0, y0, x1, y1, r, n) => { const out = [], k = n || 3; const corner = (cx, cy, a0) => { for (let i = 0; i <= k; i++) { const a = a0 + (i / k) * PI / 2; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } }; corner(x1 - r, y0 + r, -PI / 2); corner(x1 - r, y1 - r, 0); corner(x0 + r, y1 - r, PI / 2); corner(x0 + r, y0 + r, PI); return out; };
     const scaleP = (p, sx, sy, ox, oy) => p.map(q => [q[0] * sx + (ox || 0), q[1] * sy + (oy || 0)]);
     const vmMat = () => dynMaterial({ vcol: true, vmat: true, vm: true });
+    const LOOKS = [[[0.31, 0.235, 0.16], [0.44, 0.41, 0.32]], [[0.055, 0.057, 0.063], [0.085, 0.11, 0.19]]];     // glove and sleeve. Raiders: worn tan leather, khaki. Wardens: black, navy.
 
     // A right hand in a glove: wrist at the origin, fingers along -z, palm facing -y, thumb towards -x.
     // o.curl = how far the three joints of the fingers bend towards the palm, o.per = that, scaled per finger
@@ -60,6 +61,7 @@
         x -= Math.sin(yaw) * 0.006; z -= Math.cos(yaw) * 0.006; pts.push([x, y, z]); rs.push(0.0045);
         g.tube(pts, rs, 8, [0, 1, 0]);
       }
+      if (o.noArm) { g.color(glove[0] * 0.9, glove[1] * 0.9, glove[2] * 0.9).mat(0.62, 0).at(0, 0, 0.004, 0, PI / 2, 0).lathe([[0.0, -0.03], [0.02, -0.024], [0.031, -0.008], [0.031, 0.008], [0.02, 0.024], [0.0, 0.03]], 10).at(0, 0, 0); return g.build(); }
       // Sleeve: it leaves the wrist the way the forearm goes, with a few folds where it bunches.
       const al = Math.hypot(o.arm[0], o.arm[1], o.arm[2]), ax = o.arm[0] / al, ay = o.arm[1] / al, az = o.arm[2] / al;
       const P = [[0, 0, -0.006]]; let px = 0, py = 0, pz = -0.006;
@@ -258,7 +260,7 @@
         support: { curl: [0.9, 1.3, 0.7], thumb: [0.2, 0.0] },
         fore: { curl: [0.95, 1.35, 0.7], thumb: [1.25, 0.9] },
       };
-      const LOOKS = [[[0.31, 0.235, 0.16], [0.44, 0.41, 0.32]], [[0.055, 0.057, 0.063], [0.085, 0.11, 0.19]]];     // Raiders: worn tan leather, khaki. Wardens: black, navy.
+      vm.shapes = SHAPES;
       // Where a hand's wrist goes so its palm lies on a given point, fingers one way, palm another.
       const place = (contact, fwd, palm) => {
         const f = V3(fwd[0], fwd[1], fwd[2]).normalize(), pm = V3(palm[0], palm[1], palm[2]); pm.addScaledVector(f, -pm.dot(f)).normalize();
@@ -289,6 +291,10 @@
         g.add(body, mag, bolt, hr, hl); g.visible = false; vm.root.add(g);
         hr.position.set(d.right.pos[0], d.right.pos[1], d.right.pos[2]); orient(hr, d.right.fwd, d.right.palm);
         hl.position.set(d.left.pos[0], d.left.pos[1], d.left.pos[2]); orient(hl, d.left.fwd, d.left.palm);
+        // The same hands, as the weapon sees them, for the people other players see.
+        const frame = (h) => { const f = V3(h.fwd[0], h.fwd[1], h.fwd[2]), pm = V3(h.palm[0], h.palm[1], h.palm[2]), z = f.clone().multiplyScalar(-1), y = pm.clone().multiplyScalar(-1); return { x: new THREE.Vector3().crossVectors(y, z), y, z }; };
+        d.rightF = frame(d.right); d.leftF = frame(d.left);
+        d.world = mergeGeos([{ geo: body.geometry }, { geo: mag.geometry }, { geo: bolt.geometry }]);
         vm.guns[id] = { g, body, mag, bolt, hr, hl, d, hlPos: hl.position.clone(), hlQuat: hl.quaternion.clone() };
       }
       // The muzzle flash: a burst seen from the side and one seen end-on, drawn bright enough to bloom.
@@ -349,7 +355,7 @@ void main(){
         vm.cur = null; return;
       }
       const e = ents[camSlot] || null;
-      const show = !!e && e.alive && camSlot === mySlot && G.started && !(e.scoped && curWeapon(e).zoom);
+      const show = !!e && e.alive && camSlot === mySlot && G.started && !(e.scoped && curWeapon(e).zoom) && !(TEST && TEST.thirdPerson);
       if (vm.cur && (!show || vm.cur !== e.cur)) { vm.guns[vm.cur].g.visible = false; vm.cur = null; }
       vm.flash.visible = false;
       if (!show) return;
