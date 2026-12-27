@@ -2,31 +2,174 @@
     /* ================================================================ *
      * THE WORLD, BUILT FROM THE MAP DATA
      * ================================================================ */
-    const SUN_DIR = V3(MAP.sun[0], MAP.sun[1], MAP.sun[2]).normalize();
-    const world = { meshes: {}, dyes: [] };
-    const DYE_HEX = [0x1d3f8f, 0xd9a21b, 0xa3261f, 0xe6e0cf];        // indigo, saffron, madder, lime
+    const SUN_DIR = U.uSunDir.value;
+    const world = { meshes: {}, dyes: [], sky: null };
+    const DYE_HEX = [0x1b3f96, 0xdaa016, 0xa5241c, 0xe2dccb];        // indigo, saffron, madder, lime
+    const PACK_GLSL = `
+vec4 packDepth(float d){ vec4 e = fract(d * vec4(1.0, 255.0, 65025.0, 16581375.0)); e -= e.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0); return e; }
+float unpackDepth(vec4 v){ return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0)); }`;
+
     function buildWorld() {
-      const MAT_HEX = { paving: 0xb5a384, yardstone: 0xc2b396, tile: 0x9c5c3a, sandstone: 0xcfb588, plaster: 0xe8e0cc, wood: 0x7d5a38, limestone: 0xd6d0bf };
+      buildTextures();
+      U.uLightMap.value = baked.lightMap; U.uLmScale.value = baked.lmScale;
+      U.uProbeR.value = baked.vols[0]; U.uProbeG.value = baked.vols[1]; U.uProbeB.value = baked.vols[2]; U.uProbeScale.value = baked.prScale;
+      const P = MAP.probes;
+      U.uProbeMin.value.set(P.x0 - P.dx / 2, P.y0 - P.dy / 2, P.z0 - P.dz / 2); U.uProbeInv.value.set(1 / (P.nx * P.dx), 1 / (P.ny * P.dy), 1 / (P.nz * P.dz));
+      const OPT = { plaster: { wall: true, spec: 0.25 }, sandstone: { spec: 0.3 }, paving: { spec: 0.6 }, yardstone: { spec: 1, wet: true }, tile: { spec: 1, wet: true }, wood: { spec: 0.5 }, limestone: { spec: 0.3 } };
+      const DROUGH = { plaster: 0.92, sandstone: 0.9, wood: 0.8, metal: 0.45 };
+      world.props = {}; world.casters = []; world.veils = []; world.lm = [];
       for (const name of Object.keys(MAP.geo)) {
-        const g = MAP.geo[name], geo = new THREE.BufferGeometry();
+        const g = MAP.geo[name], geo = new THREE.BufferGeometry(), detail = name.endsWith("#d"), base = name.replace("#d", "");
         geo.setAttribute("position", new THREE.BufferAttribute(g.pos, 3));
         geo.setAttribute("normal", new THREE.BufferAttribute(g.nrm, 3));
         geo.setAttribute("uv", new THREE.BufferAttribute(g.uv, 2));
-        geo.setAttribute("uv1", new THREE.BufferAttribute(g.uv2, 2));
-        geo.setAttribute("color", new THREE.BufferAttribute(g.col, 3));
+        geo.setAttribute("aCol", new THREE.BufferAttribute(g.col, 3));
+        if (!detail) { geo.setAttribute("aUv2", new THREE.BufferAttribute(g.uv2, 2)); geo.setAttribute("aAux", new THREE.BufferAttribute(g.aux, 2)); }
         geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
-        const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: MAT_HEX[name] || 0xcccccc, vertexColors: true }));
+        // Trims and small parts are lit like props (probes and the sun's depth map), not from the lightmap.
+        const mat = detail
+          ? (textures[base] ? dynMaterial({ map: textures[base].a, tile: textures[base].scale, vcol: true, rough: DROUGH[base] || 0.8, metal: base === "metal" ? 0.5 : 0 }) : dynMaterial({ color: 0x030303, rough: 1 }))
+          : worldMaterial(name, OPT[name]);
+        const mesh = new THREE.Mesh(geo, mat);
         mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
-        scene.add(mesh); world.meshes[name] = mesh;
+        scene.add(mesh); world.meshes[name] = mesh; world.casters.push(mesh);
+        if (!detail) world.lm.push(mesh);
       }
+      buildProps();
+      bakeSun();
+      const WATER = [0.05, 0.09, 0.1];
       for (const p of MAP.props) if (p.type === "dye") {
-        const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 24), new THREE.MeshLambertMaterial({ color: DYE_HEX[p.dye] }));
+        const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 28), dyeMaterial(p.dye === 4 ? WATER : [DYES[p.dye][0] * 0.7, DYES[p.dye][1] * 0.7, DYES[p.dye][2] * 0.7]));
         m.rotation.x = -PI / 2; m.position.set(p.x, p.y, p.z); scene.add(m); world.dyes.push(m);
       }
-      const under = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: 0x15120f }));
-      under.rotation.x = -PI / 2; under.position.y = -0.52; scene.add(under);
-      scene.background = COL(0x8fb7e6);
-      const hemi = new THREE.HemisphereLight(0xbfd6ff, 0xb39a78, 1.1); scene.add(hemi);
-      const sun = new THREE.DirectionalLight(0xfff0d8, 2.6); sun.position.copy(SUN_DIR).multiplyScalar(60); scene.add(sun);
-      world.hemi = hemi; world.sun = sun;
+      const under = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshBasicMaterial({ color: 0x070605 }));
+      under.rotation.x = -PI / 2; under.position.y = -0.51; scene.add(under);
+      // The sky: the same gradient the baker lit the map with, plus the sun's disc and a little high cloud.
+      const sky = new THREE.Mesh(new THREE.SphereGeometry(380, 24, 16), new THREE.ShaderMaterial({
+        defines: DEFINES(), uniforms: U, side: THREE.BackSide, depthTest: false, depthWrite: false,
+        vertexShader: "varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); }",
+        fragmentShader: GLSL_OUT + GLSL_LIGHT + `
+varying vec3 vDir;
+float h2(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main(){
+  vec3 d = normalize(vDir);
+  // Shown a little brighter than it lights the ground: eyes and cameras both do that to a clear sky.
+  vec3 c = d.y >= 0.0 ? skyColor(d) * 1.55 : mix(uHorizon * 1.2, vec3(0.3, 0.26, 0.2), min(1.0, -d.y * 6.0));
+  float s = dot(d, uSunDir);
+  c += vec3(1.0, 0.93, 0.8) * (smoothstep(0.99955, 0.9998, s) * 40.0 + pow(max(s, 0.0), 900.0) * 3.0);
+  // A few fine streaks of high cloud, low on the sky, never a cloud bank.
+  vec2 q = d.xz / (d.y + 0.25);
+  vec2 w = q + vec2(n2(q * 0.7 + 3.1), n2(q * 0.7 - 1.7)) * 0.8;
+  float ci = n2(w * vec2(0.6, 2.6) + vec2(uTime * 0.002, 0.0)) * 0.6 + n2(w * vec2(1.7, 7.0)) * 0.4;
+  ci = smoothstep(0.62, 0.9, ci) * smoothstep(0.03, 0.22, d.y) * (1.0 - smoothstep(0.35, 0.7, d.y));
+  c = mix(c, vec3(1.15, 1.12, 1.08) * (0.9 + 0.5 * pow(max(s, 0.0), 3.0)), ci * 0.34);
+  gl_FragColor = vec4(sfOut(c), 1.0);
+}`,
+      }));
+      sky.frustumCulled = false; sky.renderOrder = -1000; scene.add(sky); world.sky = sky;
+    }
+
+    // The sun's view of the static world, as packed depth; then that shadow, filtered wide
+    // where the blocker is far and tight where it is close, written into the lightmap atlas.
+    // Cloth does not block the sun: it colours it, so dyed sheets throw coloured light.
+    function bakeSun() {
+      const S = quality.tier >= 1 ? 2048 : 1024, MS = quality.maskSize, VS2 = 1024;
+      const b = MAP.bounds, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+      const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 300);
+      cam.position.set(cx, 0, cz).addScaledVector(SUN_DIR, 150); cam.up.set(0, 1, 0); cam.lookAt(cx, 0, cz); cam.updateMatrixWorld();
+      let ext = 0, zn = 1e9, zf = -1e9; const v = V3();
+      for (const x of [b.x0 - 1, b.x1 + 1]) for (const y of [-0.5, b.y1 + 3]) for (const z of [b.z0 - 1, b.z1 + 1]) { v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse); ext = Math.max(ext, Math.abs(v.x), Math.abs(v.y)); zn = Math.min(zn, -v.z); zf = Math.max(zf, -v.z); }
+      cam.left = -ext; cam.right = ext; cam.top = ext; cam.bottom = -ext; cam.near = zn - 1; cam.far = zf + 1; cam.updateProjectionMatrix();
+      const rgba = (sz, depth, filter) => new THREE.WebGLRenderTarget(sz, sz, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, minFilter: filter, magFilter: filter, depthBuffer: depth, generateMipmaps: false });
+      const depthRT = rgba(S, true, THREE.NearestFilter), veilDepthRT = rgba(VS2, true, THREE.NearestFilter), tintRT = rgba(VS2, false, THREE.LinearFilter);
+      const depthVS = "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }";
+      const depthMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: depthVS, fragmentShader: PACK_GLSL + "void main(){ gl_FragColor = packDepth(gl_FragCoord.z); }" });
+      const depthCut = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uMap: { value: textures.leaf.a } }, vertexShader: depthVS, fragmentShader: PACK_GLSL + "uniform sampler2D uMap; varying vec2 vUv; void main(){ if (texture2D(uMap, vUv).a < 0.5) discard; gl_FragColor = packDepth(gl_FragCoord.z); }" });
+      const tintMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
+        vertexShader: "attribute vec3 aCol; varying vec3 vC; void main(){ vC = aCol; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }",
+        fragmentShader: "varying vec3 vC; void main(){ vec3 t = pow(clamp(vC, 0.0, 1.0), vec3(0.6)); float l = max(t.r, max(t.g, t.b)); gl_FragColor = vec4(mix(vec3(l), t, 1.35) * 0.78, 1.0); }" });
+      const ds = new THREE.Scene(), vs = new THREE.Scene(), ts = new THREE.Scene();
+      for (const m of world.casters) { const k = new THREE.Mesh(m.geometry, m === world.props.leaf ? depthCut : depthMat); k.frustumCulled = false; ds.add(k); }
+      for (const m of world.veils) { const k = new THREE.Mesh(m.geometry, depthMat); k.frustumCulled = false; vs.add(k); const t = new THREE.Mesh(m.geometry, tintMat); t.frustumCulled = false; ts.add(t); }
+      const oldClear = renderer.getClearColor(COL(0)).clone(), oldA = renderer.getClearAlpha();
+      renderer.setClearColor(0xffffff, 1);
+      renderer.setRenderTarget(depthRT); renderer.clear(); renderer.render(ds, cam);
+      renderer.setRenderTarget(veilDepthRT); renderer.clear(); renderer.render(vs, cam);
+      renderer.setRenderTarget(tintRT); renderer.clear(); renderer.render(ts, cam);
+      U.uDepthMap.value = depthRT.texture; U.uDepthTexel.value = 1 / S; U.uVeilDepth.value = veilDepthRT.texture; U.uVeilTint.value = tintRT.texture;
+      U.uSunMat.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+      // Bake the filtered shadow into atlas space.
+      const mk = () => rgba(MS, false, THREE.LinearFilter);
+      let A = mk(), B = mk();
+      const bakeMat = new THREE.ShaderMaterial({
+        side: THREE.DoubleSide, depthTest: false, depthWrite: false,
+        uniforms: { uDepthMap: U.uDepthMap, uVeilDepth: U.uVeilDepth, uVeilTint: U.uVeilTint, uSunMat: U.uSunMat, uSunDir: U.uSunDir, uWorldPerUv: { value: ext * 2 }, uRange: { value: cam.far - cam.near } },
+        vertexShader: "attribute vec2 aUv2; varying vec3 vW, vN; void main(){ vW = position; vN = normal; gl_Position = vec4(aUv2 * 2.0 - 1.0, 0.0, 1.0); }",
+        fragmentShader: PACK_GLSL + `
+uniform sampler2D uDepthMap, uVeilDepth, uVeilTint; uniform mat4 uSunMat; uniform vec3 uSunDir; uniform float uWorldPerUv, uRange;
+varying vec3 vW, vN;
+vec2 vogel(int i, float n, float rot){ float r = sqrt((float(i) + 0.5) / n), a = float(i) * 2.39996323 + rot; return vec2(cos(a), sin(a)) * r; }
+void main(){
+  vec3 N = normalize(vN); float ndl = dot(N, uSunDir);
+  if (ndl <= 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+  vec3 p = vW + N * (0.03 + 0.07 * (1.0 - ndl));
+  vec4 l = uSunMat * vec4(p, 1.0); vec2 uv = l.xy; float z = l.z - 0.00012;
+  float rot = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;
+  float sum = 0.0, cnt = 0.0, sr = 1.1 / uWorldPerUv;
+  for (int i = 0; i < 24; i++) { float d = unpackDepth(texture2D(uDepthMap, uv + vogel(i, 24.0, rot) * sr)); if (d < z) { sum += d; cnt += 1.0; } }
+  float vis = 1.0;
+  if (cnt > 0.5) {
+    float gap = (z - sum / cnt) * uRange;
+    float pen = clamp(gap * 0.042, 0.035, 0.6) / uWorldPerUv;
+    vis = 0.0;
+    for (int i = 0; i < 48; i++) vis += step(z, unpackDepth(texture2D(uDepthMap, uv + vogel(i, 48.0, rot) * pen)));
+    vis /= 48.0;
+  }
+  // Coloured light through cloth, softened by how far below the cloth this point is.
+  vec3 tint = vec3(0.0); float vz = unpackDepth(texture2D(uVeilDepth, uv));
+  float tr = clamp((z - vz) * uRange * 0.05, 0.05, 0.3) / uWorldPerUv;
+  for (int i = 0; i < 16; i++) { vec2 o = vogel(i, 16.0, rot) * tr; tint += z > unpackDepth(texture2D(uVeilDepth, uv + o)) + 0.0015 ? texture2D(uVeilTint, uv + o).rgb : vec3(1.0); }
+  gl_FragColor = vec4(vis * tint / 16.0, 1.0);
+}`,
+      });
+      const bs = new THREE.Scene();
+      for (const m of world.lm) { const k = new THREE.Mesh(m.geometry, bakeMat); k.frustumCulled = false; bs.add(k); }
+      renderer.setRenderTarget(A); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(bs, cam);
+      // Spread into the texels no triangle covered, so filtering at chart edges finds real values.
+      const VS = "varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }";
+      const dil = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, uT: { value: 1 / MS } }, vertexShader: VS, fragmentShader: `
+varying vec2 vUv; uniform sampler2D tSrc; uniform float uT;
+void main(){
+  vec4 c = texture2D(tSrc, vUv);
+  if (c.a > 0.5) { gl_FragColor = c; return; }
+  vec4 s = vec4(0.0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec4 t = texture2D(tSrc, vUv + vec2(float(x), float(y)) * uT); if (t.a > 0.5) s += vec4(t.rgb, 1.0); }
+  gl_FragColor = s.a > 0.0 ? vec4(s.rgb / s.a, 1.0) : vec4(0.0);
+}` });
+      // A light blur inside the valid area takes the sampling grain off the penumbrae.
+      const blur = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tSrc: { value: null }, uT: { value: 1 / MS } }, vertexShader: VS, fragmentShader: `
+varying vec2 vUv; uniform sampler2D tSrc; uniform float uT;
+void main(){
+  vec4 c = texture2D(tSrc, vUv); if (c.a < 0.5) { gl_FragColor = c; return; }
+  vec3 s = c.rgb * 4.0; float w = 4.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { if (x == 0 && y == 0) continue; vec4 t = texture2D(tSrc, vUv + vec2(float(x), float(y)) * uT); float k = t.a > 0.5 ? (x == 0 || y == 0 ? 2.0 : 1.0) : 0.0; s += t.rgb * k; w += k; }
+  gl_FragColor = vec4(s / w, 1.0);
+}` });
+      const run = (m) => { m.uniforms.tSrc.value = A.texture; post.pass(m, B); const t = A; A = B; B = t; };
+      run(blur); for (let i = 0; i < 3; i++) run(dil);
+      renderer.setRenderTarget(null); renderer.setClearColor(oldClear, oldA);
+      U.uSunMask.value = A.texture;
+      B.dispose(); depthMat.dispose(); depthCut.dispose(); tintMat.dispose(); bakeMat.dispose(); dil.dispose(); blur.dispose();
+      world.sunCam = cam; world.depthRT = depthRT; world.maskRT = A;
+    }
+    // Where the four bodies are, for the capsule shadows.
+    function updateCapsules() {
+      for (let i = 0; i < 4; i++) {
+        const e = ents[i], a = U.uCapA.value[i], b = U.uCapB.value[i];
+        const on = G.started && (e.alive || e.dieT < 0.6);
+        if (!on) { b.w = 0; continue; }
+        const k = lerp(1, 0.74, e.crouchAmt), fade = e.alive ? 1 : clamp01(1 - e.dieT / 0.6);
+        a.set(e.x, e.y + 0.3, e.z, fade); b.set(e.x, e.y + 1.42 * k, e.z, 0.27);
+      }
     }

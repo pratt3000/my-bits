@@ -1,0 +1,297 @@
+
+    /* ================================================================ *
+     * MATERIALS
+     * Two families. The static world reads baked light: the indirect lightmap and a sun
+     * mask filtered into the same atlas at load. Things that move read the probe grid and
+     * test the sun against a depth map of the static world. Both add soft capsule shadows
+     * under the four players.
+     * ================================================================ */
+    const GLSL_LIGHT = `
+uniform vec3 uSunDir, uSunE, uFogColor, uZenith, uHorizon, uGlow;
+uniform float uFogDensity, uTime;
+uniform vec4 uCapA[4], uCapB[4];
+// The sun through the four players' bodies, as capsules: x = how much sun gets past, y = contact shade for skylight.
+vec2 capsuleShade(vec3 p, vec3 n) {
+  float sun = 1.0, amb = 1.0;
+  for (int i = 0; i < 4; i++) {
+    if (uCapB[i].w <= 0.0) continue;
+    vec3 a = uCapA[i].xyz, ab = uCapB[i].xyz - a; float r = uCapB[i].w;
+    vec3 pa = p - a;
+    if (dot(pa, pa) > 36.0) continue;
+    // Closest approach between the ray p + t*sun and the segment a..b.
+    float d1 = dot(ab, ab), d2 = dot(ab, uSunDir), d3 = dot(ab, pa), d4 = dot(uSunDir, pa);
+    float den = d1 - d2 * d2;
+    float s = clamp(den > 1e-5 ? (d3 - d2 * d4) / den : 0.0, 0.0, 1.0);
+    float t = max(0.0, d2 * s - d4);
+    s = clamp((d3 + d2 * t) / d1, 0.0, 1.0);
+    float dist = length(pa + uSunDir * t - ab * s);
+    float pen = r * 0.35 + t * 0.07;
+    sun *= mix(1.0, smoothstep(r - pen, r + pen, dist), smoothstep(0.02, 0.25, t) * uCapA[i].w);
+    // Skylight is blocked a little close to the body, mostly under the feet.
+    float sc = clamp(dot(pa, ab) / d1, 0.0, 1.0); vec3 q = pa - ab * sc; float dq = length(q);
+    float cosA = dot(n, -q) / max(dq, 1e-3);
+    amb *= 1.0 - 0.6 * uCapA[i].w * clamp(cosA, 0.0, 1.0) * pow(clamp(r * 1.6 / max(dq, r), 0.0, 1.0), 2.0);
+  }
+  return vec2(sun, amb);
+}
+vec3 skyColor(vec3 d) {
+  float t = pow(max(d.y, 0.0), 0.42), s = max(dot(d, uSunDir), 0.0);
+  return mix(uHorizon, uZenith, t) + uGlow * (pow(s, 8.0) * 0.22 + pow(s, 64.0) * 0.55);
+}
+// Distance haze: the horizon's colour, warmer towards the sun.
+vec3 applyFog(vec3 c, vec3 world, vec3 camPos) {
+  vec3 v = world - camPos; float d = length(v);
+  float f = 1.0 - exp(-d * uFogDensity * (1.0 + 0.6 * exp(-max(world.y, 0.0) * 0.25)));
+  float s = pow(max(dot(v / max(d, 1e-3), uSunDir), 0.0), 6.0);
+  return mix(c, uFogColor * 1.25 + uGlow * s * 0.9, f);
+}
+float ggx(float ndh, float a) { float a2 = a * a, d = ndh * ndh * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
+`;
+    const GLSL_PROBE = `
+uniform sampler3D uProbeR, uProbeG, uProbeB; uniform vec3 uProbeMin, uProbeInv; uniform float uProbeScale;
+// Irradiance from the probe grid for a normal: a constant plus a gradient per colour.
+vec3 probeLight(vec3 p, vec3 n) {
+  vec3 q = (p - uProbeMin) * uProbeInv;
+  vec4 r = texture(uProbeR, q), g = texture(uProbeG, q), b = texture(uProbeB, q);
+  vec3 e0 = vec3(r.x * r.x, g.x * g.x, b.x * b.x) * uProbeScale;
+  vec3 dir = vec3(dot(r.yzw * 2.0 - 1.0, n), dot(g.yzw * 2.0 - 1.0, n), dot(b.yzw * 2.0 - 1.0, n)) * 2.0;
+  return e0 * max(vec3(0.18), 1.0 + dir);
+}
+uniform sampler2D uDepthMap; uniform mat4 uSunMat; uniform float uDepthTexel;
+float unpackDepth(vec4 v) { return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0)); }
+// Is this point in the static world's shadow? Four taps, bilinear.
+uniform sampler2D uVeilDepth, uVeilTint;
+// How much sun reaches this point past the static world: four taps, bilinear, then coloured by any cloth in the way.
+vec3 staticSun(vec3 p, vec3 n) {
+  vec4 l = uSunMat * vec4(p + n * 0.05, 1.0);
+  vec2 uv = l.xy; float z = l.z - 0.0012;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(1.0);
+  vec2 f = fract(uv / uDepthTexel - 0.5), b = uv - f * uDepthTexel;
+  float a0 = step(z, unpackDepth(texture2D(uDepthMap, b))), a1 = step(z, unpackDepth(texture2D(uDepthMap, b + vec2(uDepthTexel, 0.0))));
+  float a2 = step(z, unpackDepth(texture2D(uDepthMap, b + vec2(0.0, uDepthTexel)))), a3 = step(z, unpackDepth(texture2D(uDepthMap, b + uDepthTexel)));
+  float s = mix(mix(a0, a1, f.x), mix(a2, a3, f.x), f.y);
+  vec3 tint = z > unpackDepth(texture2D(uVeilDepth, uv)) + 0.002 ? texture2D(uVeilTint, uv).rgb : vec3(1.0);
+  return s * tint;
+}`;
+    const DADO_COLORS = [COL(0x2f5f9e), COL(0x2b7a72), COL(0xa8482e), COL(0xc9a13a)];
+    function worldMaterial(name, o) {
+      o = o || {};
+      const t = textures[name] || textures.plaster;
+      return new THREE.ShaderMaterial({
+        defines: Object.assign({}, DEFINES(), o.wall ? { SF_WALL: 1 } : {}, o.wet ? { SF_WET: 1 } : {}),
+        uniforms: Object.assign({
+          uAlbedo: { value: t.a }, uNormal: { value: t.n }, uTile: { value: o.tile || t.scale }, uSpec: { value: o.spec === undefined ? 0.5 : o.spec }, uBump: { value: o.bump === undefined ? 1 : o.bump },
+          uDado: { value: DADO_COLORS },
+        }, U),
+        vertexShader: `
+attribute vec2 aUv2; attribute vec3 aCol; attribute vec2 aAux;
+varying vec3 vWorld, vN, vCol; varying vec2 vUv, vUv2, vAux;
+void main(){ vWorld = position; vN = normal; vCol = aCol; vUv = uv; vUv2 = aUv2; vAux = aAux; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: GLSL_OUT + GLSL_LIGHT + `
+uniform sampler2D uAlbedo, uNormal, uLightMap, uSunMask; uniform float uTile, uSpec, uBump, uLmScale, uDebug; uniform vec3 uDado[4];
+varying vec3 vWorld, vN, vCol; varying vec2 vUv, vUv2, vAux;
+float hsh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float noise2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1.0, 0.0)), f.x), mix(hsh(i + vec2(0.0, 1.0)), hsh(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main(){
+  vec3 N = normalize(vN);
+  vec3 T = abs(N.y) > 0.7 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N)), B = cross(N, T);
+  vec2 uv = vUv * uTile;
+  vec4 al = texture2D(uAlbedo, uv); vec4 nm = texture2D(uNormal, uv);
+  vec3 nt = vec3((nm.xy * 2.0 - 1.0) * uBump, 1.0);
+  vec3 Np = normalize(T * nt.x + B * nt.y + N * nt.z);
+  vec3 albedo = al.rgb * vCol; float rough = al.a;
+  // Big, slow variation so a long wall is not one repeated tile.
+  float macro = noise2(vWorld.xz * 0.21 + vWorld.y * 0.13) * 0.6 + noise2(vWorld.xz * 0.9 + vWorld.y * 0.7) * 0.4;
+  albedo *= 0.9 + 0.2 * macro;
+#ifdef SF_WALL
+  // A painted band along the foot of some walls, chipped where the plaster stands proud.
+  // aAux.x = band height in metres + 10 * colour index (0 = no band); aAux.y = the floor this wall stands on.
+  float dadoH = mod(vAux.x, 10.0);
+  if (dadoH > 0.01) {
+    float edge = dadoH + (noise2(vWorld.xz * 3.0 + vWorld.y * 1.7) - 0.5) * 0.07;
+    float yy = vWorld.y - vAux.y;
+    float m = smoothstep(edge + 0.012, edge - 0.012, yy);
+    // The paint wears off low down, where feet and carts scuff it, and flakes a little everywhere else.
+    float wear = noise2(vWorld.xz * 6.0 + vWorld.y * 4.0) * 0.6 + noise2(vWorld.xz * 19.0 + vWorld.y * 13.0) * 0.4;
+    m *= smoothstep(0.0, 0.08, wear - 0.07 - 0.5 * exp(-yy * 6.0) + (nm.z - 0.5) * 0.12);
+    albedo *= 1.0 - 0.25 * smoothstep(0.05, 0.0, abs(yy - edge)) * m;
+    vec3 dc = uDado[0]; int k = int(floor(vAux.x / 10.0 + 0.01)); if (k == 1) dc = uDado[1]; else if (k == 2) dc = uDado[2]; else if (k == 3) dc = uDado[3];
+    albedo = mix(albedo, dc * (0.75 + 0.4 * macro), m * 0.92); rough = mix(rough, 0.6, m);
+  }
+  // Dirt climbs a little way up from the ground and stains run down from the top.
+  float foot = exp(-max(vWorld.y - vAux.y, 0.0) * 4.2) * (0.55 + 0.6 * noise2(vWorld.xz * 2.3));
+  albedo *= mix(vec3(1.0), vec3(0.62, 0.55, 0.45), clamp(foot, 0.0, 0.75));
+  float streak = noise2(vec2(dot(vWorld.xz, vec2(T.x, T.z)) * 2.4, vWorld.y * 0.22)) * noise2(vec2(dot(vWorld.xz, vec2(T.x, T.z)) * 9.0, vWorld.y * 0.5));
+  albedo *= 1.0 - 0.3 * smoothstep(0.32, 0.6, streak);
+#endif
+  vec3 mask3 = texture2D(uSunMask, vUv2).rgb; float mask = max(mask3.r, max(mask3.g, mask3.b));
+  vec3 ind = texture2D(uLightMap, vUv2).rgb * uLmScale;
+  vec2 cap = capsuleShade(vWorld, N);
+  float ndl = max(dot(Np, uSunDir), 0.0) * smoothstep(-0.02, 0.06, dot(N, uSunDir));
+  vec3 sun = mask3 * cap.x;
+  // Skylight read through the bump: surfaces tipped towards the sky and the open get a little more.
+  float hem = 0.78 + 0.34 * dot(Np, normalize(N + vec3(0.0, 0.55, 0.0)));
+  vec3 c = albedo * (uSunE * ndl * sun + ind * hem * cap.y);
+  vec3 V = normalize(cameraPosition - vWorld), H = normalize(V + uSunDir);
+  float a = max(rough * rough, 0.03), fres = 0.04 + 0.96 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
+  c += uSunE * ndl * sun * ggx(max(dot(Np, H), 0.0), a) * fres * 0.25 * uSpec;
+#ifdef SF_WET
+  // Damp stone picks up the sky at a glancing angle.
+  float gl = pow(1.0 - max(dot(V, Np), 0.0), 4.0) * (1.0 - rough) * 1.6;
+  c += skyColor(reflect(-V, Np)) * gl * (0.25 + 0.75 * mask);
+#endif
+  c = applyFog(c, vWorld, cameraPosition);
+#ifdef SF_DEBUG
+  if (uDebug > 0.5) c = uDebug < 1.5 ? ind : uDebug < 2.5 ? vec3(mask) * 2.0 : uDebug < 3.5 ? albedo * 2.0 : uDebug < 4.5 ? (N * 0.5 + 0.5) * 2.0 : vec3(vUv2, 0.0) * 2.0;
+#endif
+  gl_FragColor = vec4(sfOut(c), 1.0);
+}`,
+      });
+    }
+
+    // Things that are not in the lightmap: players, weapons, cloth, clutter, the charge.
+    // o: { map, color, rough, metal, skin (skinned mesh), vm (first-person weapon), emissive, alphaTest, wind, double }
+    function dynMaterial(o) {
+      o = o || {};
+      const defines = Object.assign({}, DEFINES());
+      if (o.map) defines.SF_MAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1;
+      const m = new THREE.ShaderMaterial({
+        defines,
+        uniforms: Object.assign({
+          uColor: { value: COL(o.color === undefined ? 0xffffff : o.color) }, uMap: { value: o.map || null }, uRough: { value: o.rough === undefined ? 0.7 : o.rough }, uMetal: { value: o.metal || 0 },
+          uEmissive: { value: COL(o.emissive || 0x000000) }, uFade: { value: 1 }, uLit: { value: V3(1, 1, 1) }, uTileD: { value: o.tile || 1 },
+        }, U),
+        side: o.double ? THREE.DoubleSide : THREE.FrontSide,
+        vertexShader: `
+#include <common>
+#include <skinning_pars_vertex>
+uniform mat4 uVmProj; uniform float uTime;
+#ifdef SF_VCOL
+attribute vec3 aCol;
+#endif
+#ifdef SF_WIND
+attribute float aWind;
+#endif
+varying vec3 vWorld, vN, vCol; varying vec2 vUv;
+void main(){
+  vUv = uv;
+#ifdef SF_VCOL
+  vCol = aCol;
+#else
+  vCol = vec3(1.0);
+#endif
+  vec3 transformed = position; vec3 objectNormal = normal;
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <skinning_vertex>
+  mat4 mm = modelMatrix;
+#ifdef USE_INSTANCING
+  mm = modelMatrix * instanceMatrix;
+#endif
+  vec4 w = mm * vec4(transformed, 1.0);
+#ifdef SF_WIND
+  // Hanging cloth and fronds swing along their own normal; aWind says how free each vertex is.
+  float ph = w.x * 0.7 + w.z * 0.9 + w.y * 0.4;
+  vec3 wn = normalize(mat3(mm) * objectNormal);
+  float sway = sin(uTime * 1.6 + ph) * 0.085 + sin(uTime * 2.9 + ph * 2.3) * 0.035 + sin(uTime * 0.7 + ph * 0.3) * 0.06;
+  w.xyz += (wn * sway + vec3(0.0, -abs(sway) * 0.25, 0.0)) * aWind;
+#endif
+  vWorld = w.xyz; vN = normalize(mat3(mm) * objectNormal);
+#ifdef SF_VM
+  gl_Position = uVmProj * viewMatrix * w;
+  gl_Position.z = gl_Position.z * 0.1 - gl_Position.w * 0.9;
+#else
+  gl_Position = projectionMatrix * viewMatrix * w;
+#endif
+}`,
+        fragmentShader: GLSL_OUT + GLSL_LIGHT + GLSL_PROBE + `
+uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD; uniform sampler2D uMap;
+varying vec3 vWorld, vN, vCol; varying vec2 vUv;
+void main(){
+  vec3 N = normalize(vN);
+  if (!gl_FrontFacing) N = -N;
+  vec4 base = vec4(uColor * vCol, 1.0);
+#ifdef SF_MAP
+  vec4 tx = texture2D(uMap, vUv * uTileD); base.rgb *= tx.rgb; base.a = tx.a;
+#endif
+#ifdef SF_ATEST
+  if (base.a < 0.5) discard;
+#endif
+  vec3 V = normalize(cameraPosition - vWorld);
+#ifdef SF_WIND
+  // Soft vertical folds: they turn the normal and sit a little darker in the valleys.
+  float fold = sin(vUv.x * 11.0 + sin(vUv.y * 1.3) * 1.5) * 0.6 + sin(vUv.x * 23.0 + 1.7 + vUv.y * 0.6) * 0.4;
+  vec3 tW = normalize(cross(N, vec3(0.0, 1.0, 0.0)) + 1e-4);
+  N = normalize(N + tW * fold * 0.55);
+  // Hand-dyed cloth is never even: blotches, a paler top where it hung in the sun, a darker foot where the dye ran down.
+  float blot = sin(vUv.x * 3.1 + vUv.y * 1.7) * sin(vUv.y * 2.3 - vUv.x * 0.9);
+  base.rgb *= (0.8 + 0.2 * fold) * (0.93 + 0.1 * blot);
+  base.rgb = mix(base.rgb, vec3(dot(base.rgb, vec3(0.33))), 0.12);
+#endif
+  float ndl = max(dot(N, uSunDir), 0.0);
+#ifdef SF_THIN
+  vec3 sun3 = staticSun(vWorld, N * sign(dot(N, uSunDir)));
+#else
+  vec3 sun3 = ndl > 0.0 ? staticSun(vWorld, N) : vec3(0.0);
+#endif
+  float sun = max(sun3.r, max(sun3.g, sun3.b));
+  vec3 ind = probeLight(vWorld, N) * uLit;
+  vec3 diff = base.rgb * (1.0 - uMetal);
+  vec3 c = diff * (uSunE * ndl * sun3 + ind);
+#ifdef SF_THIN
+  // Sun from behind comes through thin cloth and leaves, in their own colour.
+  c += diff * base.rgb * uSunE * max(dot(-N, uSunDir), 0.0) * sun3 * 0.75;
+#endif
+  vec3 H = normalize(V + uSunDir); float a = max(uRough * uRough, 0.02);
+  vec3 f0 = mix(vec3(0.04), base.rgb, uMetal);
+  vec3 fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(V, H), 0.0), 5.0);
+  c += uSunE * ndl * sun3 * min(ggx(max(dot(N, H), 0.0), a), 30.0) * fres * 0.25;
+  // What a shiny thing sees around it: sky above, the lit ground below, dimmed in the shade.
+  vec3 R = reflect(-V, N);
+  vec3 env = R.y > 0.0 ? skyColor(R) : mix(uHorizon, vec3(0.5, 0.43, 0.33) * (0.5 + sun), clamp(-R.y * 3.0, 0.0, 1.0));
+  vec3 fe = f0 + (max(vec3(1.0 - uRough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  c += env * fe * (0.35 + 0.65 * (1.0 - uRough)) * (0.35 + 0.65 * length(ind) * 0.9);
+  c += uEmissive;
+#ifndef SF_VM
+  c = applyFog(c, vWorld, cameraPosition);
+#endif
+  gl_FragColor = vec4(sfOut(c), uFade);
+}`,
+      });
+      if (o.skin) m.skinning = true;
+      if (o.transparent) { m.transparent = true; m.depthWrite = false; }
+      return m;
+    }
+
+    // Dye standing in a vat: deep colour, slow ripples, the sky on top, a crust at the rim.
+    function dyeMaterial(rgb) {
+      return new THREE.ShaderMaterial({
+        defines: DEFINES(), uniforms: Object.assign({ uDye: { value: V3(rgb[0], rgb[1], rgb[2]) } }, U),
+        vertexShader: "varying vec3 vWorld; varying vec2 vUv; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
+        fragmentShader: GLSL_OUT + GLSL_LIGHT + GLSL_PROBE + `
+uniform vec3 uDye; varying vec3 vWorld; varying vec2 vUv;
+float hh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
+float wave(vec2 p){ return nn(p * 3.0 + vec2(uTime * 0.25, uTime * 0.17)) * 0.6 + nn(p * 7.0 - vec2(uTime * 0.31, uTime * 0.12)) * 0.4; }
+void main(){
+  vec2 p = vWorld.xz; float e = 0.04;
+  float h0 = wave(p), hx = wave(p + vec2(e, 0.0)), hz = wave(p + vec2(0.0, e));
+  vec3 N = normalize(vec3((h0 - hx) * 0.9, 1.0, (h0 - hz) * 0.9));
+  vec3 V = normalize(cameraPosition - vWorld);
+  float r = length(vUv - 0.5) * 2.0;
+  vec3 sun3 = staticSun(vWorld, vec3(0.0, 1.0, 0.0));
+  vec3 ind = probeLight(vWorld, vec3(0.0, 1.0, 0.0));
+  // The liquid itself: saturated, a little lighter where scum gathers near the rim.
+  float scum = smoothstep(0.72, 0.98, r + (nn(p * 5.0) - 0.5) * 0.25);
+  vec3 body = mix(uDye, uDye * 0.6 + 0.3, scum * 0.55) * (0.75 + 0.25 * h0);
+  vec3 c = body * (uSunE * max(uSunDir.y, 0.0) * sun3 * 0.75 + ind);
+  float fres = 0.08 + 0.92 * pow(1.0 - max(dot(V, N), 0.0), 4.0);
+  vec3 R = reflect(-V, N);
+  c = mix(c, skyColor(vec3(R.x, abs(R.y), R.z)) * 1.4 * (0.4 + 0.6 * sun3), fres * (1.0 - scum * 0.7));
+  vec3 H = normalize(V + uSunDir);
+  c += uSunE * sun3 * pow(max(dot(N, H), 0.0), 380.0) * 3.5 * (1.0 - scum);
+  c = applyFog(c, vWorld, cameraPosition);
+  gl_FragColor = vec4(sfOut(c), 1.0);
+}`,
+      });
+    }

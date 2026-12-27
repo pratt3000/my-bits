@@ -1,0 +1,188 @@
+
+    /* ================================================================ *
+     * SURFACES, PAINTED ON THE GPU
+     * No image files: every material is a small shader run once into a pair of tiling
+     * textures (colour + roughness, and normal + height). Each one is written as a
+     * height field with a colour, so light catches the same bumps the colour describes.
+     * ================================================================ */
+    const TEX_NOISE = `
+float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+vec2 h22(vec2 p){ float n = h21(p); return vec2(n, h21(p + n + 17.17)); }
+float vn(vec2 p, float per){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  float a = h21(mod(i, per)), b = h21(mod(i + vec2(1.0, 0.0), per)), c = h21(mod(i + vec2(0.0, 1.0), per)), d = h21(mod(i + vec2(1.0, 1.0), per));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+float fbm(vec2 uv, float per, int oct){ float s = 0.0, a = 0.5, f = per; for (int i = 0; i < 7; i++) { if (i >= oct) break; s += a * vn(uv * f, f); f *= 2.0; a *= 0.5; } return s / (1.0 - a * 2.0 + 1e-4) * 1.0; }
+vec3 vor(vec2 uv, float per){ vec2 p = uv * per, i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0, id = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)), c = mod(i + g, per), r = g + h22(c) - f; float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; id = h21(c + 3.1); } else if (d < d2) d2 = d; }
+  return vec3(sqrt(d1), sqrt(d2), id); }
+`;
+    const SURFACES = {
+      // Lime plaster: soft undulation, trowel marks, hairline cracks, patches where the top coat has gone.
+      plaster: { bump: 2.2, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  float big = fbm(uv, 3.0, 4), tr = fbm(uv * vec2(1.0, 2.0) + big * 0.2, 8.0, 3), grain = vn(uv * 96.0, 96.0) * 0.6 + vn(uv * 192.0, 192.0) * 0.4;
+  vec3 v = vor(uv + (big - 0.5) * 0.06, 7.0);
+  float crack = smoothstep(0.02, 0.0, v.y - v.x) * smoothstep(0.52, 0.6, fbm(uv + 3.7, 4.0, 2));
+  float chip = smoothstep(0.69, 0.73, fbm(uv + 9.1, 3.0, 5));
+  float h = 0.5 + (big - 0.5) * 0.4 + (tr - 0.5) * 0.18 + (grain - 0.5) * 0.08 - crack * 0.14 - chip * 0.1;
+  alb = vec3(0.80, 0.77, 0.70) * (0.92 + 0.13 * big + 0.06 * (tr - 0.5) + 0.04 * (grain - 0.5));
+  alb = mix(alb, vec3(0.7, 0.64, 0.54) * (0.9 + 0.2 * grain), chip * 0.5);
+  alb *= 1.0 - crack * 0.4;
+  rough = 0.93 - 0.06 * tr + chip * 0.04;
+  return h;
+}` },
+      // Sandstone ashlar: courses of blocks, each its own tone, pitted, with sandy joints.
+      sandstone: { bump: 3.2, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  vec2 p = uv * vec2(2.0, 4.0); float row = floor(p.y); p.x += mod(row, 2.0) * 0.5;
+  vec2 id = mod(vec2(floor(p.x), row), vec2(2.0, 4.0)), f = fract(p);
+  float rnd = h21(id + 7.0);
+  float d = min(min(f.x, 1.0 - f.x) * 0.5, min(f.y, 1.0 - f.y) * 0.25);
+  float mortar = smoothstep(0.011, 0.004, d), bevel = smoothstep(0.0, 0.028, d);
+  float n1 = fbm(uv + rnd * 5.0, 6.0, 5), pits = smoothstep(0.74, 0.82, vn(uv * 64.0 + rnd * 9.0, 64.0));
+  float strata = fbm(uv * vec2(1.0, 4.0) + rnd, 4.0, 3);
+  float h = bevel * 0.55 + (n1 - 0.5) * 0.28 - pits * 0.14 - mortar * 0.25 + rnd * 0.07 + (strata - 0.5) * 0.1;
+  vec3 stone = mix(vec3(0.63, 0.52, 0.37), vec3(0.73, 0.63, 0.47), rnd) * (0.86 + 0.28 * n1);
+  stone = mix(stone, stone * vec3(0.92, 0.84, 0.72), smoothstep(0.45, 0.8, strata) * 0.5);
+  alb = mix(stone, vec3(0.56, 0.5, 0.41), mortar) * (1.0 - pits * 0.3);
+  rough = 0.9;
+  return h;
+}` },
+      // Street paving: irregular flags with sand in the joints, worn smooth in the middle.
+      paving: { bump: 3.0, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  vec2 w = vec2(fbm(uv + 1.3, 4.0, 2), fbm(uv + 5.2, 4.0, 2)) - 0.5;
+  vec3 v = vor(uv + w * 0.07, 6.0);
+  float grout = smoothstep(0.075, 0.02, v.y - v.x);
+  float n = fbm(uv + v.z * 3.0, 8.0, 4), fine = vn(uv * 128.0, 128.0);
+  float h = (1.0 - grout) * 0.55 + (n - 0.5) * 0.2 + v.z * 0.1 + (fine - 0.5) * 0.05 + grout * fine * 0.12;
+  vec3 stone = mix(vec3(0.47, 0.42, 0.34), vec3(0.6, 0.54, 0.44), v.z) * (0.84 + 0.32 * n);
+  vec3 sand = vec3(0.6, 0.52, 0.38) * (0.8 + 0.3 * fine);
+  alb = mix(stone, sand, grout);
+  rough = mix(0.74, 0.96, grout) - 0.12 * smoothstep(0.5, 0.8, n) * (1.0 - grout);
+  return h;
+}` },
+      // The dye yard's floor: big worn slabs, darker and damper than the street.
+      yardstone: { bump: 2.6, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  vec2 p = uv * vec2(2.0, 3.0); float row = floor(p.y); p.x += mod(row, 2.0) * 0.5 + h21(vec2(row, 1.0)) * 0.2;
+  vec2 id = mod(vec2(floor(p.x), row), vec2(2.0, 3.0)), f = fract(p);
+  float rnd = h21(id + 11.0);
+  float d = min(min(f.x, 1.0 - f.x) * 0.5, min(f.y, 1.0 - f.y) * 0.333);
+  float warp = fbm(uv + 2.0, 12.0, 3);
+  float grout = smoothstep(0.016, 0.004, d + (warp - 0.5) * 0.012);
+  float n = fbm(uv + rnd * 4.0, 5.0, 5), fine = vn(uv * 160.0, 160.0), damp = smoothstep(0.5, 0.72, fbm(uv + 6.6, 3.0, 4));
+  float h = (1.0 - grout) * 0.5 + (n - 0.5) * 0.25 + rnd * 0.06 + (fine - 0.5) * 0.04;
+  vec3 stone = mix(vec3(0.5, 0.46, 0.39), vec3(0.62, 0.57, 0.48), rnd) * (0.84 + 0.3 * n);
+  stone *= 1.0 - damp * 0.28;
+  alb = mix(stone, vec3(0.4, 0.36, 0.3), grout);
+  rough = mix(0.8 - damp * 0.42, 0.95, grout);
+  return h;
+}` },
+      // Terracotta floor tiles, dusty, with worn glaze.
+      tile: { bump: 2.0, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  vec2 p = uv * 4.0, id = mod(floor(p), 4.0), f = fract(p);
+  float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), grout = smoothstep(0.04, 0.016, d), rnd = h21(id + 2.0);
+  float n = fbm(uv + rnd, 8.0, 4), wear = fbm(uv + 4.4, 3.0, 3), fine = vn(uv * 128.0, 128.0);
+  float h = (1.0 - grout) * 0.5 + (n - 0.5) * 0.1 + rnd * 0.06 + smoothstep(0.0, 0.12, d) * 0.08 + (fine - 0.5) * 0.03;
+  vec3 terra = mix(vec3(0.46, 0.22, 0.13), vec3(0.6, 0.32, 0.18), rnd) * (0.84 + 0.32 * n);
+  vec3 dusty = mix(terra, vec3(0.6, 0.5, 0.4), wear * 0.4);
+  alb = mix(dusty, vec3(0.5, 0.45, 0.39), grout);
+  rough = mix(0.5 + 0.35 * wear, 0.95, grout);
+  return h;
+}` },
+      // Old planks: grain, gaps, the odd knot.
+      wood: { bump: 2.4, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  float pl = uv.y * 6.0, id = floor(pl), fy = fract(pl), rnd = h21(vec2(id, 3.0));
+  float ux = uv.x + rnd * 0.37;
+  float g = fbm(vec2(ux, uv.y * 8.0 + rnd), 4.0, 5), g2 = vn(vec2(ux * 8.0, uv.y * 96.0), 96.0);
+  vec3 k = vor(vec2(ux, uv.y) + rnd, 3.0); float knot = smoothstep(0.09, 0.02, k.x) * step(0.6, k.z);
+  float rings = 0.5 + 0.5 * sin((g * 9.0 + uv.y * 30.0 + knot * 4.0) * 6.2832);
+  float gap = smoothstep(0.05, 0.0, min(fy, 1.0 - fy));
+  float butt = smoothstep(0.006, 0.0, abs(fract(ux * 1.0) - 0.5) - 0.494);
+  float h = 0.5 + (g - 0.5) * 0.22 + (rings - 0.5) * 0.08 + (g2 - 0.5) * 0.1 - gap * 0.45 - butt * 0.3 - knot * 0.1;
+  alb = mix(vec3(0.3, 0.2, 0.115), vec3(0.45, 0.32, 0.19), rnd) * (0.72 + 0.42 * g + 0.12 * rings);
+  alb = mix(alb, vec3(0.16, 0.1, 0.06), knot * 0.7);
+  alb *= 1.0 - gap * 0.65 - butt * 0.5;
+  rough = 0.78 - rings * 0.08;
+  return h;
+}` },
+      // Lime-crusted masonry for the vat rims.
+      limestone: { bump: 3.0, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  float b = fbm(uv, 5.0, 5), lumps = vor(uv + (b - 0.5) * 0.1, 9.0).x, st = smoothstep(0.55, 0.75, fbm(uv + 2.2, 3.0, 3)), fine = vn(uv * 128.0, 128.0);
+  float h = 0.5 + (b - 0.5) * 0.5 + (0.5 - lumps) * 0.3 + (fine - 0.5) * 0.05;
+  alb = vec3(0.74, 0.72, 0.66) * (0.8 + 0.32 * b);
+  alb = mix(alb, alb * vec3(0.72, 0.76, 0.86), st * 0.45);
+  rough = 0.95 - st * 0.2;
+  return h;
+}` },
+      // Painted iron: scratched, rusting from the edges of the scratches.
+      metal: { bump: 1.6, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  float n = fbm(uv, 6.0, 5), sc = smoothstep(0.86, 0.9, vn(uv * vec2(8.0, 96.0), 96.0)) * 0.6, rust = smoothstep(0.56, 0.7, fbm(uv + 4.0, 4.0, 5));
+  float h = 0.5 + (n - 0.5) * 0.2 - sc * 0.2 + rust * 0.12;
+  alb = mix(vec3(0.74, 0.74, 0.76) * (0.8 + 0.3 * n), vec3(0.42, 0.22, 0.1) * (0.6 + 0.6 * n), rust * 0.85);
+  alb = mix(alb, vec3(0.55), sc * 0.5);
+  rough = mix(0.42, 0.85, rust);
+  return h;
+}` },
+      // Woven cotton, nearly white so a dye colour can tint it.
+      cloth: { bump: 1.4, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  float wx = 0.5 + 0.5 * sin(uv.x * 6.2832 * 96.0), wy = 0.5 + 0.5 * sin(uv.y * 6.2832 * 96.0), n = fbm(uv, 8.0, 4), slub = vn(uv * vec2(6.0, 128.0), 128.0);
+  float h = 0.5 + (wx * wy - 0.25) * 0.5 + (n - 0.5) * 0.3;
+  alb = vec3(0.93, 0.92, 0.9) * (0.84 + 0.1 * wx * wy + 0.12 * n) * (0.94 + 0.1 * slub);
+  rough = 0.95;
+  return h;
+}` },
+      // Sacking.
+      burlap: { bump: 2.6, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  float wx = abs(sin(uv.x * 3.14159 * 48.0)), wy = abs(sin(uv.y * 3.14159 * 48.0)), n = fbm(uv, 6.0, 4);
+  float h = 0.4 + max(wx, wy) * 0.4 + (n - 0.5) * 0.3;
+  alb = vec3(0.6, 0.48, 0.32) * (0.7 + 0.3 * max(wx, wy) + 0.2 * n);
+  rough = 0.97;
+  return h;
+}` },
+      // A palm frond: a rib and slanted leaflets, kept as cut-out alpha.
+      leaf: { bump: 1.0, alpha: true, src: `
+float surf(vec2 uv, out vec3 alb, out float rough){
+  float x = abs(uv.x - 0.5) * 2.0;
+  float taper = smoothstep(0.0, 0.1, uv.y) * (1.0 - smoothstep(0.5, 1.0, uv.y) * 0.8);
+  float lf = abs(fract(uv.y * 24.0 + x * 4.5) - 0.5) * 2.0;
+  float a = step(x, taper) * smoothstep(0.86, 0.6, lf);
+  a = max(a, step(x, 0.06) * step(uv.y, 0.97));
+  alb = mix(vec3(0.1, 0.22, 0.05), vec3(0.3, 0.4, 0.1), lf * 0.5 + x * 0.35) * (0.8 + 0.4 * vn(uv * 32.0, 32.0));
+  alb = mix(alb, vec3(0.4, 0.34, 0.15), step(x, 0.06) * 0.8);
+  rough = a;
+  return 0.5;
+}` },
+    };
+    const TEX_SCALE = { plaster: 1 / 3.0, sandstone: 1 / 2.0, paving: 1 / 2.4, yardstone: 1 / 3.2, tile: 1 / 1.32, wood: 1 / 1.2, limestone: 1 / 1.5 };
+    const textures = {};
+    function buildTextures() {
+      const size = quality.tier >= 2 ? 1024 : 512;
+      const VS = "varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }";
+      const make = (fs, srgb, sz) => {
+        const rt = new THREE.WebGLRenderTarget(sz, sz, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace });
+        rt.texture.anisotropy = Math.min(8, GLX.aniso);
+        const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false });
+        post.pass(m, rt); m.dispose();
+        return rt.texture;
+      };
+      for (const name of Object.keys(SURFACES)) {
+        const s = SURFACES[name], sz = /limestone|tile|metal|cloth|burlap|leaf/.test(name) ? 512 : size;
+        const head = "precision highp float; varying vec2 vUv;\n" + TEX_NOISE + s.src;
+        const a = make(head + "\nvoid main(){ vec3 alb; float r; surf(vUv, alb, r); gl_FragColor = vec4(alb, r); }", true, sz);
+        const n = make(head + `\nvoid main(){ vec3 alb; float r; float e = 1.0 / ${sz.toFixed(1)};
+  float h0 = surf(vUv, alb, r), hx = surf(vUv + vec2(e, 0.0), alb, r), hy = surf(vUv + vec2(0.0, e), alb, r);
+  vec3 n = normalize(vec3((h0 - hx) * ${(s.bump * sz / 512).toFixed(2)} * 8.0, (h0 - hy) * ${(s.bump * sz / 512).toFixed(2)} * 8.0, 1.0));
+  gl_FragColor = vec4(n.xy * 0.5 + 0.5, h0, 1.0); }`, false, sz);
+        textures[name] = { a, n, scale: TEX_SCALE[name] || 0.5 };
+      }
+      renderer.setRenderTarget(null);
+    }

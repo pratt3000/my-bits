@@ -6,10 +6,10 @@
     function buildChars() {
       for (const e of ents) {
         const g = new THREE.Group();
-        const mat = new THREE.MeshLambertMaterial({ color: 0x888888 });
+        const mat = dynMaterial({ color: 0x888888, rough: 0.8 });
         const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.95, 4, 10), mat); body.position.y = 0.78;
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), new THREE.MeshLambertMaterial({ color: 0xd9b38c })); head.position.y = 1.68;
-        const gun = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.75), new THREE.MeshLambertMaterial({ color: 0x222426 })); gun.position.set(0.2, 1.35, -0.42);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), dynMaterial({ color: 0xd9b38c, rough: 0.7 })); head.position.y = 1.68;
+        const gun = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.75), dynMaterial({ color: 0x222426, rough: 0.4, metal: 0.8 })); gun.position.set(0.2, 1.35, -0.42);
         g.add(body, head, gun); g.visible = false; scene.add(g);
         chars.push({ g, body, head, gun, mat });
       }
@@ -20,7 +20,7 @@
         const show = e.alive ? !(e.slot === camSlot) : e.dieT < 1.6 && G.started;
         c.g.visible = show && G.started;
         if (!c.g.visible) continue;
-        c.mat.color.set(e.team === TEAM_R ? 0xc77a2c : 0x33507f);
+        c.mat.uniforms.uColor.value.set(e.team === TEAM_R ? 0xc77a2c : 0x33507f);
         c.g.position.set(lerp(e.px, e.x, alpha), lerp(e.py, e.y, alpha), lerp(e.pz, e.z, alpha));
         c.g.rotation.set(0, e.yaw, 0);
         const k = lerp(1, 0.74, e.crouchAmt);
@@ -32,9 +32,9 @@
     const vm = { g: null, kick: 0, sway: 0 };
     function buildViewmodel() {
       const g = new THREE.Group();
-      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.085, 0.6), new THREE.MeshLambertMaterial({ color: 0x25282b })); gun.position.set(0, 0, -0.1);
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.13, 0.06), new THREE.MeshLambertMaterial({ color: 0x4a3626 })); grip.position.set(0, -0.09, 0.1);
-      g.add(gun, grip); camera.add(g); vm.g = g;
+      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.085, 0.6), dynMaterial({ color: 0x25282b, rough: 0.35, metal: 0.9, vm: true })); gun.position.set(0, 0, -0.1);
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.13, 0.06), dynMaterial({ color: 0x4a3626, rough: 0.6, vm: true })); grip.position.set(0, -0.09, 0.1);
+      gun.frustumCulled = false; grip.frustumCulled = false; g.add(gun, grip); camera.add(g); vm.g = g;
     }
     function updateViewmodel(dt) {
       const e = ents[camSlot] || null;
@@ -54,7 +54,7 @@
       const pGeo = new THREE.SphereGeometry(0.06, 6, 5);
       for (let i = 0; i < 32; i++) { const m = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: 0xd8c9a8, transparent: true, depthWrite: false })); m.visible = false; scene.add(m); puffs.push({ m, t: 0 }); }
       let ti = 0, pi = 0;
-      const bomb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.22), new THREE.MeshLambertMaterial({ color: 0x2a2d30, emissive: 0x000000 })); bomb.visible = false; scene.add(bomb);
+      const bomb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.22), dynMaterial({ color: 0x2a2d30, rough: 0.5 })); bomb.visible = false; scene.add(bomb);
       const boom = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffc96a, transparent: true, depthWrite: false })); boom.visible = false; scene.add(boom);
       let boomT = -1;
       bus.on("shot", (e, s) => {
@@ -73,7 +73,7 @@
           for (const p of puffs) if (p.m.visible) { p.t -= dt; p.m.scale.setScalar(1 + (0.3 - p.t) * 5); p.m.material.opacity = clamp01(p.t / 0.3) * 0.8; if (p.t <= 0) p.m.visible = false; }
           const b = G.bomb;
           bomb.visible = G.started && (b.st === "dropped" || b.st === "planted" || b.st === "defused");
-          if (bomb.visible) { bomb.position.set(b.x, b.y + 0.06, b.z); const left = b.boomAt - now(); bomb.material.emissive.setHex(b.st === "planted" && (now() * (left < 10 ? 6 : left < 20 ? 3 : 1.5)) % 1 < 0.2 ? 0xff2200 : 0x000000); }
+          if (bomb.visible) { bomb.position.set(b.x, b.y + 0.06, b.z); const left = b.boomAt - now(); bomb.material.uniforms.uEmissive.value.setHex(b.st === "planted" && (now() * (left < 10 ? 6 : left < 20 ? 3 : 1.5)) % 1 < 0.2 ? 0xff2200 : 0x000000).multiplyScalar(6); }
           if (boomT >= 0) { boomT += dt; boom.visible = boomT < 1.2; boom.scale.setScalar(1 + boomT * 14); boom.material.opacity = clamp01(1 - boomT / 1.2); }
         },
       };

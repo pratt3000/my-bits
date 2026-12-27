@@ -7,6 +7,7 @@
     let camSlot = 0, playing = false, acc = 0, frameNo = 0, deadT = 0, menuT = 0;
     const TICK = 1 / 60;
     const cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, eyeY: 0, kick: 0 };
+    const vmCam = new THREE.PerspectiveCamera(60, 0.46, 0.02, 10), _pl = [0, 0, 0];
     let lobbyKit = null;
 
     function startLocalMatch() { mySlot = 0; camSlot = 0; hostNewMatch(); }
@@ -112,12 +113,23 @@
       if (disposed) return;
       const dt = frameDt;
       placeCamera(alpha || 0, dt);
+      if (TEST && TEST.cam) { const c = TEST.cam; camera.position.set(c.x, c.y, c.z); camera.up.set(0, c.up || 1, c.up ? 0 : 0); if (c.down) camera.rotation.set(-PI / 2, 0, 0); else camera.lookAt(c.tx, c.ty, c.tz); if (c.fov) { camera.fov = c.fov; camera.updateProjectionMatrix(); } }
       updateChars(alpha || 0);
       updateViewmodel(dt);
       updateHud(dt);
       if (TEST) { if (TEST.clean !== ui.hidden) ui.hidden = !!TEST.clean; if (TEST.noRender) return; }
+      U.uTime.value = simTime % 3600;
+      // The eye adapts: step into the Store and it opens up, step out and it stops down.
+      probeAt(camera.position.x, camera.position.y, camera.position.z, _pl);
+      const lumHere = _pl[0] * 0.25 + _pl[1] * 0.6 + _pl[2] * 0.15;
+      const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.3 + 0.6 * (1 - sstep(0.08, 0.5, lumHere));
+      U.uExposure.value = damp(U.uExposure.value, wantExp, 1.6, dt);
+      updateCapsules();
+      vmCam.aspect = camera.aspect; vmCam.fov = view.portrait ? 62 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
       renderer.info.reset();
+      renderer.setRenderTarget(post.target); renderer.setClearColor(0x000000, 1); renderer.clear();
       renderer.render(scene, camera);
+      post.finish();
     }
 
     /* ---- start ---- */
@@ -133,7 +145,7 @@
     setupLobby();
     showScreen(playing ? "play" : "menu");
     if (TEST) {
-      TEST.api = { THREE, G, ents, input, net, MAP, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
+      TEST.api = { THREE, G, ents, input, net, MAP, U, quality, post, world, textures, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
         get mySlot() { return mySlot; }, get camSlot() { return camSlot; }, get simTime() { return simTime; }, get playing() { return playing; },
         startFromMenu, startLocalMatch, hostNewMatch, hostEndRound, hostDamage, hostRequest, floorAt, blockedAt, rayWorld, lineClear, now, openBuy, request, fireShot, botReset, placeAt, SPOTS, teamPlan, BOT, reducers, packMatch, hostEmit };
     }

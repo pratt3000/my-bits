@@ -7,7 +7,8 @@
      * ================================================================ */
     const BODY_R = 0.34, BODY_H = 1.8, BODY_H_CROUCH = 1.35, EYE_H = 1.62, EYE_H_CROUCH = 1.17, STEP_H = 0.46;
     const GRAVITY = 20, JUMP_V = 6.65;
-    const BOXES = MAP.colliders.filter(c => c.t === 0), RINGS = MAP.colliders.filter(c => c.t === 1), PITS = MAP.colliders.filter(c => c.t === 2);
+    const BOXES = MAP.colliders.filter(c => c.t === 0 && !c.pass), RINGS = MAP.colliders.filter(c => c.t === 1), PITS = MAP.colliders.filter(c => c.t === 2);
+    const VEILS = MAP.colliders.filter(c => c.t === 0 && c.pass);      // cloth: hides, but stops nothing
     const cgrid = (() => {
       const CELL = 4, x0 = MAP.bounds.x0 - 4, z0 = MAP.bounds.z0 - 4;
       const nx = Math.ceil((MAP.bounds.x1 - MAP.bounds.x0 + 8) / CELL), nz = Math.ceil((MAP.bounds.z1 - MAP.bounds.z0 + 8) / CELL);
@@ -120,7 +121,16 @@
     function lineClear(ax, ay, az, bx, by, bz) {
       const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (len < 1e-4) return true;
-      return rayWorld(ax, ay, az, dx / len || 1e-9, dy / len || 1e-9, dz / len || 1e-9, len - 0.05, true) < 0;
+      const ux = dx / len || 1e-9, uy = dy / len || 1e-9, uz = dz / len || 1e-9;
+      if (rayWorld(ax, ay, az, ux, uy, uz, len - 0.05, true) >= 0) return false;
+      for (let i = 0; i < VEILS.length; i++) {
+        const b = VEILS[i];
+        let t0 = (b.x0 - ax) / ux, t1 = (b.x1 - ax) / ux; if (t0 > t1) { const t = t0; t0 = t1; t1 = t; } let lo = t0, hi = t1;
+        t0 = (b.y0 - ay) / uy; t1 = (b.y1 - ay) / uy; if (t0 > t1) { const t = t0; t0 = t1; t1 = t; } if (t0 > lo) lo = t0; if (t1 < hi) hi = t1;
+        t0 = (b.z0 - az) / uz; t1 = (b.z1 - az) / uz; if (t0 > t1) { const t = t0; t0 = t1; t1 = t; } if (t0 > lo) lo = t0; if (t1 < hi) hi = t1;
+        if (lo <= hi && hi > 0 && lo < len - 0.05) return false;
+      }
+      return true;
     }
 
     // One simulation tick of a body: horizontal slide, gravity, landing, stepping, head bumps.
