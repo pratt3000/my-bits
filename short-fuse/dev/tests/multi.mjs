@@ -58,7 +58,7 @@ try {
   await m.stepAll(16.67, 40);
   const hpBefore = (await snap(1)).slots[s1];
   await m.client(2).eval(() => { const A = window.__ctx.__test.api; A.input.fireTap = true; });
-  await m.stepAll(16.67, 30);
+  await m.stepAll(16.67, 30 + Math.ceil((LAT.up + LAT.down + 2 * (LAT.jitter || 0)) / 16.67) * 2);      // long enough for the hit to go up and every result to come back down
   a = await snap(1); b = await snap(2);
   check(a.slots[s1] !== hpBefore, "host applied the damage", [hpBefore, a.slots[s1]]);
   check(a.slots[s1] === b.slots[s1], "both phones show the same health", [a.slots[s1], b.slots[s1]]);

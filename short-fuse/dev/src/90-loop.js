@@ -8,6 +8,7 @@
     const TICK = 1 / 60;
     const cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, eyeY: 0, kick: 0 };
     const vmCam = new THREE.PerspectiveCamera(60, 0.46, 0.02, 10), _pl = [0, 0, 0];
+    let fogLit = 1;
     let lobbyKit = null;
 
     function startLocalMatch() { mySlot = 0; camSlot = 0; hostNewMatch(); }
@@ -117,11 +118,11 @@
     let frameDt = 1 / 60;
     function placeCamera(alpha, dt) {
       if (!G.started || !playing) {
-        // The title: a slow walk up Long under the drying cloth, eyes a little raised.
+        // The title: a few slow steps up Long behind a Raider at the corner, Wardens ahead under the drying cloth.
         menuT += dt;
-        const k = 0.5 - 0.5 * Math.cos(menuT * 0.07);
-        camera.position.set(21.3 + Math.sin(menuT * 0.19) * 0.5, 1.75 + Math.sin(menuT * 0.31) * 0.05, lerp(14.5, 6.5, k));
-        camera.up.set(0, 1, 0); camera.lookAt(21.1 + Math.sin(menuT * 0.13) * 0.8, 3.0, -14);
+        const k = 0.5 - 0.5 * Math.cos(menuT * 0.09);
+        camera.position.set(21.75 + Math.sin(menuT * 0.19) * 0.25, 1.5 + Math.sin(menuT * 0.31) * 0.03, lerp(9.6, 8.2, k));
+        camera.up.set(0, 1, 0); camera.lookAt(21.6 + Math.sin(menuT * 0.13) * 0.3, 2.25, -12);
         camera.fov = view.baseFov; camera.updateProjectionMatrix();
         return;
       }
@@ -153,8 +154,11 @@
       // The eye adapts: step into the Store and it opens up, step out and it stops down.
       probeAt(camera.position.x, camera.position.y, camera.position.z, _pl);
       const lumHere = _pl[0] * 0.25 + _pl[1] * 0.6 + _pl[2] * 0.15;
-      const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.275 + 0.78 * (1 - sstep(0.05, 0.5, lumHere));
+      const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.275 + 0.44 * (1 - sstep(0.04, 0.42, lumHere));
       U.uExposure.value = damp(U.uExposure.value, wantExp, TEST && TEST.fastEye ? 40 : 1.6, dt);
+      // Haze is sunlit dust: under a roof there is no light in it to see.
+      fogLit = damp(fogLit, 0.08 + 0.92 * sstep(0.06, 0.42, lumHere), TEST && TEST.fastEye ? 40 : 2.5, dt);
+      U.uFogColor.value.set(1.45, 1.5, 1.5).multiplyScalar(fogLit);
       if (TEST) { if (TEST.clean !== ui.hidden) ui.hidden = !!TEST.clean; if (TEST.noRender) return; }
       updateCapsules();
       vmCam.aspect = camera.aspect; vmCam.fov = TEST && TEST.vmFov ? TEST.vmFov : view.portrait ? 62 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);

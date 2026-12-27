@@ -208,7 +208,7 @@
           // A rope with a little sag, and lengths of dyed cloth pegged along it.
           const L = p.x1 - p.x, sag = 0.22, yAt = (x) => p.y - sag * 4 * ((x - p.x) / L) * (1 - (x - p.x) / L);
           const pts = []; for (let i = 0; i <= 10; i++) { const x = p.x + L * i / 10; pts.push([x, yAt(x), p.z]); }
-          paint.at(0, 0, 0).color(0.55, 0.48, 0.38).tube(pts, 0.012, 4);
+          paint.at(0, 0, 0).color(0.36, 0.3, 0.22).tube(pts, 0.02, 5);
           const slot = L / p.n;
           for (let i = 0; i < p.n; i++) {
             if (r() < 0.14) continue;                                     // a gap where a length was taken down
@@ -216,7 +216,13 @@
             // Mostly the four dyes of the yard; now and then one of the rarer ones.
             const d = p.blue ? BLUES[r.int(BLUES.length)] : DYES[r() < 0.86 ? r.int(4) : 4 + r.int(3)], zo = (r() - 0.5) * 0.06;
             cloth.at(0, 0, 0).color(d[0] * (0.9 + r() * 0.2), d[1] * (0.9 + r() * 0.2), d[2] * (0.9 + r() * 0.2));
-            cloth.sheet(6, 9, (u, v) => { const x = cx - w2 / 2 + w2 * u * (1 - 0.04 * Math.sin(v * PI)); return [x, yAt(x) - len * v - Math.sin(u * PI) * 0.05 * v + Math.sin(u * PI * 3 + i) * 0.015 * v, p.z + zo + Math.sin(u * 9 + i * 2) * (0.03 + 0.05 * v), v * v]; }, w2, len);
+            // Over the rope and down the far side for a hand's width; then each length hangs its own way.
+            const bow = 0.012 + r() * 0.05, tw = (r() - 0.5) * 0.3, wr = 2.5 + r() * 4, flap = 0.1 + r() * 0.12, sgn = r() < 0.5 ? -1 : 1;
+            cloth.sheet(6, 11, (u, v0) => {
+              const v = v0 * 1.1 - 0.1, x = cx - w2 / 2 + w2 * u * (1 - 0.04 * Math.sin(Math.max(0, v) * PI));
+              if (v < 0) { const k = -v / 0.1; return [x, yAt(x) + 0.022 * Math.cos(k * PI / 2) - flap * Math.max(0, k - 0.35) / 0.65, p.z + zo - sgn * (0.022 * Math.sin(Math.min(1, k / 0.35) * PI / 2) + 0.008), 0]; }
+              return [x, yAt(x) + 0.022 - len * v - Math.sin(u * PI) * 0.05 * v + Math.sin(u * PI * 3 + i) * 0.015 * v, p.z + zo + sgn * 0.022 + Math.sin(u * wr + i * 2) * (0.012 + bow * v) + (u - 0.5) * tw * v, v * v];
+            }, w2, len);
           }
         } else if (p.type === "skeins") {
           // A pole out from the wall, hung with hanks of dyed wool.
@@ -224,8 +230,9 @@
           wood.at(0, 0, 0).color(0.66, 0.56, 0.46); pole(wood, [p.x, p.y, p.z], [p.x + sgn * len, p.y + 0.12, p.z], 0.026); pole(wood, [p.x, p.y - 0.55, p.z], [p.x + sgn * len * 0.6, p.y + 0.05, p.z], 0.018);
           for (let i = 0; i < p.n; i++) {
             const o = 0.22 + (len - 0.3) * i / (p.n - 1), d = DYES[r() < 0.8 ? r.int(4) : 4 + r.int(3)], ln = 0.62 + r() * 0.3, k = 0.85 + r() * 0.3;
-            paint.at(p.x + sgn * o, p.y + 0.09 * (o / len) - ln, p.z + (r() - 0.5) * 0.05, r() * TAU, (r() - 0.5) * 0.12, (r() - 0.5) * 0.12, [k, 1, k]).color(d[0] * (0.85 + r() * 0.3), d[1] * (0.85 + r() * 0.3), d[2] * (0.85 + r() * 0.3));
-            paint.lathe([[0.012, 0], [0.07, 0.04], [0.095, 0.2], [0.085, ln * 0.6], [0.05, ln * 0.88], [0.022, ln]], 8);
+            // Hanks of wool: soft, matte, a waist where the tie is, and they stir a little.
+            cloth.at(p.x + sgn * o, p.y + 0.09 * (o / len) - ln, p.z + (r() - 0.5) * 0.05, r() * TAU, (r() - 0.5) * 0.12, (r() - 0.5) * 0.12, [k, 1, k]).color(d[0] * (0.85 + r() * 0.3), d[1] * (0.85 + r() * 0.3), d[2] * (0.85 + r() * 0.3)).wind(0.12);
+            cloth.lathe([[0.02, 0], [0.075, 0.05], [0.092, 0.2], [0.086, ln * 0.5], [0.07, ln * 0.74], [0.036, ln * 0.82], [0.05, ln * 0.9], [0.02, ln]], 9); cloth.wind(0);
           }
         } else if (p.type === "tower") {
           // The old watchtower: a square shaft, a gallery, a lantern and a small dome.

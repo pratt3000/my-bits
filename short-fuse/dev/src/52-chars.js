@@ -266,11 +266,20 @@
     }
     bus.on("shot", (e) => { const c = chars[e.slot]; if (c) { c.kick = 1; c.flashT = 0.05; c.shotAt = simTime; } });
 
+    // The title is a staged moment: a Raider crouched at a corner of Long, two Wardens coming down it under the cloth.
+    function stageTitle() {
+      const set = (e, x, z, yaw, team, gun, crouch) => { e.x = e.px = x; e.z = e.pz = z; e.y = e.py = 0; e.yaw = yaw; e.pitch = 0.02; e.alive = true; e.crouchAmt = crouch; e.cur = gun; e.team = team; e.reloadT = 0; e.planting = -1; e.defusing = -1; e.dieT = 0; e.ground = true; e.recY = 0; };
+      set(ents[0], 22.75, 5.9, 0.14, TEAM_R, "kestrel", 1);
+      set(ents[2], 20.3, -9.5, PI - 0.08, TEAM_W, "halberd", 0);
+      set(ents[3], 23.3, -13, PI + 0.18, TEAM_W, "halberd", 1);
+    }
     function updateChars(alpha, dt) {
+      const stage = !G.started && !playing;
+      if (stage) stageTitle();
       for (const e of ents) {
         const c = chars[e.slot];
         const tp = TEST && TEST.thirdPerson;
-        const show = G.started && (e.alive ? (e.slot !== camSlot || tp || !playing) : e.dieT < 3.2);
+        const show = stage ? e.slot !== 1 : G.started && (e.alive ? (e.slot !== camSlot || tp || !playing) : e.dieT < 3.2);
         c.mesh.visible = show; c.gun.visible = show && c.act < 0.5;
         if (!show) continue;
         if (c.team !== e.team) { c.team = e.team; c.mesh.geometry = c.geos[e.team]; }

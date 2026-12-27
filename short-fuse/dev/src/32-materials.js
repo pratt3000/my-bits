@@ -138,11 +138,14 @@ void main(){
   // Dirt climbs a little way up from the ground and stains run down from the top.
   float foot = exp(-max(vWorld.y - vAux.y, 0.0) * 4.2) * (0.55 + 0.6 * noise2(vWorld.xz * 2.3));
   albedo *= mix(vec3(1.0), vec3(0.62, 0.55, 0.45), clamp(foot, 0.0, 0.75));
-  float streak = noise2(vec2(dot(vWorld.xz, vec2(T.x, T.z)) * 2.4, vWorld.y * 0.22)) * noise2(vec2(dot(vWorld.xz, vec2(T.x, T.z)) * 9.0, vWorld.y * 0.5));
-  albedo *= 1.0 - 0.3 * smoothstep(0.32, 0.6, streak);
+  // Runs of stain: only where water has reason to come down (here and there, not at even spacing), each its own length.
+  float along = dot(vWorld.xz, vec2(T.x, T.z)), where = smoothstep(0.52, 0.74, noise2(vec2(along * 0.55, 3.7)));
+  float streak = noise2(vec2(along * 2.4, vWorld.y * 0.22)) * noise2(vec2(along * 9.0, vWorld.y * 0.5));
+  float reach = smoothstep(0.0, 1.6, vWorld.y - vAux.y - 0.6 - 3.2 * noise2(vec2(along * 1.3, 9.1)));
+  albedo *= 1.0 - 0.34 * smoothstep(0.3, 0.58, streak) * where * reach;
 #endif
   vec3 mask3 = texture2D(uSunMask, vUv2).rgb; float mask = max(mask3.r, max(mask3.g, mask3.b));
-  vec3 ind = texture2D(uLightMap, vUv2).rgb * uLmScale;
+  vec3 ind = max(texture2D(uLightMap, vUv2).rgb * uLmScale, vec3(0.05, 0.046, 0.042));      // nowhere is quite black: eyes adjust, and a phone in daylight needs it
   vec2 cap = capsuleShade(vWorld, N);
   float ndl = max(dot(Np, uSunDir), 0.0) * smoothstep(-0.02, 0.06, dot(N, uSunDir));
   vec3 sun = mask3 * cap.x;
@@ -303,7 +306,7 @@ void main(){
   vec3 sun3 = ndl > 0.0 ? staticSun(vWorld, N) : vec3(0.0);
 #endif
   float sun = max(sun3.r, max(sun3.g, sun3.b));
-  vec3 ind = probeLight(vWorld, N) * uLit;
+  vec3 ind = max(probeLight(vWorld, N) * uLit, vec3(0.06, 0.056, 0.052));
 #ifdef SF_VM
   // What is in your own hands is never lost in shadow: a soft fill, a little more from above.
   ind = max(ind, vec3(0.2, 0.205, 0.22)) + vec3(0.07) * (0.5 + 0.5 * N.y);

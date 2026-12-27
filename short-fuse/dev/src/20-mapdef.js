@@ -25,7 +25,7 @@
       function box(mat, x0, y0, z0, x1, y1, z1, o) {
         o = o || {};
         if (x1 < x0) { const t = x0; x0 = x1; x1 = t; } if (y1 < y0) { const t = y0; y0 = y1; y1 = t; } if (z1 < z0) { const t = z0; z0 = z1; z1 = t; }
-        const b = { mat, a: [x0, y0, z0], b: [x1, y1, z1], col: o.col || [1, 1, 1], aux: o.aux || [0, 0], faces: o.faces === undefined ? 63 : o.faces, lm: o.lm !== false, clip: o.clip !== false, cut: o.cut !== false, showTop: !!o.showTop };
+        const b = { mat, a: [x0, y0, z0], b: [x1, y1, z1], col: o.col || [1, 1, 1], aux: o.aux || [0, 0], faces: o.faces === undefined ? 63 : o.faces, lm: o.lm !== false, clip: o.clip !== false, cut: o.cut !== false, showTop: !!o.showTop, gy: !!o.gy };
         boxes.push(b);
         if (o.collide !== false) colliders.push({ t: 0, x0, y0, z0, x1, y1, z1, surf: SURF[o.surf || "stone"], stand: o.stand !== false, soft: !!o.soft, thin: !!o.thin });
         return b;
@@ -108,7 +108,7 @@
               rects = subtract(rects, [c.a[F.ua], c.a[F.va], c.b[F.ua], c.b[F.va]]);
               if (!rects.length) break;
             }
-            if (rects.length) faces.push({ mat: b.mat, f, plane, rects, col: b.col, aux: b.aux, lm: b.lm });
+            if (rects.length) faces.push({ mat: b.mat, f, plane, rects, col: b.col, aux: b.aux, lm: b.lm, gy: b.gy });
           }
         });
 
@@ -162,7 +162,8 @@
               const p = [0, 0, 0]; p[F.ax] = fc.plane; p[F.ua] = u; p[F.va] = v;
               m.pos.push(p[0], p[1], p[2]); m.nrm.push(nrm[0], nrm[1], nrm[2]);
               // Texture space in metres: walls run along the wall and up, floors use x and z.
-              m.uv.push(F.ax === 1 ? p[0] : (F.ax === 0 ? p[2] : p[0]), F.ax === 1 ? p[2] : p[1]);
+              // (gy: an upright timber, whose grain runs up it, not along the wall.)
+              if (fc.gy && F.ax !== 1) m.uv.push(p[1], F.ax === 0 ? p[2] : p[0]); else m.uv.push(F.ax === 1 ? p[0] : (F.ax === 0 ? p[2] : p[0]), F.ax === 1 ? p[2] : p[1]);
               if (c) m.uv2.push((c.x + (u * D - ku0) + 0.5) / LM, (c.y + (v * D - kv0) + 0.5) / LM); else m.uv2.push(0, 0);
               m.col.push(fc.col[0], fc.col[1], fc.col[2]); m.aux.push(fc.aux[0], fc.aux[1]);
               m.n++;
@@ -336,7 +337,13 @@
         solidOnly(c0, spring + R * 0.82, za, c0 + R * 0.42, top, zb, {}); solidOnly(c1 - R * 0.42, spring + R * 0.82, za, c1, top, zb, {});
       }
       const STONE_A = [1.0, 0.95, 0.86], STONE_B = [0.86, 0.5, 0.36];      // pale and red arch stones
-      const crate = (x, z, s, h, y, tint) => box("wood", x - s / 2, y || 0, z - s / 2, x + s / 2, (y || 0) + (h || s), z + s / 2, { surf: "wood", showTop: true, col: tint || [1, 1, 1], thin: true });
+      let crateN = 0;
+      const crate = (x, z, s, h, y, tint) => {
+        const k = ++crateN, t = tint || [[1, 1, 1], [0.86, 0.9, 0.82], [1.12, 1.0, 0.86], [0.8, 0.78, 0.76]][k % 4], hh = h || s, y0 = y || 0;
+        box("wood", x - s / 2, y0, z - s / 2, x + s / 2, y0 + hh, z + s / 2, { surf: "wood", showTop: true, col: t, thin: true, gy: k % 2 === 1 });
+        // Some carry a canvas sheet, pulled over the top and down one side.
+        if (k % 3 === 0) { const c = [0.95, 0.9, 0.78], O = { col: c, collide: false, lm: false, clip: false, cut: false }; box("plaster", x - s / 2 - 0.03, y0 + hh, z - s / 2 - 0.03, x + s / 2 + 0.03, y0 + hh + 0.025, z + s / 2 + 0.03, O); box("plaster", x - s / 2 - 0.035, y0 + hh * 0.45, z - s / 2 - 0.03, x - s / 2, y0 + hh + 0.025, z + s / 2 + 0.03, O); }
+      };
 
       // ---- floors ----
       floor("paving", -19, 16, 25, 26);            // Plaza
@@ -449,7 +456,7 @@
       for (const [z, k] of [[-24.5, 3], [-20.5, 3], [-17, 2], [-8, 2]]) win("w", 16, z, 4.4, 1.0, 1.4, SHUT[k]);
       for (const [x, k] of [[-2.5, 1], [9, 1], [12.5, 1]]) win("n", -5, x, 4.6, 0.9, 1.2, SHUT[4], { grille: true });
       // The pigment store against the north wall: this is what the charge is for.
-      for (const px of [1.2, 5.8, 10.6]) box("wood", px - 0.09, 0, -24.6, px + 0.09, 2.7, -24.42, { surf: "wood", thin: true, col: [0.75, 0.65, 0.55] });
+      for (const px of [1.2, 5.8, 10.6]) box("wood", px - 0.09, 0, -24.6, px + 0.09, 2.7, -24.42, { surf: "wood", thin: true, col: [0.75, 0.65, 0.55], gy: true });
       box("wood", 0.9, 2.7, -24.7, 11, 2.84, -24.4, T({ col: [0.7, 0.6, 0.5] }));
       prop("leanto", 0.7, 2.84, -27, 0, { x1: 11.2, z1: -24.3, y1: 3.75 });
       box("wood", 1.0, 0, -26.95, 10.8, 0.1, -25.2, { surf: "wood", showTop: true });                      // plank floor of the shed
@@ -599,7 +606,7 @@
         bounds: { x0: -27, z0: -33, x1: 27, z1: 28, y1: 9 },
         sun: LIGHT.sun,
         spawns: {
-          R: [{ x: -3, z: 23.5, yaw: 0.25 }, { x: 0.5, z: 24.2, yaw: 0.1 }, { x: -6, z: 22.6, yaw: 0.4 }, { x: 3.5, z: 23, yaw: -0.2 }],
+          R: [{ x: -3, z: 23.5, yaw: -0.75 }, { x: 0.5, z: 24.2, yaw: -0.46 }, { x: -6, z: 22.6, yaw: -0.96 }, { x: 3.5, z: 23, yaw: -0.19 }],
           W: [{ x: -15, z: -27.5, yaw: -1.9 }, { x: -17.5, z: -28.5, yaw: -1.7 }, { x: -12.5, z: -28.6, yaw: -2.1 }, { x: -20, z: -27.4, yaw: -1.6 }],
         },
         site: { x0: -1, z0: -26.5, x1: 13, z1: -18.5, y: 0 },

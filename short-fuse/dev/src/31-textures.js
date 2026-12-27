@@ -84,12 +84,12 @@ float surf(vec2 uv, out vec3 alb, out float rough){
       tile: { bump: 2.0, src: `
 float surf(vec2 uv, out vec3 alb, out float rough){
   vec2 p = uv * 4.0, id = mod(floor(p), 4.0), f = fract(p);
-  float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), grout = smoothstep(0.04, 0.016, d), rnd = h21(id + 2.0);
-  float n = fbm(uv + rnd, 8.0, 4), wear = fbm(uv + 4.4, 3.0, 3), fine = vn(uv * 128.0, 128.0);
+  float d = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)), grout = smoothstep(0.028, 0.012, d), rnd = h21(id + 2.0);
+  float n = fbm(uv + rnd, 8.0, 4), wear = fbm(uv + 4.4, 3.0, 3), fine = fbm(uv + 7.7, 48.0, 2);
   float h = (1.0 - grout) * 0.5 + (n - 0.5) * 0.1 + rnd * 0.06 + smoothstep(0.0, 0.12, d) * 0.08 + (fine - 0.5) * 0.03;
   vec3 terra = mix(vec3(0.46, 0.22, 0.13), vec3(0.6, 0.32, 0.18), rnd) * (0.84 + 0.32 * n);
   vec3 dusty = mix(terra, vec3(0.6, 0.5, 0.4), wear * 0.4);
-  alb = mix(dusty, vec3(0.5, 0.45, 0.39), grout);
+  alb = mix(dusty, vec3(0.4, 0.33, 0.26), grout);
   rough = mix(0.5 + 0.35 * wear, 0.95, grout);
   return h;
 }` },
