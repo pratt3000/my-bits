@@ -34,6 +34,8 @@
     const inSite = (x, z) => x > MAP.site.x0 && x < MAP.site.x1 && z > MAP.site.z0 && z < MAP.site.z1;
     const zoneName = (x, z) => { for (const zn of MAP.zones) if (x >= zn.x0 && x <= zn.x1 && z >= zn.z0 && z <= zn.z1) return zn.n; return ""; };
     const canAct = () => G.phase === "live" || G.phase === "planted";
+    // Who the bot brain drives: the bots, and in tests the player's own seat too.
+    const driven = (e) => e.bot || !!(TEST && TEST.autoplay && e.slot === mySlot);
 
     function giveWeapon(e, id) {
       const w = WEAPONS[id];
@@ -86,7 +88,7 @@
           placeAt(e, list[(off[e.team] + used[e.team]++) % list.length]);
           e.cur = e.prim || e.sec;
           refill(e);
-          if (e.bot && isHost()) botReset(e);
+          if (driven(e) && isHost()) botReset(e);
         }
         fx.clearRound();
         bus.emit("round", d);
@@ -186,7 +188,7 @@
       G.phase = "freeze"; G.phaseEnd = now() + RULES.freeze; G.lastWin = null;
       G.bomb.st = "carried"; G.bomb.c = carrier.slot; G.bomb.by = -1; G.bomb.df = -1; G.bomb.boomAt = 0;
       hostEmit("rs", { m: packMatch(), seed: (Math.random() * 1e9) | 0 });
-      for (const e of ents) if (e.bot) botBuy(e);
+      for (const e of ents) if (driven(e)) botBuy(e);
     }
     function hostEndRound(win, why) {
       if (G.phase === "end" || G.phase === "over") return;
@@ -310,6 +312,6 @@
       } else if (G.phase === "end") { if (t >= G.phaseEnd) hostAfterEnd(); }
       else if (G.phase === "over") { if (t >= G.phaseEnd) hostNewMatch(); }
       if (TEST && TEST.noBots) { /* tests park the bots */ }
-      else if (canAct() || G.phase === "freeze") { for (const e of ents) if (e.bot && e.alive) botTick(e, dt); }
-      else for (const e of ents) if (e.bot && e.alive) bodyTick(e, 0, 0, 0, false, dt);      // the round is over: come to rest
+      else if (canAct() || G.phase === "freeze") { for (const e of ents) if (driven(e) && e.alive) { if (!e.ai) botReset(e); botTick(e, dt); } }
+      else for (const e of ents) if (driven(e) && e.alive) bodyTick(e, 0, 0, 0, false, dt);      // the round is over: come to rest
     }

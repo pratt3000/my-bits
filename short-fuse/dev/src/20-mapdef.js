@@ -405,11 +405,12 @@
       box("plaster", -13, 2.6, 6, -12, H, 8, { col: ROSE, surf: "plaster" });
 
       // ---- the Terrace ----
-      box("sandstone", -25, 0, -24, -8, 3, -9, { surf: "stone", col: SAND, showTop: true });
+      box("sandstone", -25, 0, -24, -8, 2.94, -9, { surf: "stone", col: SAND });
+      box("tile", -25, 2.94, -24, -8, 3, -9, { surf: "tile", showTop: true });                       // the roof terrace is laid in fired tile
       stairs("sandstone", 12, 0.25, (i) => [-19, -3 - (i + 1) * 0.5, -13, -3 - i * 0.5]);
       stairs("sandstone", 12, 0.25, (i) => [-15 - (i + 1) * 0.5, -25.4, -15 - i * 0.5, -24]);
-      box("sandstone", -23, 0, -25.4, -21, 3, -24, { surf: "stone", col: SAND, showTop: true });
-      box("sandstone", -8, 0, -22.6, -6.4, 3, -21, { surf: "stone", col: SAND, showTop: true });
+      box("sandstone", -23, 0, -25.4, -21, 2.94, -24, { surf: "stone", col: SAND }); box("tile", -23, 2.94, -25.4, -21, 3, -24, { surf: "tile", showTop: true });
+      box("sandstone", -8, 0, -22.6, -6.4, 2.94, -21, { surf: "stone", col: SAND }); box("tile", -8, 2.94, -22.6, -6.4, 3, -21, { surf: "tile", showTop: true });
       stairs("sandstone", 12, 0.25, (i) => [-8, -21 + (11 - i) * 0.6, -6.4, -21 + (12 - i) * 0.6]);
       box("plaster", -8.4, 3, -21, -8, 4.05, -9, { col: WHITE, surf: "plaster", showTop: true, aux: [0, 3] });
       box("plaster", -8.4, 3, -24, -8, 4.05, -22.6, { col: WHITE, surf: "plaster", showTop: true, aux: [0, 3] });
@@ -520,7 +521,7 @@
       far(27.5, -30, 36, -12, 11.5, PALE); far(28, -10, 40, 6, 9.6, OCHRE); far(27.5, 8, 34, 24, 12.2, CREAM); far(30, -44, 44, -32, 14, ROSE);
       far(-8, -42, 10, -30.5, 10.4, CREAM); far(12, -40, 26, -30.5, 12.6, PALE); far(-30, -46, -12, -34, 11.8, OCHRE); far(-40, -30, -28, -12, 12.8, PALE);
       far(-38, -10, -27.5, 8, 10.6, ROSE); far(-36, 10, -27.5, 28, 13, CREAM); far(-24, 29.5, -6, 40, 9.2, OCHRE); far(8, 29.5, 30, 42, 10.2, PALE); far(-4, 34, 6, 46, 13.5, ROSE);
-      prop("tower", 31, 0, -37, 0, { h: 24 }); prop("dome", 2, 10.4, -36, 0, { r: 3.4 }); prop("dome", -33, 12.8, -21, 0, { r: 2.8 });
+      prop("tower", 31, 0, -37, 0, { h: 24 }); prop("dome", -33, 12.8, -21, 0, { r: 2.6 }); prop("dome", 36, 14, -38, 0, { r: 3.0 });
       for (const [x, z, h, seed] of [[30, 16, 11, 11], [-30, -2, 10.5, 12], [20, -33, 12, 13], [-14, -36, 11, 14], [-10, 32, 10, 15], [33, -4, 12, 16]]) prop("palm", x, 0, z, 0, { h, seed, far: true });
 
       // ---- the vats ----
@@ -538,7 +539,7 @@
       // Light, in the units both the baker and the shaders use: sun irradiance at normal incidence
       // and sky radiance. skyRadiance() here and the sky shader are the same formula.
       const LIGHT = {
-        sun: [0.409, 0.669, 0.617], sunE: [3.2, 2.98, 2.6], zenith: [0.1, 0.175, 0.35], horizon: [0.36, 0.42, 0.5], glow: [0.5, 0.42, 0.3], ground: [0.27, 0.23, 0.18],
+        sun: [0.409, 0.669, 0.617], sunE: [3.2, 2.98, 2.6], zenith: [0.115, 0.18, 0.32], horizon: [0.37, 0.42, 0.49], glow: [0.5, 0.42, 0.3], ground: [0.27, 0.23, 0.18],
       };
       function skyRadiance(dx, dy, dz, out) {
         const L = LIGHT;

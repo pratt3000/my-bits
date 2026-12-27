@@ -193,7 +193,7 @@
         b.color(STEEL_L).mat(0.3, 1).rod(0, heavy ? 0.03 : 0.032, -0.02, -0.139 * L, heavy ? 0.0085 : 0.0068, 8);
         mag.color(0.08, 0.083, 0.088).mat(0.45, 0.3).at(0, -0.008, 0.012, 0, 1.36 - PI, 0).cbox(-0.0105 * W, -0.016, -0.112, 0.0105 * W, 0.012, 0.0, 0.002).color(0.05, 0.052, 0.056).cbox(-0.014 * W, -0.022, -0.118, 0.014 * W, 0.018, -0.108, 0.003).at(0, 0, 0);
         return { body: b, mag, bolt, muzzle: [0, heavy ? 0.03 : 0.032, -0.15 * L], port: [0.018, 0.04, -0.03], boltTravel: 0.045, slide: true,
-          pose: { pos: [0.05, -0.12, -0.5], rot: [0.02, 0.07, 0.02] }, grip: [-0.008, 0.012, 1.36], support: ["support"], magAt: [0, -0.125, 0.036] };
+          pose: { pos: [0.062, -0.135, -0.52], rot: [0.03, 0.075, 0.03] }, grip: [-0.008, 0.012, 1.36], support: ["support"], magAt: [0, -0.125, 0.036] };
       },
       hammer() { return GUNS.pistol(true); },
       // The SMG: short, boxy, a long straight magazine ahead of the grip.
@@ -285,7 +285,7 @@
           : onGrip(d.grip[0], d.grip[1] - 0.012, d.grip[2] - 0.12, -1, 0.062);
         const home = sp[0] === "guard" ? [sp[1] - 0.006, sp[2], sp[3]] : sp[0] === "fore" ? [0, sp[1] - 0.05, sp[2]] : null;
         d.lhMag = home ? [d.left.pos[0] + d.magAt[0] - home[0], d.left.pos[1] + d.magAt[1] - home[1] - 0.012, d.left.pos[2] + d.magAt[2] - home[2]] : [d.left.pos[0] + 0.012, d.left.pos[1] - 0.085, d.left.pos[2] + 0.03];
-        const armR = armFor(d.right, two ? [0.4, -0.52, 0.76] : [0.36, -0.56, 0.75], false), armL = armFor(d.left, two ? [-0.44, -0.54, 0.72] : [-0.46, -0.62, 0.63], true);
+        const armR = armFor(d.right, two ? [0.42, -0.78, 0.46] : [0.36, -0.62, 0.7], false), armL = armFor(d.left, two ? [-0.5, -0.74, 0.45] : [-0.5, -0.66, 0.56], true);
         d.hands = LOOKS.map(([glove, cuff]) => ({ r: handGeometry(glove, cuff, Object.assign({ arm: armR }, SHAPES.grip)), l: mirrorX(handGeometry(glove, cuff, Object.assign({ arm: armL }, SHAPES[sp[0]]))) }));
         const hr = new THREE.Mesh(d.hands[0].r, mat), hl = new THREE.Mesh(d.hands[0].l, mat); hr.frustumCulled = false; hl.frustumCulled = false;
         g.add(body, mag, bolt, hr, hl); g.visible = false; vm.root.add(g);

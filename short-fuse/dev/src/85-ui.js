@@ -105,6 +105,12 @@
 .sf-hint{position:absolute;left:50%;top:60%;transform:translateX(-50%);padding:7px 12px;background:rgba(12,14,16,.7);border-left:3px solid #f2a03d;font-size:13px;pointer-events:none;white-space:nowrap;opacity:0;transition:opacity .3s}
 .sf-hint.on{opacity:1}
 .sf-set .sf-item{display:flex;justify-content:space-between;align-items:center}
+.sf-way{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;text-align:center;color:#ffd23d;text-shadow:0 1px 3px #000;will-change:transform}
+.sf-way i{display:block;width:12px;height:12px;margin:0 auto 3px;border:2px solid currentColor;background:rgba(20,16,8,.55);transform:rotate(45deg)}
+.sf-way span{display:block;font-size:10px;font-weight:700;letter-spacing:.1em;transform:translateX(-50%);margin-left:50%;width:max-content}
+.sf-way.dim{opacity:.5}
+.sf-board b{font-size:15px;letter-spacing:.08em;display:block;margin-bottom:3px;opacity:.75}
+.sf-board .me{color:#f2a03d;font-weight:700}
 `;
     const ICON = {
       jump: '<svg viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg>',
@@ -131,6 +137,7 @@
   <div class="sf-hit" data-hit></div>
   <div class="sf-hurt" data-hurt><i></i></div>
   <div class="sf-tag" data-tag hidden><span></span></div>
+  <div class="sf-way" data-way hidden><i></i><span></span></div>
   <div class="sf-stat" data-stat><div class="col"><span class="lab">HEALTH</span><span class="hp n" data-hp>100</span><span class="bar"><i data-hpbar></i></span></div><div class="col"><span class="lab">VEST</span><span class="ar n" data-ar>0</span></div></div>
   <div class="sf-ammo" data-ammo><span class="lab" data-wname>SIDEARM</span><span class="am n" data-am>13<small> / 39</small></span></div>
   <div class="sf-spec" data-spec hidden></div>
@@ -163,7 +170,7 @@
       rsvg: $("[data-rsvg]"), zone: $("[data-zone]"), money: $("[data-money]"), feed: $("[data-feed]"), role: $("[data-role]"), msg: $("[data-msg]"), hint: $("[data-hint]"),
       cross: $("[data-cross]"), hit: $("[data-hit]"), hurt: $("[data-hurt]"), vig: $("[data-vig]"), tag: $("[data-tag]"), hp: $("[data-hp]"), ar: $("[data-ar]"), am: $("[data-am]"), wname: $("[data-wname]"),
       spec: $("[data-spec]"), stick: $("[data-stick]"), fire: $('[data-b="fire"]'), use: $('[data-b="use"]'), uset: $("[data-uset]"), buybtn: $('[data-b="buy"]'), scope: $('[data-b="scope"]'), scopev: $("[data-scopev]"),
-      together: $('[data-b="together"]'), stat: $("[data-stat]"), ammo: $("[data-ammo]"), hpbar: $("[data-hpbar]"),
+      together: $('[data-b="together"]'), stat: $("[data-stat]"), ammo: $("[data-ammo]"), hpbar: $("[data-hpbar]"), way: $("[data-way]"),
     };
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -279,6 +286,7 @@
       const b = ev.target.closest ? ev.target.closest("[data-b]") : null;
       try { ui.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic pointers have nothing to capture */ }
       bus.emit("gesture");
+      if (!ptr.told) { ptr.told = true; try { ctx.platform.interact(); } catch (e) { /* older hosts */ } }
       if (b) {
         const name = b.dataset.b;
         ptr.btn.set(ev.pointerId, name);
@@ -365,6 +373,15 @@
       haptic(mine ? "success" : "warning");
     });
     bus.on("over", () => { renderEnd(); showScreen("end"); el.hud.hidden = true; bus.emit("matchover"); });
+    // The board under the result: the three best match scores, and where this player stands.
+    function renderBoard(rows, mine, err) {
+      const box = el.end.querySelector("[data-board]"); if (!box) return;
+      if (err) { box.innerHTML = ""; return; }
+      let h = "<b class=\"n\">BEST MATCH SCORES</b>";
+      (rows || []).slice(0, 3).forEach((r, i) => { h += `<div class="${r.isViewer ? "me" : ""}"><span>${i + 1}. ${esc(r.name || r.username || "Player")}</span><span>${r.value}</span></div>`; });
+      if (mine && mine.rank > 3) h += `<div class="me"><span>${mine.rank}. You</span><span>${mine.value}</span></div>`;
+      box.innerHTML = rows && rows.length ? h : "";
+    }
     bus.on("nobuy", (d) => { if (d.s === mySlot) hint(d.why === "money" ? "Not enough money" : d.why === "time" ? "Buy time is over" : d.why === "have" ? "You already have that" : "Not for your side", 1.8); });
     bus.on("buy", (d) => { if (d.s === mySlot && view2.buy) renderBuy(); });
 
@@ -445,6 +462,35 @@
         const b = G.bomb;
         if (b.st === "planted" || (b.st === "dropped" && team === TEAM_R)) s += `<rect x="${(b.x * RADAR_S - 3).toFixed(1)}" y="${(b.z * RADAR_S - 3).toFixed(1)}" width="6" height="6" fill="#ffd23d" stroke="#111" stroke-width=".6"/>`;
         if (last.rd !== s) { last.rd = s; rdots.innerHTML = s; }
+      }
+      // Where to go: the yard, or the charge once it is out of somebody's hands.
+      let wx = 0, wy = 0, wz = 0, wl = "", dim = false;
+      if (me && me.alive && e === me && canAct()) {
+        const b = G.bomb, st = MAP.site, cx = (st.x0 + st.x1) / 2, cz = (st.z0 + st.z1) / 2;
+        if (b.st === "planted") { wx = b.x; wy = b.y + 0.4; wz = b.z; wl = me.team === TEAM_W ? "CUT IT" : "GUARD IT"; }
+        else if (b.st === "dropped" && me.team === TEAM_R) { wx = b.x; wy = b.y + 0.4; wz = b.z; wl = "THE CHARGE"; }
+        else if (b.st === "carried" && b.c === me.slot && !inSite(me.x, me.z)) { wx = cx; wy = 1.2; wz = cz; wl = "PLANT HERE"; }
+        else if (b.st === "carried" && me.team === TEAM_W && t - G.liveAt < 14) { wx = cx; wy = 1.2; wz = cz; wl = "HOLD THE YARD"; dim = true; }
+      }
+      if (wl) {
+        _v.set(wx, wy, wz).project(camera);
+        let sx = _v.x, sy = _v.y; const behind = _v.z > 1;
+        if (behind) { sx = -sx; sy = -sy; }
+        const edge = behind || Math.abs(sx) > 0.86 || Math.abs(sy) > 0.8;
+        if (edge) { const k = Math.max(Math.abs(sx) / 0.86, Math.abs(sy) / 0.8, 1e-3); sx /= k; sy /= k; if (behind && Math.abs(sy) < 0.5) sy = -0.62; }
+        const dist = Math.round(Math.hypot(wx - me.x, wz - me.z));
+        el.way.style.transform = `translate(${((sx * 0.5 + 0.5) * view.w).toFixed(1)}px,${((0.5 - sy * 0.5) * view.h).toFixed(1)}px) translate(-50%,-50%)`;
+        const txt = wl + " " + dist + " m"; if (last.wayT !== txt) { last.wayT = txt; el.way.lastElementChild.textContent = txt; }
+        if (last.wayDim !== dim) { last.wayDim = dim; el.way.classList.toggle("dim", dim); }
+      }
+      if (last.wayOn !== !!wl) { last.wayOn = !!wl; el.way.hidden = !wl; }
+      // First steps, said once each.
+      if (me && me.alive && e === me) {
+        const seen = settings.seenHints, tell = (bit, text, sec) => { settings.seenHints |= bit; saveSettings(); hint(text, sec); };
+        if (G.phase === "live" && !(seen & 1) && t - G.liveAt > 0.4) tell(1, "Left thumb moves · right thumb looks", 5);
+        else if (aim.target && !(seen & 2) && (seen & 1) && hintT <= 0) tell(2, settings.autoFire ? "Hold your sights on them: it fires itself" : "Hold FIRE, and drag it to aim", 4.5);
+        else if (G.phase === "freeze" && G.round >= 2 && !(seen & 4) && me.money >= 2700 && hintT <= 0) tell(4, "BUY, then QUICK BUY: a rifle and armour", 5);
+        else if (G.phase === "live" && G.round >= 2 && !(seen & 8) && t - G.liveAt > 3 && hintT <= 0) tell(8, "Stand still or crouch to shoot straight", 4.5);
       }
       // A name over my teammate.
       let tagOn = false;

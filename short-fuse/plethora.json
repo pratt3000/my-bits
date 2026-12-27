@@ -38,5 +38,40 @@
         "m/"
       ]
     }
+  },
+  "memory": {
+    "records": {
+      "match": {
+        "label": "Match score",
+        "valueType": "number",
+        "order": "desc",
+        "format": "integer",
+        "periods": [
+          "daily",
+          "weekly",
+          "all_time"
+        ],
+        "scopes": [
+          "following",
+          "global"
+        ],
+        "dedupe": "best_per_user"
+      }
+    }
+  },
+  "tuning": {
+    "schemaVersion": 1,
+    "knobs": {
+      "bot_skill": {
+        "label": "Bot skill",
+        "type": "integer",
+        "default": 55,
+        "min": 10,
+        "max": 100,
+        "step": 5,
+        "intent": "difficulty",
+        "apply": "restart"
+      }
+    }
   }
 }

@@ -167,11 +167,32 @@
     function canFire(e) { const a = e.ammo[e.cur]; return e.alive && canAct() && e.fireCd <= 0 && e.reloadT <= 0 && e.drawT <= 0 && a && a[0] > 0 && e.planting < 0 && e.defusing < 0; }
 
     /* ---- the local player ---- */
-    const aim = { assist: 0, target: null }, look = { vx: 0, vy: 0 };
+    const aim = { assist: 0, target: null, dyaw: 0, dpitch: 0, onT: 0 }, look = { vx: 0, vy: 0 };
+    // A thumb on glass is not a mouse. Near an enemy the view slows down and leans towards them a
+    // little while it is being moved; with auto fire on, the weapon fires once the sights are truly on.
+    function aimHelp(e, dt) {
+      let best = null, bestAng = 0.105;
+      const ey = eyeY(e), yaw = viewYaw(e), pit = viewPitch(e), cp = Math.cos(pit), ax = -Math.sin(yaw) * cp, ay = Math.sin(pit), az = -Math.cos(yaw) * cp;
+      if (canAct()) for (const o of ents) {
+        if (!o.alive || o.team === e.team) continue;
+        const tx = o.x - e.x, ty = o.y + lerp(1.22, 0.9, o.crouchAmt) - ey, tz = o.z - e.z, d = Math.hypot(tx, ty, tz);
+        if (d > 55 || d < 0.5) continue;
+        const ang = Math.acos(clamp((tx * ax + ty * ay + tz * az) / d, -1, 1));
+        if (ang < bestAng && lineClear(e.x, ey, e.z, o.x, o.y + 1.2, o.z)) { bestAng = ang; best = o; aim.dyaw = angDiff(yaw, Math.atan2(-tx, -tz)); aim.dpitch = Math.asin(ty / d) - pit; }
+      }
+      aim.target = best; aim.assist = damp(aim.assist, best ? clamp01(1.15 - bestAng / 0.09) : 0, 14, dt);
+      if (settings.autoFire && best && !(curWeapon(e).zoom && !e.scoped)) {
+        const tw = rayWorld(e.x, ey, e.z, ax || 1e-9, ay || 1e-9, az || 1e-9, 80, false), lim = tw < 0 ? 80 : tw; let hit = false;
+        for (const o of ents) if (o.alive && o.team !== e.team && rayEnt(o, e.x, ey, e.z, ax, ay, az, lim)) hit = true;
+        aim.onT = hit ? aim.onT + dt : 0;
+      } else aim.onT = 0;
+    }
     function tickMe(e, dt) {
       // Look.
-      const sens = 0.0052 * settings.sens * (e.scoped ? 0.32 : 1) * (1 - aim.assist * 0.45);
+      if (e.alive) aimHelp(e, dt); else { aim.assist = 0; aim.target = null; aim.onT = 0; }
+      const sens = 0.0052 * settings.sens * (e.scoped ? 0.32 : 1) * (1 - aim.assist * 0.45), moving = Math.abs(input.lookX) + Math.abs(input.lookY) > 0.4 || Math.abs(input.mx) + Math.abs(input.mz) > 0.2;
       e.yaw = wrapPi(e.yaw - input.lookX * sens); e.pitch = clamp(e.pitch - input.lookY * sens, -1.5, 1.5);
+      if (aim.target && moving) { e.yaw = wrapPi(e.yaw + aim.dyaw * 0.055 * aim.assist); e.pitch = clamp(e.pitch + aim.dpitch * 0.04 * aim.assist, -1.5, 1.5); }
       look.vx = damp(look.vx, input.lookX / dt, 30, dt); look.vy = damp(look.vy, input.lookY / dt, 30, dt);     // how fast the view is turning, for the weapon's lag
       input.lookX = 0; input.lookY = 0;
       if (!e.alive) return;
@@ -189,7 +210,8 @@
       if (input.swap) { input.swap = false; switchWeapon(e, e.cur === e.prim ? e.sec : (e.prim || e.sec)); }
       if (input.reload) { input.reload = false; startReload(e); }
       if (input.scopeTap) { input.scopeTap = false; if (w.zoom && e.reloadT <= 0 && e.drawT <= 0) e.scoped = !e.scoped; }
-      const wantFire = w.auto ? input.fire : input.fireTap;
+      const auto = aim.onT > (w.auto ? 0.08 : 0.14);
+      const wantFire = w.auto ? input.fire || auto : input.fireTap || (auto && e.fireCd <= 0);
       if (wantFire && canFire(e)) fireShot(e, true);
       else if (input.fireTap && e.alive && canAct() && e.ammo[e.cur] && e.ammo[e.cur][0] <= 0 && e.reloadT <= 0) { if (!startReload(e)) bus.emit("dry", e); }
       input.fireTap = false;

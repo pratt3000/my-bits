@@ -40,12 +40,12 @@ float surf(vec2 uv, out vec3 alb, out float rough){
   float rnd = h21(id + 7.0);
   float d = min(min(f.x, 1.0 - f.x) * 0.5, min(f.y, 1.0 - f.y) * 0.25);
   float mortar = smoothstep(0.011, 0.004, d), bevel = smoothstep(0.0, 0.028, d);
-  float n1 = fbm(uv + rnd * 5.0, 6.0, 5), pits = smoothstep(0.74, 0.82, vn(uv * 64.0 + rnd * 9.0, 64.0));
+  float n1 = fbm(uv + rnd * 5.0, 6.0, 5), pits = smoothstep(0.8, 0.9, vn(uv * 64.0 + rnd * 9.0, 64.0) * 0.7 + vn(uv * 128.0 + 3.0, 128.0) * 0.3);
   float strata = fbm(uv * vec2(1.0, 4.0) + rnd, 4.0, 3);
   float h = bevel * 0.55 + (n1 - 0.5) * 0.28 - pits * 0.14 - mortar * 0.25 + rnd * 0.07 + (strata - 0.5) * 0.1;
   vec3 stone = mix(vec3(0.63, 0.52, 0.37), vec3(0.73, 0.63, 0.47), rnd) * (0.86 + 0.28 * n1);
   stone = mix(stone, stone * vec3(0.92, 0.84, 0.72), smoothstep(0.45, 0.8, strata) * 0.5);
-  alb = mix(stone, vec3(0.56, 0.5, 0.41), mortar) * (1.0 - pits * 0.3);
+  alb = mix(stone, vec3(0.56, 0.5, 0.41), mortar) * (1.0 - pits * 0.16);
   rough = 0.9;
   return h;
 }` },

@@ -12,7 +12,7 @@ const srv = await startServer(), browser = await launch();
 try {
   const scale = Number(process.env.SCALE || 1);
   const c = await openClient(browser, srv.base, { room: "none", phone: process.env.PHONE || "iphone-17-pro", dpr: String(scale) }, { scale });
-  await c.eval(() => { window.__ctx.__test.noRender = true; window.__ctx.__test.noBots = true; });
+  await c.eval(() => { window.__ctx.__test.noRender = true; window.__ctx.__test.noBots = true; window.__ctx.__test.fastEye = true; });
   await c.page.touchscreen.tap(200, 300);
   await c.step(16.67, 4);
   if (process.env.DEBUG) await c.eval((d) => { window.__ctx.__test.api.U.uDebug.value = d; }, Number(process.env.DEBUG));

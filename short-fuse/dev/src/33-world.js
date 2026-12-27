@@ -55,7 +55,9 @@ float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
 void main(){
   vec3 d = normalize(vDir);
   // Shown a little brighter than it lights the ground: eyes and cameras both do that to a clear sky.
-  vec3 c = d.y >= 0.0 ? skyColor(d) * 1.55 : mix(uHorizon * 1.2, vec3(0.3, 0.26, 0.2), min(1.0, -d.y * 6.0));
+  // A band of pale dust haze sits on the horizon and thins quickly with height.
+  float haze = exp(-max(d.y, 0.0) * 7.0);
+  vec3 c = d.y >= 0.0 ? skyColor(d) * 2.3 + vec3(0.62, 0.6, 0.55) * haze * 0.85 : mix(uHorizon * 2.3 + vec3(0.53, 0.51, 0.47), vec3(0.5, 0.44, 0.34), min(1.0, -d.y * 6.0));
   float s = dot(d, uSunDir);
   c += vec3(1.0, 0.93, 0.8) * (smoothstep(0.99955, 0.9998, s) * 40.0 + pow(max(s, 0.0), 900.0) * 3.0);
   // A few fine streaks of high cloud, low on the sky, never a cloud bank.

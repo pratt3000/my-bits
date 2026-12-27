@@ -98,8 +98,15 @@ void main(){
   vec2 uv = vUv * uTile;
   vec4 al = texture2D(uAlbedo, uv); vec4 nm = texture2D(uNormal, uv);
   vec3 nt = vec3((nm.xy * 2.0 - 1.0) * uBump, 1.0);
-  vec3 Np = normalize(T * nt.x + B * nt.y + N * nt.z);
   vec3 albedo = al.rgb * vCol; float rough = al.a;
+  // Up close, the same surface again at a finer scale: grain to look at when your nose is on the wall.
+  float dk = smoothstep(6.5, 1.2, length(vWorld - cameraPosition));
+  if (dk > 0.0) {
+    vec2 uvd = uv * 5.3 + vec2(0.37, 0.11); vec4 a2 = texture2D(uAlbedo, uvd), n2 = texture2D(uNormal, uvd); vec3 avg = texture2D(uAlbedo, uv, 9.0).rgb;
+    albedo *= mix(1.0, clamp(dot(a2.rgb, vec3(0.333)) / max(dot(avg, vec3(0.333)), 0.05), 0.6, 1.4), dk * 0.5);
+    nt.xy += (n2.xy * 2.0 - 1.0) * uBump * 0.55 * dk;
+  }
+  vec3 Np = normalize(T * nt.x + B * nt.y + N * nt.z);
   // Big, slow variation so a long wall is not one repeated tile.
   float macro = noise2(vWorld.xz * 0.21 + vWorld.y * 0.13) * 0.6 + noise2(vWorld.xz * 0.9 + vWorld.y * 0.7) * 0.4;
   albedo *= 0.9 + 0.2 * macro;

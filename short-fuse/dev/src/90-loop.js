@@ -31,10 +31,20 @@
       if (lobby.state === "joining" || lobby.state === "seated") startFromMenu();
     }
     bus.on("netmode", () => { if (net.live && !playing) startFromMenu(); });
+    let scoreTrack = null, matchNo = 0;
     bus.on("matchover", () => {
       const me = meEnt(); if (!me) return;
-      const pts = me.k * 100 + G.score[me.pair] * 200 + (G.over && G.over.pair === me.pair ? 500 : 0);
-      try { const sc = ctx.game.score(); sc.set(pts); ctx.platform.complete({ score: pts }); if (ctx.pulse && G.over && G.over.pair === me.pair) ctx.pulse.complete({ score: pts, text: "Won a match of Short Fuse" }); } catch (e) { /* host without score support */ }
+      const won = !!G.over && G.over.pair === me.pair, pts = me.k * 100 + G.score[me.pair] * 150 + (won ? 500 : 0), my = ++matchNo;
+      try {
+        scoreTrack = scoreTrack || ctx.game.score(); scoreTrack.set(pts);
+        // Every finished match counts, won or lost; the board keeps each player's best.
+        Promise.resolve(scoreTrack.submit("match", { label: pts + " pts" })).catch(() => null)
+          .then(() => ctx.memory.record("match").leaderboard({ scope: "global", period: "all_time", limit: 3 }))
+          .then((lb) => { if (disposed || my !== matchNo || !lb) return; const vr = lb.viewerRank; renderBoard((lb.rows || []).map(r => ({ name: r.displayName || r.username || r.name, value: r.value, isViewer: !!r.isViewer })), vr ? { rank: vr.rank, value: vr.value } : null); })
+          .catch(() => { if (!disposed && my === matchNo) renderBoard(null, null, true); });
+        ctx.platform.complete({ score: pts });
+        if (ctx.pulse && won) ctx.pulse.complete({ score: pts, text: "Won a match of Short Fuse" });
+      } catch (e) { /* a host without scores: the match still ends properly */ }
       if (!net.live) G.phaseEnd = now() + 1e6;       // alone: wait for the tap
     });
 
@@ -64,7 +74,7 @@
       after.step(dt);
       const me = meEnt();
       if (G.started) {
-        if (me) tickMe(me, dt);
+        if (me && !(TEST && TEST.autoplay)) tickMe(me, dt);
         if (isHost()) hostTick(dt);
         for (const e of ents) if (!e.alive) e.dieT += dt;
       }
@@ -121,13 +131,13 @@
       updateChars(alpha || 0, dt);
       updateViewmodel(dt);
       updateHud(dt);
-      if (TEST) { if (TEST.clean !== ui.hidden) ui.hidden = !!TEST.clean; if (TEST.noRender) return; }
       U.uTime.value = simTime % 3600;
       // The eye adapts: step into the Store and it opens up, step out and it stops down.
       probeAt(camera.position.x, camera.position.y, camera.position.z, _pl);
       const lumHere = _pl[0] * 0.25 + _pl[1] * 0.6 + _pl[2] * 0.15;
       const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.3 + 0.6 * (1 - sstep(0.08, 0.5, lumHere));
-      U.uExposure.value = damp(U.uExposure.value, wantExp, 1.6, dt);
+      U.uExposure.value = damp(U.uExposure.value, wantExp, TEST && TEST.fastEye ? 40 : 1.6, dt);
+      if (TEST) { if (TEST.clean !== ui.hidden) ui.hidden = !!TEST.clean; if (TEST.noRender) return; }
       updateCapsules();
       vmCam.aspect = camera.aspect; vmCam.fov = TEST && TEST.vmFov ? TEST.vmFov : view.portrait ? 66 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
       renderer.info.reset();
