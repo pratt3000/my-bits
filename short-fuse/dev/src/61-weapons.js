@@ -167,11 +167,12 @@
     function canFire(e) { const a = e.ammo[e.cur]; return e.alive && canAct() && e.fireCd <= 0 && e.reloadT <= 0 && e.drawT <= 0 && a && a[0] > 0 && e.planting < 0 && e.defusing < 0; }
 
     /* ---- the local player ---- */
-    const aim = { assist: 0, target: null };
+    const aim = { assist: 0, target: null }, look = { vx: 0, vy: 0 };
     function tickMe(e, dt) {
       // Look.
       const sens = 0.0052 * settings.sens * (e.scoped ? 0.32 : 1) * (1 - aim.assist * 0.45);
       e.yaw = wrapPi(e.yaw - input.lookX * sens); e.pitch = clamp(e.pitch - input.lookY * sens, -1.5, 1.5);
+      look.vx = damp(look.vx, input.lookX / dt, 30, dt); look.vy = damp(look.vy, input.lookY / dt, 30, dt);     // how fast the view is turning, for the weapon's lag
       input.lookX = 0; input.lookY = 0;
       if (!e.alive) return;
       // Move: the stick is analogue, so a gentle push is a quiet walk.

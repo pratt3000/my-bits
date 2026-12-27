@@ -830,7 +830,7 @@ window.plethoraBit = {
       uDepthMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uDepthTexel: { value: 1 / 2048 }, uVeilDepth: { value: null }, uVeilTint: { value: null },
       uCapA: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCapB: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       uFogColor: { value: V3(0.36, 0.43, 0.52) }, uFogDensity: { value: 0.0016 },
-      uVmProj: { value: new THREE.Matrix4() },
+      uVmProj: { value: new THREE.Matrix4() }, uFlashPos: { value: new THREE.Vector4(0, -99, 0, 0) }, uFlashCol: { value: V3(1.0, 0.62, 0.28) },
     };
     // What every scene shader writes through: straight linear light with an HDR target, or tone-mapped on the spot without one.
     const GLSL_OUT = `
@@ -1216,7 +1216,7 @@ attribute vec2 aUv2; attribute vec3 aCol; attribute vec2 aAux;
 varying vec3 vWorld, vN, vCol; varying vec2 vUv, vUv2, vAux;
 void main(){ vWorld = position; vN = normal; vCol = aCol; vUv = uv; vUv2 = aUv2; vAux = aAux; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
         fragmentShader: GLSL_OUT + GLSL_LIGHT + `
-uniform sampler2D uAlbedo, uNormal, uLightMap, uSunMask; uniform float uTile, uSpec, uBump, uLmScale, uDebug; uniform vec3 uDado[4];
+uniform sampler2D uAlbedo, uNormal, uLightMap, uSunMask; uniform float uTile, uSpec, uBump, uLmScale, uDebug; uniform vec3 uDado[4]; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
 varying vec3 vWorld, vN, vCol; varying vec2 vUv, vUv2, vAux;
 float hsh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float noise2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1.0, 0.0)), f.x), mix(hsh(i + vec2(0.0, 1.0)), hsh(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -1259,7 +1259,9 @@ void main(){
   vec3 sun = mask3 * cap.x;
   // Skylight read through the bump: surfaces tipped towards the sky and the open get a little more.
   float hem = 0.78 + 0.34 * dot(Np, normalize(N + vec3(0.0, 0.55, 0.0)));
-  vec3 c = albedo * (uSunE * ndl * sun + ind * hem * cap.y);
+  vec3 fl = uFlashPos.xyz - vWorld; float fd = dot(fl, fl);
+  vec3 flash = uFlashCol * uFlashPos.w * max(dot(Np, fl * inversesqrt(max(fd, 1e-4))), 0.0) / (1.0 + fd * 2.5);
+  vec3 c = albedo * (uSunE * ndl * sun + ind * hem * cap.y + flash);
   vec3 V = normalize(cameraPosition - vWorld), H = normalize(V + uSunDir);
   float a = max(rough * rough, 0.03), fres = 0.04 + 0.96 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
   c += uSunE * ndl * sun * ggx(max(dot(Np, H), 0.0), a) * fres * 0.25 * uSpec;
@@ -1282,7 +1284,7 @@ void main(){
     function dynMaterial(o) {
       o = o || {};
       const defines = Object.assign({}, DEFINES());
-      if (o.map) defines.SF_MAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1;
+      if (o.map) defines.SF_MAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1; if (o.vmat) defines.SF_VMAT = 1;
       const m = new THREE.ShaderMaterial({
         defines,
         uniforms: Object.assign({
@@ -1300,9 +1302,15 @@ attribute vec3 aCol;
 #ifdef SF_WIND
 attribute float aWind;
 #endif
+#ifdef SF_VMAT
+attribute vec4 aMat; varying vec4 vMat; varying vec3 vObj;
+#endif
 varying vec3 vWorld, vN, vCol; varying vec2 vUv;
 void main(){
   vUv = uv;
+#ifdef SF_VMAT
+  vMat = aMat; vObj = position;
+#endif
 #ifdef SF_VCOL
   vCol = aCol;
 #else
@@ -1333,12 +1341,55 @@ void main(){
 #endif
 }`,
         fragmentShader: GLSL_OUT + GLSL_LIGHT + GLSL_PROBE + `
-uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD; uniform sampler2D uMap;
+uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD; uniform sampler2D uMap; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
 varying vec3 vWorld, vN, vCol; varying vec2 vUv;
+#ifdef SF_VMAT
+varying vec4 vMat; varying vec3 vObj;
+float gh(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float gn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(gh(i), gh(i + vec3(1,0,0)), f.x), mix(gh(i + vec3(0,1,0)), gh(i + vec3(1,1,0)), f.x), f.y), mix(mix(gh(i + vec3(0,0,1)), gh(i + vec3(1,0,1)), f.x), mix(gh(i + vec3(0,1,1)), gh(i + vec3(1,1,1)), f.x), f.y), f.z); }
+#endif
 void main(){
   vec3 N = normalize(vN);
   if (!gl_FrontFacing) N = -N;
   vec4 base = vec4(uColor * vCol, 1.0);
+  float rough = uRough, metal = uMetal;
+#ifdef SF_VMAT
+  rough = vMat.x; metal = max(vMat.y, 0.0);
+  // How close this point is to a real edge of the part: edges take the knocks.
+  float ed = 1.0;
+  if (vMat.z > 0.0) ed = min(vUv.x, vMat.z - vUv.x);
+  if (vMat.w > 0.0) ed = min(ed, min(vUv.y, vMat.w - vUv.y));
+  float n1 = gn(vObj * 70.0), n2 = gn(vObj * 260.0), n3 = gn(vObj * 17.0);
+  float wear = smoothstep(0.0028, 0.0003, ed) * smoothstep(0.3, 0.62, n1 * 0.6 + n2 * 0.4 + 0.12);
+  if (vMat.y < -1.5) {
+    // Cloth: soft folds that turn the light, and a weave you can just make out.
+    vec3 q = vObj * vec3(26.0, 26.0, 9.0);
+    float f0 = gn(q), fx = gn(q + vec3(0.35, 0.0, 0.0)), fy = gn(q + vec3(0.0, 0.35, 0.0)), fz = gn(q + vec3(0.0, 0.0, 0.35));
+    N = normalize(N + (vec3(fx, fy, fz) - f0) * 1.5);
+    float wv = sin(dot(vObj, vec3(2600.0, 900.0, 1700.0))) * sin(dot(vObj, vec3(-900.0, 2600.0, 1500.0)));
+    base.rgb *= (0.84 + 0.22 * f0) * (0.95 + 0.07 * wv) * (0.9 + 0.14 * n3);
+    rough = 0.95;
+  } else if (vMat.y < -0.5) {
+    // Wood laminate: long streaks of lighter and darker plies, fine pores, an oiled sheen.
+    float ply = gn(vObj * vec3(210.0, 150.0, 5.0)), streak = gn(vObj * vec3(60.0, 40.0, 1.6) + 9.0), pore = gn(vObj * vec3(520.0, 520.0, 30.0));
+    float band = smoothstep(0.35, 0.65, 0.5 + 0.5 * sin((vObj.x * 300.0 + vObj.y * 190.0) + streak * 9.0 + ply * 2.0));
+    base.rgb *= mix(vec3(0.5, 0.42, 0.36), vec3(1.12, 1.0, 0.86), band * 0.7 + streak * 0.3) * (0.82 + 0.3 * ply) * (1.0 - 0.3 * smoothstep(0.62, 0.9, pore));
+    rough = mix(0.3, 0.55, pore);
+    base.rgb = mix(base.rgb, base.rgb * 1.5 + 0.04, wear * 0.55); rough = mix(rough, 0.7, wear);
+  } else if (metal > 0.01) {
+    // Coated steel: uneven sheen, bare bright metal where the coat has rubbed through, dust in the hollows.
+    base.rgb *= 0.82 + 0.24 * n3 + 0.1 * n2;
+    rough = clamp(rough + (n3 - 0.5) * 0.26 + (n2 - 0.5) * 0.1, 0.1, 1.0);
+    float bare = max(wear, smoothstep(0.78, 0.9, n1 * 0.55 + n3 * 0.45) * 0.5);
+    base.rgb = mix(base.rgb, vec3(0.56, 0.56, 0.58), bare * 0.85); metal = mix(metal, 1.0, bare); rough = mix(rough, 0.32, bare);
+  } else {
+    // Polymer, leather, cloth: scuffed paler at the edges, a soft mottling everywhere.
+    base.rgb *= 0.86 + 0.2 * n3 + 0.08 * n2;
+    rough = clamp(rough + (n3 - 0.5) * 0.18, 0.15, 1.0);
+    base.rgb = mix(base.rgb, base.rgb * 1.9 + 0.02, wear * 0.5);
+  }
+#endif
 #ifdef SF_MAP
   vec4 tx = texture2D(uMap, vUv * uTileD); base.rgb *= tx.rgb; base.a = tx.a;
 #endif
@@ -1364,21 +1415,25 @@ void main(){
 #endif
   float sun = max(sun3.r, max(sun3.g, sun3.b));
   vec3 ind = probeLight(vWorld, N) * uLit;
-  vec3 diff = base.rgb * (1.0 - uMetal);
-  vec3 c = diff * (uSunE * ndl * sun3 + ind);
+  vec3 diff = base.rgb * (1.0 - metal);
+  // The muzzle flash is a small, short light of its own.
+  vec3 fl = uFlashPos.xyz - vWorld; float fd = dot(fl, fl);
+  vec3 flash = uFlashCol * uFlashPos.w * max(dot(N, fl * inversesqrt(max(fd, 1e-4))), 0.0) / (1.0 + fd * 2.5);
+  vec3 c = diff * (uSunE * ndl * sun3 + ind + flash);
 #ifdef SF_THIN
   // Sun from behind comes through thin cloth and leaves, in their own colour.
   c += diff * base.rgb * uSunE * max(dot(-N, uSunDir), 0.0) * sun3 * 0.75;
 #endif
-  vec3 H = normalize(V + uSunDir); float a = max(uRough * uRough, 0.02);
-  vec3 f0 = mix(vec3(0.04), base.rgb, uMetal);
+  vec3 H = normalize(V + uSunDir); float a = max(rough * rough, 0.02);
+  vec3 f0 = mix(vec3(0.04), base.rgb, metal);
   vec3 fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(V, H), 0.0), 5.0);
   c += uSunE * ndl * sun3 * min(ggx(max(dot(N, H), 0.0), a), 30.0) * fres * 0.25;
   // What a shiny thing sees around it: sky above, the lit ground below, dimmed in the shade.
   vec3 R = reflect(-V, N);
   vec3 env = R.y > 0.0 ? skyColor(R) : mix(uHorizon, vec3(0.5, 0.43, 0.33) * (0.5 + sun), clamp(-R.y * 3.0, 0.0, 1.0));
-  vec3 fe = f0 + (max(vec3(1.0 - uRough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-  c += env * fe * (0.35 + 0.65 * (1.0 - uRough)) * (0.35 + 0.65 * length(ind) * 0.9);
+  vec3 fe = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  c += env * fe * (0.3 + 0.7 * (1.0 - rough)) * (0.3 + 0.7 * min(1.0, length(ind) * 1.1));
+  c += f0 * flash * 0.6;
   c += uEmissive;
 #ifndef SF_VM
   c = applyFog(c, vWorld, cameraPosition);
@@ -1607,23 +1662,29 @@ void main(){
      * ================================================================ */
     // A small mesh builder: transform, colour, then boxes, tubes, lathes and bent sheets.
     function GB() {
-      const pos = [], nrm = [], uv = [], col = [], wind = [], idx = [];
+      const pos = [], nrm = [], uv = [], col = [], wind = [], idx = [], matA = [];
+      let mr = 0.7, mm = 0, ew = 0, eh = 0;
       const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), q = new THREE.Quaternion(), eu = new THREE.Euler(), p = V3(), s = V3(1, 1, 1), v = V3(), n = V3();
-      let c = [1, 1, 1], w = 0;
+      let c = [1, 1, 1], w = 0, cfn = null;
       const g = {
         count: () => pos.length / 3,
         color(r, gg, b) { c = Array.isArray(r) ? r : [r, gg, b]; return g; },
         hex(h) { const k = COL(h); c = [k.r, k.g, k.b]; return g; },
         wind(x) { w = x; return g; },
+        mat(rough, metal) { mr = rough; mm = metal || 0; return g; },
+        // A colour that depends on where the vertex is (in the part's own space, before at()): fn(x, y, z) -> [r, g, b], or null to stop.
+        shade(fn) { cfn = fn; return g; },
         at(x, y, z, ry, rx, rz, sc) { eu.set(rx || 0, ry || 0, rz || 0, "YXZ"); q.setFromEuler(eu); p.set(x, y, z); if (Array.isArray(sc)) s.set(sc[0], sc[1], sc[2]); else s.setScalar(sc === undefined ? 1 : sc); m.compose(p, q, s); nm.getNormalMatrix(m); return g; },
-        vert(x, y, z, nx, ny, nz, u, vv, ww) { v.set(x, y, z).applyMatrix4(m); n.set(nx, ny, nz).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z); nrm.push(n.x, n.y, n.z); uv.push(u, vv); col.push(c[0], c[1], c[2]); wind.push(ww === undefined ? w : ww); return pos.length / 3 - 1; },
+        vert(x, y, z, nx, ny, nz, u, vv, ww) { const cc = cfn ? cfn(x, y, z) : c; v.set(x, y, z).applyMatrix4(m); n.set(nx, ny, nz).applyMatrix3(nm).normalize(); pos.push(v.x, v.y, v.z); nrm.push(n.x, n.y, n.z); uv.push(u, vv); col.push(cc[0], cc[1], cc[2]); wind.push(ww === undefined ? w : ww); matA.push(mr, mm, ew, eh); return pos.length / 3 - 1; },
         tri(a, b, d) { idx.push(a, b, d); },
-        quad(a, b, d, e, nx, ny, nz, us, vs) { const i = g.vert(a[0], a[1], a[2], nx, ny, nz, 0, 0); g.vert(b[0], b[1], b[2], nx, ny, nz, us || 1, 0); g.vert(d[0], d[1], d[2], nx, ny, nz, us || 1, vs || 1); g.vert(e[0], e[1], e[2], nx, ny, nz, 0, vs || 1); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); },
+        // us, vs: the face's size (its uv runs 0..us, 0..vs). we, he: the same sizes again when the face's
+        // edges across u (and v) are real edges of the part, so the shader can wear them.
+        quad(a, b, d, e, nx, ny, nz, us, vs, we, he) { ew = we || 0; eh = he || 0; const i = g.vert(a[0], a[1], a[2], nx, ny, nz, 0, 0); g.vert(b[0], b[1], b[2], nx, ny, nz, us || 1, 0); g.vert(d[0], d[1], d[2], nx, ny, nz, us || 1, vs || 1); g.vert(e[0], e[1], e[2], nx, ny, nz, 0, vs || 1); idx.push(i, i + 1, i + 2, i, i + 2, i + 3); ew = 0; eh = 0; },
         box(x0, y0, z0, x1, y1, z1) {
           const X = x1 - x0, Y = y1 - y0, Z = z1 - z0;
-          g.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 1, 0, 0, Z, Y); g.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], -1, 0, 0, Z, Y);
-          g.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], 0, 1, 0, X, Z); g.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], 0, -1, 0, X, Z);
-          g.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], 0, 0, 1, X, Y); g.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], 0, 0, -1, X, Y);
+          g.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], 1, 0, 0, Z, Y, Z, Y); g.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], -1, 0, 0, Z, Y, Z, Y);
+          g.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], 0, 1, 0, X, Z, X, Z); g.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], 0, -1, 0, X, Z, X, Z);
+          g.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], 0, 0, 1, X, Y, X, Y); g.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], 0, 0, -1, X, Y, X, Y);
           return g;
         },
         // A surface of revolution around y: profile is [[radius, y], ...], bottom to top.
@@ -1637,15 +1698,19 @@ void main(){
           return g;
         },
         // A tube along points (each [x, y, z]) with one radius or one per point.
-        tube(pts, r, seg) {
+        // side (optional): a direction the rings keep to one side, for tubes that curl through the vertical.
+        tube(pts, r, seg, side) {
           const base = pos.length / 3, t = V3(), up = V3(), sd = V3(), bn = V3();
           for (let j = 0; j < pts.length; j++) {
             const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)];
-            t.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(); up.set(Math.abs(t.y) > 0.9 ? 1 : 0, Math.abs(t.y) > 0.9 ? 0 : 1, 0); sd.crossVectors(t, up).normalize(); bn.crossVectors(sd, t);
+            t.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+            if (side) { sd.set(side[0], side[1], side[2]); sd.addScaledVector(t, -sd.dot(t)).normalize(); }
+            else { up.set(Math.abs(t.y) > 0.9 ? 1 : 0, Math.abs(t.y) > 0.9 ? 0 : 1, 0); sd.crossVectors(t, up).normalize(); }
+            bn.crossVectors(sd, t);
             const rr = Array.isArray(r) ? r[j] : r;
             for (let i = 0; i <= seg; i++) { const ang = i / seg * TAU, cs = Math.cos(ang), sn = Math.sin(ang); g.vert(pts[j][0] + (sd.x * cs + bn.x * sn) * rr, pts[j][1] + (sd.y * cs + bn.y * sn) * rr, pts[j][2] + (sd.z * cs + bn.z * sn) * rr, sd.x * cs + bn.x * sn, sd.y * cs + bn.y * sn, sd.z * cs + bn.z * sn, i / seg, j); }
           }
-          for (let j = 0; j < pts.length - 1; j++) for (let i = 0; i < seg; i++) { const a = base + j * (seg + 1) + i, b = a + 1, d = a + seg + 1, e = d + 1; idx.push(a, b, d, b, e, d); }
+          for (let j = 0; j < pts.length - 1; j++) for (let i = 0; i < seg; i++) { const a = base + j * (seg + 1) + i, b = a + 1, d = a + seg + 1, e = d + 1; idx.push(a, d, b, b, d, e); }
           return g;
         },
         // A sheet: fn(u, v) -> [x, y, z, wind]; smooth normals from its own shape.
@@ -1662,17 +1727,70 @@ void main(){
           return g;
         },
         cone(r, h, seg) { return g.lathe([[r, 0], [r * 0.5, h * 0.52], [0.004, h]], seg || 10); },
+        // Cross-sections along z joined into a skin: sections = [[z, [[x, y], ...]], ...], all with the same number of points
+        // going counter-clockwise seen from +z. Flat-shaded per side unless smooth is set. Capped at both ends.
+        loft(sections, smooth) {
+          const n = sections[0][1].length, S = sections.length;
+          for (let k = 0; k < S - 1; k++) {
+            const [z0, a] = sections[k], [z1, b] = sections[k + 1];
+            for (let i = 0; i < n; i++) {
+              const j = (i + 1) % n, p0 = a[i], p1 = a[j], q0 = b[i], q1 = b[j];
+              // Outward normal of this side: the edge turned a quarter turn, tipped by the taper.
+              let ex = p1[0] - p0[0], ey = p1[1] - p0[1]; const el = Math.hypot(ex, ey) || 1; ex /= el; ey /= el;
+              let nx = ey, ny = -ex, nz = 0;
+              const taper = ((q0[0] - p0[0]) * nx + (q0[1] - p0[1]) * ny) / (z1 - z0 || 1e-6); nz = -taper;
+              const A = [p0[0], p0[1], z0], B = [p1[0], p1[1], z0], C = [q1[0], q1[1], z1], D = [q0[0], q0[1], z1];
+              if (smooth) {
+                const sn = (pts, i2) => { const pr = pts[(i2 + n - 1) % n], nx2 = pts[(i2 + 1) % n]; let tx = nx2[0] - pr[0], ty = nx2[1] - pr[1]; const tl = Math.hypot(tx, ty) || 1; return [ty / tl, -tx / tl, nz]; };
+                const na = sn(a, i), nb = sn(a, j), nc = sn(b, j), nd = sn(b, i);
+                const i0 = g.vert(A[0], A[1], A[2], na[0], na[1], na[2], i / n, z0); g.vert(B[0], B[1], B[2], nb[0], nb[1], nb[2], (i + 1) / n, z0); g.vert(C[0], C[1], C[2], nc[0], nc[1], nc[2], (i + 1) / n, z1); g.vert(D[0], D[1], D[2], nd[0], nd[1], nd[2], i / n, z1);
+                if (z1 > z0) idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3); else idx.push(i0, i0 + 2, i0 + 1, i0, i0 + 3, i0 + 2);
+              } else if (z1 > z0) g.quad(A, B, C, D, nx, ny, nz, el, Math.abs(z1 - z0), el, 0); else g.quad(B, A, D, C, nx, ny, nz, el, Math.abs(z1 - z0), el, 0);
+            }
+          }
+          const cap = (sec, dir) => { const [z, pts] = sec; let cx = 0, cy = 0; for (const q of pts) { cx += q[0] / n; cy += q[1] / n; } const c0 = g.vert(cx, cy, z, 0, 0, dir, 0.5, 0.5); const b0 = pos.length / 3; for (const q of pts) g.vert(q[0], q[1], z, 0, 0, dir, q[0], q[1]); for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (dir > 0) idx.push(c0, b0 + i, b0 + j); else idx.push(c0, b0 + j, b0 + i); } };
+          const asc = sections[S - 1][0] > sections[0][0];
+          cap(sections[0], asc ? -1 : 1); cap(sections[S - 1], asc ? 1 : -1);
+          return g;
+        },
+        // A box with its four long edges (along z) cut off, so light has an edge to catch.
+        cbox(x0, y0, z0, x1, y1, z1, ch) { const c2 = ch === undefined ? Math.min(x1 - x0, y1 - y0) * 0.18 : ch; const pr = [[x0 + c2, y0], [x1 - c2, y0], [x1, y0 + c2], [x1, y1 - c2], [x1 - c2, y1], [x0 + c2, y1], [x0, y1 - c2], [x0, y0 + c2]]; return g.loft([[z0, pr], [z1, pr]]); },
+        // A round bar along z.
+        rod(x, y, z0, z1, r, seg) { const n2 = seg || 10, pr = Array.from({ length: n2 }, (_, i) => [x + Math.cos(i / n2 * TAU) * r, y + Math.sin(i / n2 * TAU) * r]); return g.loft([[z0, pr], [z1, pr]], true); },
+        // A 2D outline (x = across, y = thickness direction) carried along a path that lies in the y-z plane.
+        sweep(path, prof) {
+          const secs = path.map((pt, k) => { const a = path[Math.max(0, k - 1)], b = path[Math.min(path.length - 1, k + 1)]; let ty = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(ty, tz) || 1; ty /= tl; tz /= tl; return { pt, ny: -tz, nz: ty }; });
+          const n = prof.length;
+          for (let k = 0; k < secs.length - 1; k++) for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n, s0 = secs[k], s1 = secs[k + 1];
+            const P = (sx, q) => [q[0], sx.pt[0] + sx.ny * q[1], sx.pt[1] + sx.nz * q[1]];
+            const A = P(s0, prof[i]), B = P(s0, prof[j]), C = P(s1, prof[j]), D = P(s1, prof[i]);
+            const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = D[0] - A[0], vy = D[1] - A[1], vz = D[2] - A[2];
+            let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz) || 1;
+            const pe = Math.hypot(prof[j][0] - prof[i][0], prof[j][1] - prof[i][1]);
+            g.quad(A, B, C, D, nx / nl, ny / nl, nz / nl, pe, 1, pe, 0);
+          }
+          return g;
+        },
         disc(r, y, seg) { const cI = g.vert(0, y, 0, 0, 1, 0, 0.5, 0.5); const b = pos.length / 3; for (let i = 0; i <= seg; i++) { const a = i / seg * TAU; g.vert(Math.cos(a) * r, y, Math.sin(a) * r, 0, 1, 0, 0.5 + Math.cos(a) * 0.5, 0.5 + Math.sin(a) * 0.5); } for (let i = 0; i < seg; i++) idx.push(cI, b + i + 1, b + i); return g; },
         build() {
           const geo = new THREE.BufferGeometry();
           geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nrm), 3));
           geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2)); geo.setAttribute("aCol", new THREE.BufferAttribute(new Float32Array(col), 3)); geo.setAttribute("aWind", new THREE.BufferAttribute(new Float32Array(wind), 1));
+          geo.setAttribute("aMat", new THREE.BufferAttribute(new Float32Array(matA), 4));
           geo.setIndex(new THREE.BufferAttribute(pos.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
           return geo;
         },
       };
       g.at(0, 0, 0);
       return g;
+    }
+    // The same shape, mirrored across x (a left hand from a right hand).
+    function mirrorX(geo) {
+      const m = geo.clone(), p = m.attributes.position.array, n = m.attributes.normal.array, ix = m.index.array;
+      for (let i = 0; i < p.length; i += 3) { p[i] = -p[i]; n[i] = -n[i]; }
+      for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
+      return m;
     }
     // Dye colours as cloth, as powder, and as light coming through cloth.
     // Indigo, saffron, madder, undyed; then the rarer ones: henna, walnut green, woad.
@@ -2103,24 +2221,6 @@ void main(){
         if (!e.alive) { c.g.rotation.x = -Math.min(1.45, e.dieT * 5); c.g.position.y += 0.15; }
       }
     }
-    const vm = { g: null, kick: 0, sway: 0 };
-    function buildViewmodel() {
-      const g = new THREE.Group();
-      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.085, 0.6), dynMaterial({ color: 0x25282b, rough: 0.35, metal: 0.9, vm: true })); gun.position.set(0, 0, -0.1);
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.13, 0.06), dynMaterial({ color: 0x4a3626, rough: 0.6, vm: true })); grip.position.set(0, -0.09, 0.1);
-      gun.frustumCulled = false; grip.frustumCulled = false; g.add(gun, grip); camera.add(g); vm.g = g;
-    }
-    function updateViewmodel(dt) {
-      const e = ents[camSlot] || null;
-      vm.g.visible = !!e && e.alive && camSlot === mySlot && !e.scoped && G.started;
-      if (!vm.g.visible) return;
-      vm.kick = damp(vm.kick, 0, 16, dt);
-      const bob = Math.sin(e.stepAcc * 3.4) * 0.006 * Math.min(1, e.speed / 4);
-      const draw = clamp01(e.drawT / 0.4), rl = e.reloadT > 0 ? Math.sin(clamp01(1 - e.reloadT / curWeapon(e).reload) * PI) : 0;
-      vm.g.position.set(0.155 + bob, -0.165 - draw * 0.25 - rl * 0.16 + Math.abs(bob) * 0.6, -0.36 + vm.kick * 0.05);
-      vm.g.rotation.set(vm.kick * 0.09 - draw * 0.7 - rl * 0.5, 0.03, 0);
-    }
-
     const fx = (() => {
       const tracers = [], puffs = [];
       const tMat = new THREE.LineBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.9, depthWrite: false });
@@ -2137,7 +2237,6 @@ void main(){
         const sx = mine ? s.ox + s.dx * 0.9 + Math.cos(e.yaw) * 0.14 : s.ox + s.dx * 0.9, sy = s.oy + s.dy * 0.9 - (mine ? 0.12 : 0.22), sz = mine ? s.oz + s.dz * 0.9 - Math.sin(e.yaw) * 0.14 : s.oz + s.dz * 0.9;
         p.setXYZ(0, sx, sy, sz); p.setXYZ(1, s.ox + s.dx * s.t, s.oy + s.dy * s.t, s.oz + s.dz * s.t); p.needsUpdate = true; tr.l.visible = true; tr.t = 0.07;
         const pf = puffs[pi++ % puffs.length]; pf.m.position.set(s.ox + s.dx * (s.t - 0.03), s.oy + s.dy * (s.t - 0.03), s.oz + s.dz * (s.t - 0.03)); pf.m.visible = true; pf.t = 0.3; pf.m.scale.setScalar(1); pf.m.material.color.set(s.victim ? 0xffe9b0 : 0xd8c9a8);
-        if (mine) vm.kick = 1;
       });
       bus.on("bomb", (d) => { if (d.st === "exploded") { boomT = 0; boom.position.set(d.x, d.y + 0.5, d.z); } });
       return {
@@ -2152,6 +2251,411 @@ void main(){
         },
       };
     })();
+
+    /* ================================================================ *
+     * THE WEAPON IN YOUR HANDS
+     * Modelled in code, part by part, in metres: the muzzle points down -z, up is +y. Each
+     * weapon is a body plus the parts that move (magazine, bolt or slide). Two gloved
+     * hands hold it. Everything is lit by the place you are standing in.
+     * ================================================================ */
+    // Blued steel reads as a dark, slightly glossy coat; bare steel is the bright metal under it.
+    const STEEL = [0.115, 0.116, 0.12], STEEL_L = [0.5, 0.5, 0.52], POLY = [0.06, 0.062, 0.067], POLY_L = [0.095, 0.097, 0.1], WOOD_R = [0.44, 0.18, 0.065], WOOD_D = [0.3, 0.17, 0.09], BRASS = [0.75, 0.55, 0.22];
+    const rr = (x0, y0, x1, y1, r, n) => { const out = [], k = n || 3; const corner = (cx, cy, a0) => { for (let i = 0; i <= k; i++) { const a = a0 + (i / k) * PI / 2; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } }; corner(x1 - r, y0 + r, -PI / 2); corner(x1 - r, y1 - r, 0); corner(x0 + r, y1 - r, PI / 2); corner(x0 + r, y0 + r, PI); return out; };
+    const scaleP = (p, sx, sy, ox, oy) => p.map(q => [q[0] * sx + (ox || 0), q[1] * sy + (oy || 0)]);
+    const vmMat = () => dynMaterial({ vcol: true, vmat: true, vm: true });
+
+    // A right hand in a glove: wrist at the origin, fingers along -z, palm facing -y, thumb towards -x.
+    // o.curl = how far the three joints of the fingers bend towards the palm, o.per = that, scaled per finger
+    // (index first), o.thumb = [wrap, lift], o.arm = which way the forearm leaves the wrist.
+    function handGeometry(glove, cuff, o) {
+      const g = GB(), trim = [glove[0] * 0.45, glove[1] * 0.45, glove[2] * 0.45], palmC = [glove[0] * 0.7, glove[1] * 0.7, glove[2] * 0.7];
+      const curl = o.curl || [1, 1.2, 0.7], per = o.per || [1, 1, 1, 1], T = o.thumb || [0.5, 0.3];
+      const R = (x0, y0, x1, y1, r) => rr(x0, y0, x1, y1, r, 3);
+      // Leather on the back, darker suede on the palm.
+      const twoTone = (x, y) => { const k = clamp01((y + 0.006) / 0.012); return [lerp(palmC[0], glove[0], k), lerp(palmC[1], glove[1], k), lerp(palmC[2], glove[2], k)]; };
+      g.mat(0.6, 0).shade(twoTone);
+      g.loft([[0.01, R(-0.027, -0.021, 0.027, 0.019, 0.017)], [-0.02, R(-0.035, -0.02, 0.034, 0.016, 0.014)], [-0.05, R(-0.041, -0.018, 0.041, 0.014, 0.012)], [-0.08, R(-0.043, -0.015, 0.043, 0.013, 0.011)], [-0.098, R(-0.042, -0.011, 0.042, 0.011, 0.009)]], true);
+      g.shade(null).color(palmC);
+      // The ball of the thumb.
+      g.tube([[-0.012, -0.012, -0.004], [-0.022, -0.015, -0.022], [-0.03, -0.014, -0.044], [-0.032, -0.01, -0.058]], [0.012, 0.0175, 0.0155, 0.008], 8);
+      // A padded panel on the back, a guard over the knuckles, a strap at the wrist: what makes it a glove.
+      g.color(trim).mat(0.45, 0);
+      g.cbox(-0.027, 0.0118, -0.074, 0.027, 0.0185, -0.03, 0.0035);
+      g.cbox(-0.04, 0.0085, -0.103, 0.04, 0.0165, -0.086, 0.004);
+      g.loft([[-0.003, R(-0.0305, -0.0228, 0.0305, 0.0208, 0.0175)], [-0.024, R(-0.0375, -0.0222, 0.0365, 0.0182, 0.0145)]], true);
+      g.color(cuff[0] * 0.5, cuff[1] * 0.5, cuff[2] * 0.5).mat(0.4, 0.3).cbox(-0.009, 0.018, -0.023, 0.009, 0.021, -0.007, 0.0012);
+      g.color(glove).mat(0.6, 0);
+      const F = [[-0.0315, 0.072, 0.0113], [-0.0105, 0.082, 0.0117], [0.0105, 0.077, 0.0111], [0.031, 0.06, 0.0099]];
+      F.forEach(([bx, len, rad], fi) => {
+        const k = per[fi], seg = [len * 0.45, len * 0.3, len * 0.25], bend = [curl[0] * k, curl[1] * k, curl[2] * k], pts = [], rs = [];
+        let x = bx, y = -0.0005, z = -0.088, a = 0;
+        pts.push([x, y, z + 0.016]); rs.push(rad * 0.98);
+        pts.push([x, y, z]); rs.push(rad * 1.1);
+        for (let s2 = 0; s2 < 3; s2++) for (let i = 1; i <= 3; i++) {
+          a += bend[s2] * (i === 1 ? 0.6 : i === 2 ? 0.3 : 0.1);                // the bend sits at the joint
+          y -= Math.sin(a) * seg[s2] / 3; z -= Math.cos(a) * seg[s2] / 3; x += (o.spread || 0) * (fi - 1.5) * 0.0011;
+          pts.push([x, y, z]); rs.push(rad * (1 - 0.07 * s2) * (i === 3 && s2 < 2 ? 1.07 : 0.96));
+        }
+        y -= Math.sin(a) * rad * 0.55; z -= Math.cos(a) * rad * 0.55; pts.push([x, y, z]); rs.push(rad * 0.6);
+        y -= Math.sin(a) * rad * 0.28; z -= Math.cos(a) * rad * 0.28; pts.push([x, y, z]); rs.push(rad * 0.06);
+        g.tube(pts, rs, 8, [1, 0, 0]);
+      });
+      { // The thumb leaves the palm sideways and forwards, then wraps.
+        const pts = [], rs = [], segs = [0.038, 0.031, 0.025];
+        let x = -0.03, y = -0.011, z = -0.03, yaw = 1.0 - T[0] * 0.25, pit = -0.1 + T[1] * 0.5;
+        pts.push([x + 0.013, y + 0.002, z + 0.016]); rs.push(0.015);
+        pts.push([x, y, z]); rs.push(0.0155);
+        for (let s2 = 0; s2 < 3; s2++) for (let i = 1; i <= 2; i++) {
+          if (s2 > 0 || i > 1) { yaw -= T[0] * 0.28; pit += T[1] * 0.16; }
+          const l = segs[s2] / 2; x -= Math.sin(yaw) * Math.cos(pit) * l; z -= Math.cos(yaw) * Math.cos(pit) * l; y -= Math.sin(pit) * l;
+          pts.push([x, y, z]); rs.push((0.0138 - 0.0012 * (s2 * 2 + i)) * (i === 2 && s2 < 2 ? 1.06 : 1));
+        }
+        x -= Math.sin(yaw) * 0.006; z -= Math.cos(yaw) * 0.006; pts.push([x, y, z]); rs.push(0.0045);
+        g.tube(pts, rs, 8, [0, 1, 0]);
+      }
+      // Sleeve: it leaves the wrist the way the forearm goes, with a few folds where it bunches.
+      const al = Math.hypot(o.arm[0], o.arm[1], o.arm[2]), ax = o.arm[0] / al, ay = o.arm[1] / al, az = o.arm[2] / al;
+      const P = [[0, 0, -0.006]]; let px = 0, py = 0, pz = -0.006;
+      const stepTo = (k, len) => { const dx = ax * k, dy = ay * k, dz = (1 - k) + az * k, dl = Math.hypot(dx, dy, dz); px += dx / dl * len; py += dy / dl * len; pz += dz / dl * len; P.push([px, py, pz]); };
+      stepTo(0, 0.014); stepTo(0.2, 0.014); stepTo(0.55, 0.016); stepTo(0.85, 0.018); stepTo(1, 0.03); stepTo(1, 0.05); stepTo(1, 0.08); stepTo(1, 0.12); stepTo(1, 0.16);
+      // The glove's cuff runs up under the sleeve; the sleeve ends in a hem that stands a little proud.
+      g.color(glove[0] * 0.9, glove[1] * 0.9, glove[2] * 0.9).mat(0.62, 0).tube(P.slice(0, 5), [0.0272, 0.0286, 0.0296, 0.03, 0.03], 12);
+      g.color(cuff[0] * 0.78, cuff[1] * 0.78, cuff[2] * 0.78).mat(0.9, -2).tube([P[2], P[3]], [0.0343, 0.0352], 12);
+      g.color(cuff).mat(0.92, -2).tube(P.slice(2), [0.0335, 0.0344, 0.0332, 0.036, 0.0352, 0.039, 0.043, 0.047], 14);
+      return g.build();
+    }
+
+    /* ---- the weapons ---- */
+    // Each returns { body, parts: { mag, bolt }, muzzle, port, poses }.
+    const GUNS = {
+      // The Raiders' rifle: stamped steel and red laminate, a curved magazine, a muzzle that climbs.
+      kestrel() {
+        const b = GB(), mag = GB(), bolt = GB();
+        b.color(STEEL).mat(0.44, 0.3);
+        const lower = [[-0.0185, -0.012], [0.0185, -0.012], [0.0185, 0.041], [-0.0185, 0.041]];
+        b.loft([[0.082, scaleP(lower, 0.94, 0.9, 0, 0.002)], [0.07, lower], [-0.205, lower], [-0.218, scaleP(lower, 0.96, 0.98)]]);
+        // The top cover is its own pressing: a hair narrower, rounder, a little brighter where hands polish it.
+        const cover = [[-0.0178, 0.0405], [0.0178, 0.0405], [0.0178, 0.05], [0.015, 0.0605], [0.0085, 0.0672], [0, 0.069], [-0.0085, 0.0672], [-0.015, 0.0605], [-0.0178, 0.05]];
+        b.color(STEEL[0] * 1.12, STEEL[1] * 1.12, STEEL[2] * 1.12).mat(0.36, 0.3).loft([[0.078, scaleP(cover, 0.9, 0.97, 0, 0.001)], [0.066, cover], [-0.196, cover], [-0.2, scaleP(cover, 0.97, 0.99)]], true);
+        for (const z of [0.03, -0.035, -0.1, -0.165]) b.loft([[z + 0.0035, scaleP(cover, 1.0, 1.0)], [z + 0.002, scaleP(cover, 1.045, 1.018, 0, -0.0008)], [z - 0.002, scaleP(cover, 1.045, 1.018, 0, -0.0008)], [z - 0.0035, scaleP(cover, 1.0, 1.0)]], true);   // pressed ribs
+        b.color(STEEL).mat(0.44, 0.3);
+        b.cbox(-0.0215, 0.012, -0.165, -0.0183, 0.028, -0.02, 0.0012);                                                         // the side rail for an optic
+        b.cbox(-0.0205, 0.016, -0.15, -0.0183, 0.024, -0.035, 0.0006);
+        // Rivets: three at the front trunnion, two at the back.
+        b.color(STEEL[0] * 1.3, STEEL[1] * 1.3, STEEL[2] * 1.3).mat(0.34, 0.5);
+        for (const sx of [-1, 1]) for (const [y, z] of [[0.03, -0.195], [0.006, -0.195], [0.018, -0.178], [0.028, 0.052], [0.004, 0.052], [-0.004, -0.085], [-0.004, -0.012]])
+          b.at(sx * 0.0185, y, z, 0, 0, sx < 0 ? PI / 2 : -PI / 2).lathe([[0.0026, 0], [0.0022, 0.0007], [0.0012, 0.0011], [0, 0.0012]], 8).at(0, 0, 0);
+        b.color(0.02, 0.02, 0.022).mat(0.7, 0).cbox(0.0182, 0.03, -0.135, 0.0196, 0.05, -0.058, 0.0005);                       // ejection port
+        b.color(STEEL_L).mat(0.36, 1).cbox(0.0186, 0.006, -0.05, 0.0206, 0.018, 0.058, 0.001); b.cbox(0.0186, 0.004, -0.075, 0.0226, 0.014, -0.05, 0.001);   // selector
+        // Rear sight: a block on the trunnion, a leaf that lies along it, a notch plate at its back.
+        b.color(STEEL).mat(0.42, 0.3);
+        b.loft([[-0.2, [[-0.0125, 0.041], [0.0125, 0.041], [0.0125, 0.066], [0.0075, 0.073], [-0.0075, 0.073], [-0.0125, 0.066]]], [-0.262, [[-0.0125, 0.041], [0.0125, 0.041], [0.0125, 0.058], [0.0075, 0.064], [-0.0075, 0.064], [-0.0125, 0.058]]]]);
+        b.at(0, 0.0665, -0.258, 0, -0.13, 0).cbox(-0.0058, 0, 0, 0.0058, 0.0034, 0.058, 0.0008).cbox(-0.0075, 0.0005, 0.02, 0.0075, 0.0052, 0.03, 0.0008);
+        b.cbox(-0.0058, 0.0034, 0.052, -0.0016, 0.0105, 0.058, 0.0006).cbox(0.0016, 0.0034, 0.052, 0.0058, 0.0105, 0.058, 0.0006).at(0, 0, 0);
+        // Stock, grip and handguards in laminate.
+        b.color(WOOD_R).mat(0.42, -1);
+        b.loft([[0.082, rr(-0.017, -0.004, 0.017, 0.046, 0.008, 3)], [0.16, rr(-0.018, -0.03, 0.018, 0.043, 0.009, 3)], [0.3, rr(-0.019, -0.074, 0.019, 0.036, 0.009, 3)], [0.335, rr(-0.019, -0.08, 0.019, 0.034, 0.008, 3)]], true);
+        b.color(STEEL).mat(0.5, 0.3).loft([[0.335, rr(-0.0195, -0.081, 0.0195, 0.035, 0.008, 3)], [0.342, rr(-0.0195, -0.081, 0.0195, 0.035, 0.008, 3)]], true);   // butt plate
+        b.color(WOOD_R).mat(0.42, -1);
+        b.at(0, -0.012, 0.022, 0, 1.2 - PI, 0).loft([[0, rr(-0.014, -0.02, 0.014, 0.02, 0.008, 3)], [-0.05, rr(-0.0155, -0.023, 0.0155, 0.021, 0.009, 3)], [-0.098, rr(-0.0165, -0.025, 0.0165, 0.023, 0.009, 3)], [-0.104, rr(-0.015, -0.023, 0.015, 0.021, 0.008, 3)]], true).at(0, 0, 0);
+        b.loft([[-0.218, rr(-0.021, -0.03, 0.021, 0.014, 0.01, 3)], [-0.3, rr(-0.0225, -0.033, 0.0225, 0.014, 0.011, 3)], [-0.415, rr(-0.02, -0.028, 0.02, 0.014, 0.01, 3)], [-0.428, rr(-0.018, -0.025, 0.018, 0.013, 0.009, 3)]], true);
+        b.loft([[-0.222, [[-0.017, 0.016], [0.017, 0.016], [0.017, 0.034], [0.012, 0.047], [0, 0.052], [-0.012, 0.047], [-0.017, 0.034]]], [-0.4, [[-0.0155, 0.016], [0.0155, 0.016], [0.0155, 0.033], [0.011, 0.045], [0, 0.05], [-0.011, 0.045], [-0.0155, 0.033]]]], true);
+        b.color(0.015, 0.012, 0.01).mat(0.9, 0);
+        for (const sx of [-1, 1]) for (const z of [-0.265, -0.305, -0.345]) b.cbox(sx * 0.0162 - 0.0006, 0.031, z - 0.012, sx * 0.0162 + 0.0006, 0.0345, z + 0.012, 0.0004);   // vents in the upper guard
+        // Barrel, gas system, front sight, muzzle.
+        b.color(STEEL).mat(0.38, 0.3);
+        b.rod(0, 0.012, -0.2, -0.44, 0.0105, 10); b.rod(0, 0.012, -0.44, -0.665, 0.0082, 10); b.rod(0, 0.038, -0.4, -0.455, 0.0085, 8);
+        b.cbox(-0.012, 0.0, -0.475, 0.012, 0.05, -0.44, 0.003);                                                                    // gas block
+        b.rod(0, -0.008, -0.43, -0.655, 0.0032, 6);                                                                                // cleaning rod
+        b.cbox(-0.011, 0.0, -0.632, 0.011, 0.026, -0.6, 0.003); b.cbox(-0.0045, 0.024, -0.628, 0.0045, 0.062, -0.606, 0.001);
+        b.cbox(-0.011, 0.058, -0.63, -0.0075, 0.082, -0.604, 0.001); b.cbox(0.0075, 0.058, -0.63, 0.011, 0.082, -0.604, 0.001); b.rod(0, 0.066, -0.612, -0.622, 0.0018, 6);   // sight ears and post
+        b.rod(0, 0.012, -0.665, -0.7, 0.011, 10); b.color(0.01, 0.01, 0.01).mat(0.9, 0).rod(0, 0.012, -0.699, -0.7015, 0.0062, 8);
+        // Trigger and guard.
+        b.color(STEEL).mat(0.45, 0.3);
+        b.sweep([[-0.012, -0.055], [-0.05, -0.052], [-0.054, -0.02], [-0.05, 0.012], [-0.03, 0.028], [-0.012, 0.03]], [[-0.008, -0.0012], [0.008, -0.0012], [0.008, 0.0012], [-0.008, 0.0012]]);
+        b.sweep([[-0.012, -0.006], [-0.028, -0.002], [-0.04, -0.008]], [[-0.003, -0.003], [0.003, -0.003], [0.003, 0.003], [-0.003, 0.003]]);
+        // Magazine: a ribbed, curved box that rocks in.
+        mag.color(0.09, 0.095, 0.1).mat(0.46, 0.3);
+        { const path = [], R = 0.34; for (let i = 0; i <= 9; i++) { const a = i / 9 * 0.62; path.push([-0.012 - Math.sin(a) * R + (1 - Math.cos(a)) * 0.0, -0.092 - (1 - Math.cos(a)) * R * 0.9 - Math.sin(a) * 0.0]); }
+          const pts = path.map((q, i) => [q[0] * 1.0, q[1]]);
+          const pr = [[-0.0135, -0.034], [0.0135, -0.034], [0.0155, -0.03], [0.0155, 0.03], [0.0135, 0.034], [-0.0135, 0.034], [-0.0155, 0.03], [-0.0155, -0.03]];
+          mag.sweep(pts, pr);
+          mag.color(0.13, 0.135, 0.14).mat(0.4, 0.3);
+          for (const k of [2, 4, 6]) { const q = pts[k]; mag.at(0, q[0], q[1], 0, (k / 9) * 0.62, 0).cbox(-0.0165, -0.004, -0.036, 0.0165, 0.004, 0.036, 0.001).at(0, 0, 0); }
+          const e = pts[9]; mag.at(0, e[0], e[1], 0, 0.62, 0).color(0.07, 0.075, 0.08).cbox(-0.017, -0.006, -0.037, 0.017, 0.002, 0.037, 0.002).at(0, 0, 0);
+        }
+        // Bolt carrier with its handle on the right.
+        bolt.color(STEEL_L).mat(0.3, 1).cbox(0.005, 0.03, -0.135, 0.0188, 0.048, -0.06, 0.002); 
+        bolt.at(0.0188, 0.038, -0.108, PI / 2, 0, 0).rod(0, 0, 0, 0.022, 0.0045, 8).at(0, 0, 0);
+        return { body: b, mag, bolt, muzzle: [0, 0.012, -0.72], port: [0.03, 0.04, -0.1], boltTravel: 0.075,
+          pose: { pos: [0.07, -0.128, -0.2], rot: [0.03, 0.075, 0.03] }, grip: [-0.012, 0.022, 1.2], support: ["guard", 0, -0.032, -0.31], magAt: [0, -0.215, -0.15] };
+      },
+      // The Wardens' rifle: aluminium and polymer, a flat top, a round handguard.
+      halberd() {
+        const b = GB(), mag = GB(), bolt = GB();
+        b.color(0.09, 0.093, 0.098).mat(0.5, 0.3);
+        const up = [[-0.018, 0.012], [0.018, 0.012], [0.02, 0.022], [0.02, 0.05], [0.014, 0.062], [-0.014, 0.062], [-0.02, 0.05], [-0.02, 0.022]];
+        b.loft([[0.085, up], [-0.13, up], [-0.14, scaleP(up, 0.9, 0.92, 0, 0.002)]]);
+        const lo = [[-0.017, -0.022], [0.017, -0.022], [0.019, -0.012], [0.019, 0.014], [-0.019, 0.014], [-0.019, -0.012]];
+        b.loft([[0.085, lo], [-0.05, lo], [-0.06, [[-0.016, -0.06], [0.016, -0.06], [0.018, -0.05], [0.018, 0.014], [-0.018, 0.014], [-0.018, -0.05]]], [-0.125, [[-0.016, -0.06], [0.016, -0.06], [0.018, -0.05], [0.018, 0.014], [-0.018, 0.014], [-0.018, -0.05]]], [-0.132, lo]]);
+        for (let z = 0.07; z > -0.125; z -= 0.011) b.cbox(-0.0105, 0.062, z - 0.003, 0.0105, 0.0685, z + 0.003, 0.0012);                // rail
+        b.color(0.02, 0.02, 0.022).mat(0.6, 0).cbox(0.0196, 0.03, -0.09, 0.0208, 0.046, -0.02, 0.0005);                                // port cover
+        b.color(STEEL_L).mat(0.4, 1).rod(0.022, 0.024, 0.01, 0.02, 0.006, 8);                                                           // forward assist
+        b.color(0.09, 0.093, 0.098).mat(0.5, 0.3).rod(0, 0.04, 0.085, 0.2, 0.014, 10);                                                  // buffer tube
+        b.color(POLY).mat(0.62, 0);
+        b.loft([[0.14, rr(-0.019, -0.03, 0.019, 0.056, 0.008, 3)], [0.24, rr(-0.02, -0.062, 0.02, 0.056, 0.008, 3)], [0.3, rr(-0.02, -0.078, 0.02, 0.054, 0.008, 3)], [0.308, rr(-0.019, -0.076, 0.019, 0.05, 0.007, 3)]], true);
+        b.at(0, -0.02, 0.04, 0, 1.25 - PI, 0).loft([[0, rr(-0.014, -0.02, 0.014, 0.019, 0.008, 3)], [-0.06, rr(-0.0155, -0.022, 0.0155, 0.02, 0.008, 3)], [-0.098, rr(-0.016, -0.022, 0.016, 0.021, 0.008, 3)]], true).at(0, 0, 0);
+        // Handguard: a ribbed tube.
+        b.color(POLY_L).mat(0.6, 0);
+        b.rod(0, 0.03, -0.14, -0.15, 0.03, 12);
+        for (let i = 0; i < 9; i++) b.rod(0, 0.03, -0.152 - i * 0.027, -0.175 - i * 0.027, 0.0275 - (i % 2) * 0.0018, 12);
+        b.color(STEEL).mat(0.4, 0.3);
+        b.rod(0, 0.03, -0.395, -0.54, 0.0085, 10); b.rod(0, 0.03, -0.54, -0.59, 0.011, 10); b.color(0.01, 0.01, 0.01).mat(0.9, 0).rod(0, 0.03, -0.589, -0.5915, 0.0058, 8);
+        b.color(0.085, 0.088, 0.093).mat(0.5, 0.3);
+        b.loft([[-0.42, [[-0.01, 0.03], [0.01, 0.03], [0.004, 0.092], [-0.004, 0.092]]], [-0.45, [[-0.01, 0.03], [0.01, 0.03], [0.004, 0.092], [-0.004, 0.092]]]]); b.rod(0, 0.098, -0.431, -0.439, 0.0018, 6);
+        b.cbox(-0.012, 0.0685, 0.03, 0.012, 0.076, 0.072, 0.002); b.cbox(-0.011, 0.076, 0.058, -0.007, 0.096, 0.066, 0.001); b.cbox(0.007, 0.076, 0.058, 0.011, 0.096, 0.066, 0.001); b.cbox(-0.008, 0.086, 0.058, 0.008, 0.096, 0.066, 0.001);
+        b.color(STEEL).mat(0.45, 0.3);
+        b.sweep([[-0.022, -0.045], [-0.055, -0.044], [-0.058, 0.0], [-0.04, 0.03], [-0.022, 0.032]], [[-0.007, -0.0012], [0.007, -0.0012], [0.007, 0.0012], [-0.007, 0.0012]]);
+        b.sweep([[-0.022, -0.004], [-0.036, -0.002], [-0.046, -0.01]], [[-0.003, -0.003], [0.003, -0.003], [0.003, 0.003], [-0.003, 0.003]]);
+        mag.color(0.1, 0.105, 0.11).mat(0.5, 0.3);
+        { const pts = []; for (let i = 0; i <= 7; i++) { const a = i / 7 * 0.2; pts.push([-0.06 - Math.sin(a) * 0.55 * 0 - i * 0.0215, -0.092 - (1 - Math.cos(a)) * 0.55]); }
+          mag.sweep(pts, [[-0.0115, -0.03], [0.0115, -0.03], [0.0125, -0.027], [0.0125, 0.027], [0.0115, 0.03], [-0.0115, 0.03], [-0.0125, 0.027], [-0.0125, -0.027]]);
+          const e = pts[7]; mag.at(0, e[0], e[1], 0, 0.2, 0).color(0.06, 0.063, 0.068).cbox(-0.014, -0.006, -0.033, 0.014, 0.002, 0.033, 0.002).at(0, 0, 0); }
+        bolt.color(STEEL_L).mat(0.3, 1).cbox(0.012, 0.03, -0.09, 0.0196, 0.046, -0.02, 0.001); bolt.color(0.08, 0.083, 0.088).mat(0.5, 0.3).cbox(-0.014, 0.05, 0.075, 0.014, 0.06, 0.1, 0.003);
+        return { body: b, mag, bolt, muzzle: [0, 0.03, -0.61], port: [0.03, 0.04, -0.05], boltTravel: 0.06,
+          pose: { pos: [0.07, -0.14, -0.21], rot: [0.03, 0.075, 0.03] }, grip: [-0.02, 0.04, 1.25], support: ["guard", 0, -0.002, -0.27], magAt: [0, -0.215, -0.1] };
+      },
+      // The sidearm: polymer frame, steel slide.
+      pistol(heavy) {
+        const b = GB(), mag = GB(), bolt = GB(), L = heavy ? 1.28 : 1, W = heavy ? 1.2 : 1;
+        b.color(POLY).mat(0.6, 0);
+        b.loft([[0.03, rr(-0.0135 * W, -0.012, 0.0135 * W, 0.016, 0.004, 2)], [-0.13 * L, rr(-0.0135 * W, -0.01, 0.0135 * W, 0.016, 0.004, 2)], [-0.14 * L, rr(-0.012 * W, -0.006, 0.012 * W, 0.016, 0.003, 2)]], true);
+        b.at(0, -0.008, 0.012, 0, 1.36 - PI, 0).loft([[0.004, rr(-0.014 * W, -0.024, 0.014 * W, 0.02, 0.008, 3)], [-0.06, rr(-0.0148 * W, -0.026, 0.0148 * W, 0.021, 0.009, 3)], [-0.108, rr(-0.015 * W, -0.027, 0.015 * W, 0.022, 0.009, 3)]], true).at(0, 0, 0);
+        b.color(STEEL).mat(0.45, 0.3);
+        b.sweep([[-0.012, -0.05], [-0.044, -0.05], [-0.05, -0.026], [-0.046, -0.004], [-0.012, -0.002]], [[-0.006, -0.0014], [0.006, -0.0014], [0.006, 0.0014], [-0.006, 0.0014]]);
+        b.sweep([[-0.012, -0.012], [-0.024, -0.008], [-0.034, -0.014]], [[-0.003, -0.003], [0.003, -0.003], [0.003, 0.003], [-0.003, 0.003]]);
+        // The slide, with its serrations and sights, is the part that moves.
+        bolt.color(heavy ? [0.42, 0.43, 0.45] : STEEL).mat(heavy ? 0.28 : 0.38, heavy ? 1.0 : 0.3);
+        const sl = heavy ? [[-0.015, 0.016], [0.015, 0.016], [0.015, 0.03], [0.008, 0.05], [-0.008, 0.05], [-0.015, 0.03]] : [[-0.0138, 0.016], [0.0138, 0.016], [0.0138, 0.04], [0.011, 0.045], [-0.011, 0.045], [-0.0138, 0.04]];
+        bolt.loft([[0.04, sl], [-0.132 * L, sl], [-0.14 * L, scaleP(sl, 0.92, 0.96, 0, 0.001)]]);
+        for (let z = 0.03; z > -0.012; z -= 0.007) bolt.cbox(-0.0146 * W, 0.022, z - 0.0018, 0.0146 * W, 0.04, z + 0.0018, 0.0006);
+        bolt.cbox(-0.006, heavy ? 0.05 : 0.045, 0.022, 0.006, heavy ? 0.057 : 0.052, 0.034, 0.001); bolt.cbox(-0.002, heavy ? 0.05 : 0.045, -0.128 * L, 0.002, heavy ? 0.056 : 0.051, -0.118 * L, 0.0006);
+        bolt.color(0.01, 0.01, 0.01).mat(0.9, 0).rod(0, heavy ? 0.03 : 0.032, -0.14 * L + 0.001, -0.14 * L - 0.0012, heavy ? 0.0068 : 0.0052, 8);
+        b.color(STEEL_L).mat(0.3, 1).rod(0, heavy ? 0.03 : 0.032, -0.02, -0.139 * L, heavy ? 0.0085 : 0.0068, 8);
+        mag.color(0.08, 0.083, 0.088).mat(0.45, 0.3).at(0, -0.008, 0.012, 0, 1.36 - PI, 0).cbox(-0.0105 * W, -0.016, -0.112, 0.0105 * W, 0.012, 0.0, 0.002).color(0.05, 0.052, 0.056).cbox(-0.014 * W, -0.022, -0.118, 0.014 * W, 0.018, -0.108, 0.003).at(0, 0, 0);
+        return { body: b, mag, bolt, muzzle: [0, heavy ? 0.03 : 0.032, -0.15 * L], port: [0.018, 0.04, -0.03], boltTravel: 0.045, slide: true,
+          pose: { pos: [0.05, -0.12, -0.5], rot: [0.02, 0.07, 0.02] }, grip: [-0.008, 0.012, 1.36], support: ["support"], magAt: [0, -0.125, 0.036] };
+      },
+      hammer() { return GUNS.pistol(true); },
+      // The SMG: short, boxy, a long straight magazine ahead of the grip.
+      wasp() {
+        const b = GB(), mag = GB(), bolt = GB();
+        b.color(0.085, 0.088, 0.094).mat(0.5, 0.3);
+        b.loft([[0.1, rr(-0.019, -0.01, 0.019, 0.056, 0.006, 2)], [-0.2, rr(-0.019, -0.01, 0.019, 0.056, 0.006, 2)], [-0.215, rr(-0.016, -0.004, 0.016, 0.05, 0.005, 2)]], true);
+        for (let z = 0.08; z > -0.19; z -= 0.012) b.cbox(-0.01, 0.056, z - 0.003, 0.01, 0.062, z + 0.003, 0.001);
+        b.color(POLY).mat(0.62, 0);
+        b.at(0, -0.01, 0.05, 0, 1.3 - PI, 0).loft([[0, rr(-0.014, -0.02, 0.014, 0.019, 0.008, 3)], [-0.095, rr(-0.0155, -0.022, 0.0155, 0.021, 0.008, 3)]], true).at(0, 0, 0);
+        b.at(0, -0.01, -0.16, 0, 1.5 - PI, 0).loft([[0, rr(-0.013, -0.016, 0.013, 0.016, 0.007, 3)], [-0.08, rr(-0.014, -0.017, 0.014, 0.017, 0.007, 3)]], true).at(0, 0, 0);
+        b.loft([[0.1, rr(-0.016, 0.0, 0.016, 0.05, 0.005, 2)], [0.13, rr(-0.014, 0.004, 0.014, 0.046, 0.005, 2)]], true);
+        b.color(STEEL).mat(0.4, 0.3).rod(0, 0.026, -0.2, -0.3, 0.0125, 10); b.rod(0, 0.026, -0.3, -0.33, 0.009, 10); b.color(0.01, 0.01, 0.01).mat(0.9, 0).rod(0, 0.026, -0.329, -0.3315, 0.0052, 8);
+        b.color(0.085, 0.088, 0.094).mat(0.5, 0.3).cbox(-0.004, 0.062, -0.185, 0.004, 0.084, -0.17, 0.001); b.cbox(-0.011, 0.062, 0.06, 0.011, 0.07, 0.085, 0.002); b.cbox(-0.011, 0.07, 0.07, -0.007, 0.086, 0.08, 0.001); b.cbox(0.007, 0.07, 0.07, 0.011, 0.086, 0.08, 0.001);
+        b.color(0.02, 0.02, 0.022).mat(0.6, 0).cbox(0.0186, 0.026, -0.1, 0.0198, 0.044, -0.03, 0.0005);
+        b.color(STEEL).mat(0.45, 0.3).sweep([[-0.01, -0.02], [-0.045, -0.02], [-0.05, 0.02], [-0.03, 0.045], [-0.01, 0.045]], [[-0.007, -0.0012], [0.007, -0.0012], [0.007, 0.0012], [-0.007, 0.0012]]);
+        mag.color(0.09, 0.093, 0.098).mat(0.5, 0.3).cbox(-0.0115, -0.2, -0.105, 0.0115, -0.01, -0.062, 0.002).color(0.06, 0.063, 0.068).cbox(-0.014, -0.208, -0.108, 0.014, -0.198, -0.059, 0.002);
+        bolt.color(STEEL_L).mat(0.3, 1).cbox(0.012, 0.028, -0.1, 0.0186, 0.042, -0.03, 0.001); bolt.rod(0.026, 0.035, -0.07, -0.055, 0.0048, 8);
+        return { body: b, mag, bolt, muzzle: [0, 0.026, -0.345], port: [0.03, 0.036, -0.06], boltTravel: 0.05,
+          pose: { pos: [0.066, -0.13, -0.26], rot: [0.03, 0.07, 0.03] }, grip: [-0.01, 0.05, 1.3], support: ["fore", -0.01, -0.16, 1.5], magAt: [0, -0.208, -0.083] };
+      },
+      // The bolt rifle: a long barrel, a scope, a green stock.
+      longbow() {
+        const b = GB(), mag = GB(), bolt = GB();
+        b.color(0.2, 0.25, 0.16).mat(0.6, 0);
+        b.loft([[0.36, rr(-0.02, -0.085, 0.02, 0.03, 0.009, 3)], [0.22, rr(-0.02, -0.06, 0.02, 0.036, 0.009, 3)], [0.09, rr(-0.019, -0.03, 0.019, 0.02, 0.009, 3)], [-0.1, rr(-0.024, -0.036, 0.024, 0.016, 0.01, 3)], [-0.4, rr(-0.022, -0.032, 0.022, 0.012, 0.01, 3)], [-0.42, rr(-0.018, -0.026, 0.018, 0.01, 0.008, 3)]], true);
+        b.loft([[0.36, rr(-0.02, 0.03, 0.02, 0.056, 0.008, 3)], [0.24, rr(-0.02, 0.036, 0.02, 0.058, 0.008, 3)], [0.2, rr(-0.018, 0.036, 0.018, 0.04, 0.002, 3)]], true);   // cheek piece
+        b.at(0, -0.03, 0.07, 0, 1.25 - PI, 0).loft([[0, rr(-0.015, -0.02, 0.015, 0.02, 0.008, 3)], [-0.1, rr(-0.016, -0.022, 0.016, 0.022, 0.008, 3)]], true).at(0, 0, 0);
+        b.color(STEEL).mat(0.36, 0.3);
+        b.rod(0, 0.03, 0.12, -0.14, 0.0165, 12); b.rod(0, 0.03, -0.14, -0.78, 0.0105, 10); b.rod(0, 0.03, -0.78, -0.85, 0.014, 10);
+        for (let i = 0; i < 4; i++) b.color(0.01, 0.01, 0.01).mat(0.9, 0).cbox(-0.0145, 0.026, -0.795 - i * 0.012, 0.0145, 0.034, -0.789 - i * 0.012, 0.001);
+        b.color(0.01, 0.01, 0.01).mat(0.9, 0).rod(0, 0.03, -0.849, -0.8515, 0.007, 8);
+        // Scope.
+        b.color(0.05, 0.052, 0.056).mat(0.4, 0.3);
+        b.rod(0, 0.088, 0.11, 0.02, 0.019, 12); b.rod(0, 0.088, 0.02, -0.16, 0.0135, 12); b.rod(0, 0.088, -0.16, -0.25, 0.022, 12); b.rod(0, 0.088, 0.115, 0.11, 0.021, 12);
+        b.rod(0, 0.112, -0.06, -0.085, 0.009, 8); b.at(0.014, 0.088, -0.0725, PI / 2, 0, 0).rod(0, 0, 0, 0.022, 0.009, 8).at(0, 0, 0);
+        b.cbox(-0.008, 0.045, -0.02, 0.008, 0.078, 0.0, 0.002); b.cbox(-0.008, 0.045, -0.15, 0.008, 0.078, -0.13, 0.002);
+        b.color(0.1, 0.16, 0.3).mat(0.08, 1).rod(0, 0.088, 0.116, 0.1175, 0.0165, 12); b.rod(0, 0.088, -0.25, -0.2515, 0.019, 12);
+        mag.color(0.06, 0.063, 0.068).mat(0.5, 0.3).cbox(-0.012, -0.075, -0.06, 0.012, -0.03, 0.005, 0.002);
+        bolt.color(STEEL_L).mat(0.26, 1).rod(0, 0.03, 0.12, 0.135, 0.012, 10); bolt.at(0.012, 0.03, 0.1, PI / 2, 0.5, 0).rod(0, 0, 0, 0.045, 0.0045, 8).at(0, 0, 0); bolt.at(0.05, 0.008, 0.1).lathe([[0.002, -0.011], [0.009, -0.006], [0.011, 0], [0.009, 0.006], [0.002, 0.011]], 8).at(0, 0, 0);
+        return { body: b, mag, bolt, muzzle: [0, 0.03, -0.87], port: [0.03, 0.04, 0.02], boltTravel: 0.07, manual: true,
+          pose: { pos: [0.072, -0.14, -0.17], rot: [0.03, 0.075, 0.03] }, grip: [-0.03, 0.07, 1.25], support: ["guard", 0, -0.038, -0.24], magAt: [0, -0.08, -0.03] };
+      },
+    };
+
+    const vm = { root: null, guns: {}, hands: null, cur: null, kick: 0, kickV: 0, rotK: 0, rotKV: 0, yawK: 0, rollK: 0, swayX: 0, swayY: 0, bob: 0, land: 0, landV: 0, flashT: 0, lastShots: 0, boltT: 9, flash: null };
+    function orient(obj, fwd, palm, mirror) {
+      // Build a rotation from "fingers point this way" and "the palm faces that way".
+      const f = V3(fwd[0], fwd[1], fwd[2]).normalize(), p = V3(palm[0], palm[1], palm[2]);
+      p.addScaledVector(f, -p.dot(f)).normalize();
+      const z = f.clone().multiplyScalar(-1), y = p.clone().multiplyScalar(-1), x = new THREE.Vector3().crossVectors(y, z);
+      obj.setRotationFromMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+      void mirror;
+    }
+    function buildViewmodel() {
+      vm.root = new THREE.Group(); camera.add(vm.root);
+      const mat = vmMat();
+      const mk = (gb) => { const m = new THREE.Mesh(gb.build(), mat); m.frustumCulled = false; return m; };
+      // Hands for both sides: Raiders in worn tan leather and rolled khaki, Wardens in black and navy.
+      // How a hand is shaped for what it holds: the firing hand on a grip, and three ways the other hand helps.
+      const SHAPES = {
+        grip: { curl: [0.95, 1.35, 0.7], per: [0.5, 1, 1, 1], thumb: [1.25, 0.9] },
+        guard: { curl: [0.55, 1.35, 0.85], thumb: [0.3, 0.25] },
+        support: { curl: [0.9, 1.3, 0.7], thumb: [0.2, 0.0] },
+        fore: { curl: [0.95, 1.35, 0.7], thumb: [1.25, 0.9] },
+      };
+      const LOOKS = [[[0.31, 0.235, 0.16], [0.44, 0.41, 0.32]], [[0.055, 0.057, 0.063], [0.085, 0.11, 0.19]]];     // Raiders: worn tan leather, khaki. Wardens: black, navy.
+      // Where a hand's wrist goes so its palm lies on a given point, fingers one way, palm another.
+      const place = (contact, fwd, palm) => {
+        const f = V3(fwd[0], fwd[1], fwd[2]).normalize(), pm = V3(palm[0], palm[1], palm[2]); pm.addScaledVector(f, -pm.dot(f)).normalize();
+        return { pos: [contact[0] - 0.017 * pm.x - 0.055 * f.x, contact[1] - 0.017 * pm.y - 0.055 * f.y, contact[2] - 0.017 * pm.z - 0.055 * f.z], fwd: [f.x, f.y, f.z], palm: [pm.x, pm.y, pm.z] };
+      };
+      // Around a grip that leaves (0, y, z) going down and back: side = +1 for the right hand on its right, -1 for the left hand on its left.
+      const onGrip = (y, z, gAng, side, drop) => { const ang = PI / 2 - gAng, d = drop === undefined ? 0.05 : drop; return place([side * 0.015, y - Math.cos(ang) * d, z + Math.sin(ang) * d], [-0.06 * side, -Math.sin(ang) * 0.85 - (side < 0 ? 0.12 : 0), -Math.cos(ang)], [-side, 0, 0.05]); };
+      // The forearm's direction, given in the weapon's space, as the hand itself sees it; a wrist only bends so far.
+      const armFor = (h, arm, left) => {
+        const f = V3(h.fwd[0], h.fwd[1], h.fwd[2]), pm = V3(h.palm[0], h.palm[1], h.palm[2]), z = f.clone().multiplyScalar(-1), y = pm.clone().multiplyScalar(-1), x = new THREE.Vector3().crossVectors(y, z), a = V3(arm[0], arm[1], arm[2]).normalize();
+        let lx = a.dot(x), ly = a.dot(y), lz = Math.max(a.dot(z), 0.62); const l = Math.hypot(lx, ly), cap = Math.sqrt(1 - lz * lz);
+        if (l > cap) { lx *= cap / l; ly *= cap / l; }
+        return [left ? -lx : lx, ly, lz];
+      };
+      for (const id of WEAPON_IDS) {
+        const d = GUNS[id](), g = new THREE.Group();
+        const body = mk(d.body), mag = mk(d.mag), bolt = mk(d.bolt);
+        d.right = onGrip(d.grip[0], d.grip[1], d.grip[2], 1);
+        const sp = d.support, two = sp[0] === "support";
+        d.left = sp[0] === "guard" ? place([sp[1] - 0.006, sp[2], sp[3]], [0.8, 0.1, -0.59], [0.33, 0.9, 0.28])
+          : sp[0] === "fore" ? onGrip(sp[1], sp[2], sp[3], -1)
+          : onGrip(d.grip[0], d.grip[1] - 0.012, d.grip[2] - 0.12, -1, 0.062);
+        const home = sp[0] === "guard" ? [sp[1] - 0.006, sp[2], sp[3]] : sp[0] === "fore" ? [0, sp[1] - 0.05, sp[2]] : null;
+        d.lhMag = home ? [d.left.pos[0] + d.magAt[0] - home[0], d.left.pos[1] + d.magAt[1] - home[1] - 0.012, d.left.pos[2] + d.magAt[2] - home[2]] : [d.left.pos[0] + 0.012, d.left.pos[1] - 0.085, d.left.pos[2] + 0.03];
+        const armR = armFor(d.right, two ? [0.4, -0.52, 0.76] : [0.36, -0.56, 0.75], false), armL = armFor(d.left, two ? [-0.44, -0.54, 0.72] : [-0.46, -0.62, 0.63], true);
+        d.hands = LOOKS.map(([glove, cuff]) => ({ r: handGeometry(glove, cuff, Object.assign({ arm: armR }, SHAPES.grip)), l: mirrorX(handGeometry(glove, cuff, Object.assign({ arm: armL }, SHAPES[sp[0]]))) }));
+        const hr = new THREE.Mesh(d.hands[0].r, mat), hl = new THREE.Mesh(d.hands[0].l, mat); hr.frustumCulled = false; hl.frustumCulled = false;
+        g.add(body, mag, bolt, hr, hl); g.visible = false; vm.root.add(g);
+        hr.position.set(d.right.pos[0], d.right.pos[1], d.right.pos[2]); orient(hr, d.right.fwd, d.right.palm);
+        hl.position.set(d.left.pos[0], d.left.pos[1], d.left.pos[2]); orient(hl, d.left.fwd, d.left.palm);
+        vm.guns[id] = { g, body, mag, bolt, hr, hl, d, hlPos: hl.position.clone(), hlQuat: hl.quaternion.clone() };
+      }
+      // The muzzle flash: a burst seen from the side and one seen end-on, drawn bright enough to bloom.
+      const fg = new THREE.BufferGeometry();
+      const P = [], Uv = [], I = [];
+      const quad = (pts) => { const b0 = P.length / 3; for (const q of pts) P.push(q[0], q[1], q[2]); Uv.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3); };
+      quad([[0, -0.06, 0.02], [0, -0.06, -0.26], [0, 0.06, -0.26], [0, 0.06, 0.02]]); quad([[-0.06, 0, 0.02], [-0.06, 0, -0.26], [0.06, 0, -0.26], [0.06, 0, 0.02]]); quad([[-0.075, -0.075, -0.03], [0.075, -0.075, -0.03], [0.075, 0.075, -0.03], [-0.075, 0.075, -0.03]]);
+      fg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); fg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(Uv), 2)); fg.setIndex(I);
+      vm.flash = new THREE.Mesh(fg, new THREE.ShaderMaterial({
+        defines: DEFINES(), transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        uniforms: { uVmProj: U.uVmProj, uSeed: { value: 0 }, uPow: { value: 1 }, uExposure: U.uExposure },
+        vertexShader: "uniform mat4 uVmProj; varying vec2 vUv; void main(){ vUv = uv; gl_Position = uVmProj * viewMatrix * modelMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.z * 0.1 - gl_Position.w * 0.9; }",
+        fragmentShader: GLSL_OUT + `
+varying vec2 vUv; uniform float uSeed, uPow;
+float hf(float n){ return fract(sin(n * 127.1 + uSeed * 31.7) * 43758.5453); }
+void main(){
+  vec2 p = vUv - 0.5; float a = atan(p.y, p.x), r = length(p) * 2.0;
+  // Ragged tongues around a white-hot middle.
+  float k = floor(a * 1.9 + 3.2 + uSeed), spikes = 0.55 + 0.45 * hf(k) + 0.25 * sin(a * 7.0 + uSeed * 9.0);
+  float core = smoothstep(0.42, 0.0, r), flame = smoothstep(spikes, spikes * 0.25, r);
+  // The side-on quads stretch along v: fade towards the far end.
+  float side = smoothstep(1.0, 0.25, vUv.y * 0.0 + r);
+  vec3 c = vec3(1.0, 0.72, 0.36) * flame * 5.0 + vec3(1.0, 0.95, 0.85) * core * 14.0;
+  gl_FragColor = vec4(sfOut(c * uPow * side), 1.0);
+}`,
+      }));
+      vm.flash.frustumCulled = false; vm.flash.visible = false; vm.flash.renderOrder = 50; vm.root.add(vm.flash);
+    }
+    const track = (keys, t) => { if (t <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const a = keys[i - 1], b = keys[i], f = smooth((t - a[0]) / (b[0] - a[0])); return a[1] + (b[1] - a[1]) * f; } return keys[keys.length - 1][1]; };
+    const _vq = new THREE.Quaternion(), _ve = new THREE.Euler(), _v3 = V3();
+    // A point in a weapon's own space -> world, as it appears on screen (the weapon has its own lens).
+    function vmToWorld(local, out) {
+      const gun = vm.guns[vm.cur]; if (!gun) return out.copy(camera.position);
+      out.set(local[0], local[1], local[2]).applyMatrix4(gun.g.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+      // Same screen position and distance through the scene's lens.
+      const k = Math.tan(vmCam.fov * DEG / 2) / Math.tan(camera.fov * DEG / 2);
+      out.x *= k; out.y *= k;
+      return out.applyMatrix4(camera.matrixWorld);
+    }
+    bus.on("shot", (e) => {
+      if (e.slot !== camSlot || camSlot !== mySlot) return;
+      const w = curWeapon(e);
+      vm.kickV += 2.6 * w.kick; vm.rotKV += 9 * w.kick; vm.yawK += (Math.random() - 0.5) * 0.02 * w.kick; vm.rollK += (Math.random() - 0.5) * 0.05 * w.kick;
+      vm.flashT = 0.05; vm.boltT = 0;
+      vm.flash.material.uniforms.uSeed.value = Math.random() * 100; vm.flash.rotation.z = Math.random() * TAU; vm.flash.scale.setScalar((0.8 + Math.random() * 0.5) * (w.id === "longbow" ? 1.5 : w.slot === 1 ? 0.7 : 1));
+    });
+    bus.on("land", (e, fall) => { if (e.slot === mySlot) vm.landV -= Math.min(1.2, fall * 0.12); });
+    function updateViewmodel(dt) {
+      if (TEST && TEST.turn) {                         // look-dev: one model held in front of the lens, no game
+        const t = TEST.turn; vm.flash.visible = false;
+        for (const id of WEAPON_IDS) {
+          const k = vm.guns[id]; k.g.visible = id === t.id; if (!k.g.visible) continue;
+          const hg = k.d.hands[t.team || 0]; k.hr.geometry = hg.r; k.hl.geometry = hg.l;
+          k.g.position.set(t.x || 0, t.y || 0, -t.dist); k.g.rotation.set(t.pitch || 0, t.yaw || 0, t.roll || 0, "YXZ");
+          k.body.visible = k.mag.visible = k.bolt.visible = !t.part; k.hr.visible = t.part ? t.part === "hr" : !!t.hands; k.hl.visible = t.part ? t.part === "hl" : !!t.hands;
+          if (t.part) { k[t.part].position.set(0, 0, 0); k[t.part].quaternion.identity(); }
+        }
+        vm.cur = null; return;
+      }
+      const e = ents[camSlot] || null;
+      const show = !!e && e.alive && camSlot === mySlot && G.started && !(e.scoped && curWeapon(e).zoom);
+      if (vm.cur && (!show || vm.cur !== e.cur)) { vm.guns[vm.cur].g.visible = false; vm.cur = null; }
+      vm.flash.visible = false;
+      if (!show) return;
+      const gun = vm.guns[e.cur], d = gun.d, w = curWeapon(e);
+      if (TEST && TEST.vmPose) d.pose = TEST.vmPose;
+      if (vm.cur !== e.cur || vm.team !== e.team) { vm.cur = e.cur; gun.g.visible = true; const hg = d.hands[e.team]; gun.hr.geometry = hg.r; gun.hl.geometry = hg.l; vm.team = e.team; }
+      // Springs: recoil, landing.
+      vm.kickV += (-vm.kick * 320 - vm.kickV * 24) * dt; vm.kick += vm.kickV * dt;
+      vm.rotKV += (-vm.rotK * 260 - vm.rotKV * 20) * dt; vm.rotK += vm.rotKV * dt;
+      vm.landV += (-vm.land * 140 - vm.landV * 15) * dt; vm.land += vm.landV * dt;
+      vm.yawK = damp(vm.yawK, 0, 14, dt); vm.rollK = damp(vm.rollK, 0, 12, dt);
+      // The weapon lags a little behind where you look, and bobs with your steps.
+      vm.swayX = damp(vm.swayX, clamp(look.vx * 0.0009, -0.05, 0.05), 9, dt); vm.swayY = damp(vm.swayY, clamp(look.vy * 0.0009, -0.04, 0.04), 9, dt);
+      const moveAmt = Math.min(1, e.speed / 5) * (e.ground ? 1 : 0.3);
+      vm.bob += e.speed * dt * 2.05;
+      const bx = Math.sin(vm.bob) * 0.0055 * moveAmt, by = -Math.abs(Math.cos(vm.bob)) * 0.006 * moveAmt + 0.003 * moveAmt;
+      const breathe = Math.sin(simTime * 1.3) * 0.0012;
+      const draw = clamp01(e.drawT / 0.45), dr = draw * draw;
+      // Reload: roll the weapon so the magazine swings into view, take it out and away, bring a new
+      // one up and seat it, hand back on the weapon, and the bolt runs forward.
+      let tilt = 0, seat = 0, boltBack = 0, magHide = false, toMag = 0, pull = 0;
+      if (e.reloadT > 0) {
+        const t = 1 - e.reloadT / w.reload;
+        tilt = track([[0, 0], [0.11, 1], [0.72, 1], [0.88, 0]], t);
+        toMag = track([[0.05, 0], [0.2, 1], [0.72, 1], [0.86, 0]], t);
+        pull = track([[0.22, 0], [0.36, 1], [0.5, 1], [0.66, 0]], t);
+        magHide = t > 0.37 && t < 0.49;
+        seat = Math.max(0, 1 - Math.abs(t - 0.67) / 0.035);                       // the knock as the new one goes home
+        boltBack = track([[0.86, 0], [0.905, 1], [0.925, 1], [0.955, 0]], t);
+      }
+      // A bolt rifle is worked by hand after every shot.
+      const cycle = d.manual && e.reloadT <= 0 ? track([[0.22, 0], [0.42, 1], [0.52, 1], [0.74, 0]], vm.boltT) : 0;
+      const crouch = e.crouchAmt, P = d.pose;
+      gun.g.position.set(P.pos[0] + bx + vm.swayX * 0.25 - tilt * 0.03, P.pos[1] + by + breathe + vm.land * 0.05 - dr * 0.3 + tilt * 0.012 - seat * 0.006 - crouch * 0.006 + vm.swayY * 0.2 - cycle * 0.012, P.pos[2] + vm.kick * 0.05 + dr * 0.05 + boltBack * 0.008 + tilt * 0.02);
+      gun.g.rotation.set(P.rot[0] + vm.rotK * 0.045 - dr * 1.0 + tilt * 0.2 + seat * 0.02 + vm.swayY * 0.9 + vm.land * 0.2 + cycle * 0.05, P.rot[1] + vm.yawK + vm.swayX * 1.1 + tilt * 0.16,
+        P.rot[2] + vm.rollK - tilt * 0.44 + bx * 2.5 + crouch * 0.04 - cycle * 0.16, "YXZ");
+      // Moving parts.
+      vm.boltT += dt;
+      const cyc = w.auto || d.slide ? clamp01(1 - vm.boltT / Math.min(0.09, w.interval * 0.8)) : 0;
+      const empty = d.slide && e.ammo[e.cur] && e.ammo[e.cur][0] === 0 && e.reloadT <= 0 ? 1 : 0;
+      gun.bolt.position.z = Math.max(Math.sin(cyc * PI) * d.boltTravel, boltBack * d.boltTravel, empty * d.boltTravel * 0.8, cycle * d.boltTravel);
+      // The magazine leaves with the hand that took it.
+      const ox = -0.07 * pull, oy = -0.42 * pull * pull - 0.06 * pull, oz = 0.07 * pull;
+      gun.mag.position.set(ox, oy, oz); gun.mag.rotation.x = pull * 0.35; gun.mag.visible = !magHide;
+      gun.hl.position.set(lerp(gun.hlPos.x, d.lhMag[0], toMag) + ox, lerp(gun.hlPos.y, d.lhMag[1], toMag) - Math.sin(toMag * PI) * 0.03 + oy, lerp(gun.hlPos.z, d.lhMag[2], toMag) + oz);
+      // Flash.
+      if (vm.flashT > 0) {
+        vm.flashT -= dt;
+        gun.g.updateMatrix();
+        vm.flash.visible = true; vm.flash.position.set(d.muzzle[0], d.muzzle[1], d.muzzle[2]).applyMatrix4(gun.g.matrix); vm.flash.quaternion.copy(gun.g.quaternion); vm.flash.rotateZ(vm.flash.rotation.z);
+        vm.flash.material.uniforms.uPow.value = clamp01(vm.flashT / 0.05);
+      }
+    }
 
     /* ================================================================ *
      * THE MATCH
@@ -2636,11 +3140,12 @@ void main(){
     function canFire(e) { const a = e.ammo[e.cur]; return e.alive && canAct() && e.fireCd <= 0 && e.reloadT <= 0 && e.drawT <= 0 && a && a[0] > 0 && e.planting < 0 && e.defusing < 0; }
 
     /* ---- the local player ---- */
-    const aim = { assist: 0, target: null };
+    const aim = { assist: 0, target: null }, look = { vx: 0, vy: 0 };
     function tickMe(e, dt) {
       // Look.
       const sens = 0.0052 * settings.sens * (e.scoped ? 0.32 : 1) * (1 - aim.assist * 0.45);
       e.yaw = wrapPi(e.yaw - input.lookX * sens); e.pitch = clamp(e.pitch - input.lookY * sens, -1.5, 1.5);
+      look.vx = damp(look.vx, input.lookX / dt, 30, dt); look.vy = damp(look.vy, input.lookY / dt, 30, dt);     // how fast the view is turning, for the weapon's lag
       input.lookX = 0; input.lookY = 0;
       if (!e.alive) return;
       // Move: the stick is analogue, so a gentle push is a quiet walk.
@@ -3622,7 +4127,7 @@ void main(){
       const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.3 + 0.6 * (1 - sstep(0.08, 0.5, lumHere));
       U.uExposure.value = damp(U.uExposure.value, wantExp, 1.6, dt);
       updateCapsules();
-      vmCam.aspect = camera.aspect; vmCam.fov = view.portrait ? 62 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
+      vmCam.aspect = camera.aspect; vmCam.fov = TEST && TEST.vmFov ? TEST.vmFov : view.portrait ? 66 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
       renderer.info.reset();
       renderer.setRenderTarget(post.target); renderer.setClearColor(0x000000, 1); renderer.clear();
       renderer.render(scene, camera);

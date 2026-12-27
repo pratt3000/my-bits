@@ -37,7 +37,7 @@
       uDepthMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uDepthTexel: { value: 1 / 2048 }, uVeilDepth: { value: null }, uVeilTint: { value: null },
       uCapA: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCapB: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       uFogColor: { value: V3(0.36, 0.43, 0.52) }, uFogDensity: { value: 0.0016 },
-      uVmProj: { value: new THREE.Matrix4() },
+      uVmProj: { value: new THREE.Matrix4() }, uFlashPos: { value: new THREE.Vector4(0, -99, 0, 0) }, uFlashCol: { value: V3(1.0, 0.62, 0.28) },
     };
     // What every scene shader writes through: straight linear light with an HDR target, or tone-mapped on the spot without one.
     const GLSL_OUT = `

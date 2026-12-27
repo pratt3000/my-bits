@@ -125,7 +125,7 @@
       const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.3 + 0.6 * (1 - sstep(0.08, 0.5, lumHere));
       U.uExposure.value = damp(U.uExposure.value, wantExp, 1.6, dt);
       updateCapsules();
-      vmCam.aspect = camera.aspect; vmCam.fov = view.portrait ? 62 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
+      vmCam.aspect = camera.aspect; vmCam.fov = TEST && TEST.vmFov ? TEST.vmFov : view.portrait ? 66 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
       renderer.info.reset();
       renderer.setRenderTarget(post.target); renderer.setClearColor(0x000000, 1); renderer.clear();
       renderer.render(scene, camera);

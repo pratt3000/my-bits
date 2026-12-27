@@ -29,24 +29,6 @@
         if (!e.alive) { c.g.rotation.x = -Math.min(1.45, e.dieT * 5); c.g.position.y += 0.15; }
       }
     }
-    const vm = { g: null, kick: 0, sway: 0 };
-    function buildViewmodel() {
-      const g = new THREE.Group();
-      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.085, 0.6), dynMaterial({ color: 0x25282b, rough: 0.35, metal: 0.9, vm: true })); gun.position.set(0, 0, -0.1);
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.13, 0.06), dynMaterial({ color: 0x4a3626, rough: 0.6, vm: true })); grip.position.set(0, -0.09, 0.1);
-      gun.frustumCulled = false; grip.frustumCulled = false; g.add(gun, grip); camera.add(g); vm.g = g;
-    }
-    function updateViewmodel(dt) {
-      const e = ents[camSlot] || null;
-      vm.g.visible = !!e && e.alive && camSlot === mySlot && !e.scoped && G.started;
-      if (!vm.g.visible) return;
-      vm.kick = damp(vm.kick, 0, 16, dt);
-      const bob = Math.sin(e.stepAcc * 3.4) * 0.006 * Math.min(1, e.speed / 4);
-      const draw = clamp01(e.drawT / 0.4), rl = e.reloadT > 0 ? Math.sin(clamp01(1 - e.reloadT / curWeapon(e).reload) * PI) : 0;
-      vm.g.position.set(0.155 + bob, -0.165 - draw * 0.25 - rl * 0.16 + Math.abs(bob) * 0.6, -0.36 + vm.kick * 0.05);
-      vm.g.rotation.set(vm.kick * 0.09 - draw * 0.7 - rl * 0.5, 0.03, 0);
-    }
-
     const fx = (() => {
       const tracers = [], puffs = [];
       const tMat = new THREE.LineBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.9, depthWrite: false });
@@ -63,7 +45,6 @@
         const sx = mine ? s.ox + s.dx * 0.9 + Math.cos(e.yaw) * 0.14 : s.ox + s.dx * 0.9, sy = s.oy + s.dy * 0.9 - (mine ? 0.12 : 0.22), sz = mine ? s.oz + s.dz * 0.9 - Math.sin(e.yaw) * 0.14 : s.oz + s.dz * 0.9;
         p.setXYZ(0, sx, sy, sz); p.setXYZ(1, s.ox + s.dx * s.t, s.oy + s.dy * s.t, s.oz + s.dz * s.t); p.needsUpdate = true; tr.l.visible = true; tr.t = 0.07;
         const pf = puffs[pi++ % puffs.length]; pf.m.position.set(s.ox + s.dx * (s.t - 0.03), s.oy + s.dy * (s.t - 0.03), s.oz + s.dz * (s.t - 0.03)); pf.m.visible = true; pf.t = 0.3; pf.m.scale.setScalar(1); pf.m.material.color.set(s.victim ? 0xffe9b0 : 0xd8c9a8);
-        if (mine) vm.kick = 1;
       });
       bus.on("bomb", (d) => { if (d.st === "exploded") { boomT = 0; boom.position.set(d.x, d.y + 0.5, d.z); } });
       return {

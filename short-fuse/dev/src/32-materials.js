@@ -88,7 +88,7 @@ attribute vec2 aUv2; attribute vec3 aCol; attribute vec2 aAux;
 varying vec3 vWorld, vN, vCol; varying vec2 vUv, vUv2, vAux;
 void main(){ vWorld = position; vN = normal; vCol = aCol; vUv = uv; vUv2 = aUv2; vAux = aAux; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
         fragmentShader: GLSL_OUT + GLSL_LIGHT + `
-uniform sampler2D uAlbedo, uNormal, uLightMap, uSunMask; uniform float uTile, uSpec, uBump, uLmScale, uDebug; uniform vec3 uDado[4];
+uniform sampler2D uAlbedo, uNormal, uLightMap, uSunMask; uniform float uTile, uSpec, uBump, uLmScale, uDebug; uniform vec3 uDado[4]; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
 varying vec3 vWorld, vN, vCol; varying vec2 vUv, vUv2, vAux;
 float hsh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float noise2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1.0, 0.0)), f.x), mix(hsh(i + vec2(0.0, 1.0)), hsh(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -131,7 +131,9 @@ void main(){
   vec3 sun = mask3 * cap.x;
   // Skylight read through the bump: surfaces tipped towards the sky and the open get a little more.
   float hem = 0.78 + 0.34 * dot(Np, normalize(N + vec3(0.0, 0.55, 0.0)));
-  vec3 c = albedo * (uSunE * ndl * sun + ind * hem * cap.y);
+  vec3 fl = uFlashPos.xyz - vWorld; float fd = dot(fl, fl);
+  vec3 flash = uFlashCol * uFlashPos.w * max(dot(Np, fl * inversesqrt(max(fd, 1e-4))), 0.0) / (1.0 + fd * 2.5);
+  vec3 c = albedo * (uSunE * ndl * sun + ind * hem * cap.y + flash);
   vec3 V = normalize(cameraPosition - vWorld), H = normalize(V + uSunDir);
   float a = max(rough * rough, 0.03), fres = 0.04 + 0.96 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
   c += uSunE * ndl * sun * ggx(max(dot(Np, H), 0.0), a) * fres * 0.25 * uSpec;
@@ -154,7 +156,7 @@ void main(){
     function dynMaterial(o) {
       o = o || {};
       const defines = Object.assign({}, DEFINES());
-      if (o.map) defines.SF_MAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1;
+      if (o.map) defines.SF_MAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1; if (o.vmat) defines.SF_VMAT = 1;
       const m = new THREE.ShaderMaterial({
         defines,
         uniforms: Object.assign({
@@ -172,9 +174,15 @@ attribute vec3 aCol;
 #ifdef SF_WIND
 attribute float aWind;
 #endif
+#ifdef SF_VMAT
+attribute vec4 aMat; varying vec4 vMat; varying vec3 vObj;
+#endif
 varying vec3 vWorld, vN, vCol; varying vec2 vUv;
 void main(){
   vUv = uv;
+#ifdef SF_VMAT
+  vMat = aMat; vObj = position;
+#endif
 #ifdef SF_VCOL
   vCol = aCol;
 #else
@@ -205,12 +213,55 @@ void main(){
 #endif
 }`,
         fragmentShader: GLSL_OUT + GLSL_LIGHT + GLSL_PROBE + `
-uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD; uniform sampler2D uMap;
+uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD; uniform sampler2D uMap; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
 varying vec3 vWorld, vN, vCol; varying vec2 vUv;
+#ifdef SF_VMAT
+varying vec4 vMat; varying vec3 vObj;
+float gh(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float gn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(gh(i), gh(i + vec3(1,0,0)), f.x), mix(gh(i + vec3(0,1,0)), gh(i + vec3(1,1,0)), f.x), f.y), mix(mix(gh(i + vec3(0,0,1)), gh(i + vec3(1,0,1)), f.x), mix(gh(i + vec3(0,1,1)), gh(i + vec3(1,1,1)), f.x), f.y), f.z); }
+#endif
 void main(){
   vec3 N = normalize(vN);
   if (!gl_FrontFacing) N = -N;
   vec4 base = vec4(uColor * vCol, 1.0);
+  float rough = uRough, metal = uMetal;
+#ifdef SF_VMAT
+  rough = vMat.x; metal = max(vMat.y, 0.0);
+  // How close this point is to a real edge of the part: edges take the knocks.
+  float ed = 1.0;
+  if (vMat.z > 0.0) ed = min(vUv.x, vMat.z - vUv.x);
+  if (vMat.w > 0.0) ed = min(ed, min(vUv.y, vMat.w - vUv.y));
+  float n1 = gn(vObj * 70.0), n2 = gn(vObj * 260.0), n3 = gn(vObj * 17.0);
+  float wear = smoothstep(0.0028, 0.0003, ed) * smoothstep(0.3, 0.62, n1 * 0.6 + n2 * 0.4 + 0.12);
+  if (vMat.y < -1.5) {
+    // Cloth: soft folds that turn the light, and a weave you can just make out.
+    vec3 q = vObj * vec3(26.0, 26.0, 9.0);
+    float f0 = gn(q), fx = gn(q + vec3(0.35, 0.0, 0.0)), fy = gn(q + vec3(0.0, 0.35, 0.0)), fz = gn(q + vec3(0.0, 0.0, 0.35));
+    N = normalize(N + (vec3(fx, fy, fz) - f0) * 1.5);
+    float wv = sin(dot(vObj, vec3(2600.0, 900.0, 1700.0))) * sin(dot(vObj, vec3(-900.0, 2600.0, 1500.0)));
+    base.rgb *= (0.84 + 0.22 * f0) * (0.95 + 0.07 * wv) * (0.9 + 0.14 * n3);
+    rough = 0.95;
+  } else if (vMat.y < -0.5) {
+    // Wood laminate: long streaks of lighter and darker plies, fine pores, an oiled sheen.
+    float ply = gn(vObj * vec3(210.0, 150.0, 5.0)), streak = gn(vObj * vec3(60.0, 40.0, 1.6) + 9.0), pore = gn(vObj * vec3(520.0, 520.0, 30.0));
+    float band = smoothstep(0.35, 0.65, 0.5 + 0.5 * sin((vObj.x * 300.0 + vObj.y * 190.0) + streak * 9.0 + ply * 2.0));
+    base.rgb *= mix(vec3(0.5, 0.42, 0.36), vec3(1.12, 1.0, 0.86), band * 0.7 + streak * 0.3) * (0.82 + 0.3 * ply) * (1.0 - 0.3 * smoothstep(0.62, 0.9, pore));
+    rough = mix(0.3, 0.55, pore);
+    base.rgb = mix(base.rgb, base.rgb * 1.5 + 0.04, wear * 0.55); rough = mix(rough, 0.7, wear);
+  } else if (metal > 0.01) {
+    // Coated steel: uneven sheen, bare bright metal where the coat has rubbed through, dust in the hollows.
+    base.rgb *= 0.82 + 0.24 * n3 + 0.1 * n2;
+    rough = clamp(rough + (n3 - 0.5) * 0.26 + (n2 - 0.5) * 0.1, 0.1, 1.0);
+    float bare = max(wear, smoothstep(0.78, 0.9, n1 * 0.55 + n3 * 0.45) * 0.5);
+    base.rgb = mix(base.rgb, vec3(0.56, 0.56, 0.58), bare * 0.85); metal = mix(metal, 1.0, bare); rough = mix(rough, 0.32, bare);
+  } else {
+    // Polymer, leather, cloth: scuffed paler at the edges, a soft mottling everywhere.
+    base.rgb *= 0.86 + 0.2 * n3 + 0.08 * n2;
+    rough = clamp(rough + (n3 - 0.5) * 0.18, 0.15, 1.0);
+    base.rgb = mix(base.rgb, base.rgb * 1.9 + 0.02, wear * 0.5);
+  }
+#endif
 #ifdef SF_MAP
   vec4 tx = texture2D(uMap, vUv * uTileD); base.rgb *= tx.rgb; base.a = tx.a;
 #endif
@@ -236,21 +287,25 @@ void main(){
 #endif
   float sun = max(sun3.r, max(sun3.g, sun3.b));
   vec3 ind = probeLight(vWorld, N) * uLit;
-  vec3 diff = base.rgb * (1.0 - uMetal);
-  vec3 c = diff * (uSunE * ndl * sun3 + ind);
+  vec3 diff = base.rgb * (1.0 - metal);
+  // The muzzle flash is a small, short light of its own.
+  vec3 fl = uFlashPos.xyz - vWorld; float fd = dot(fl, fl);
+  vec3 flash = uFlashCol * uFlashPos.w * max(dot(N, fl * inversesqrt(max(fd, 1e-4))), 0.0) / (1.0 + fd * 2.5);
+  vec3 c = diff * (uSunE * ndl * sun3 + ind + flash);
 #ifdef SF_THIN
   // Sun from behind comes through thin cloth and leaves, in their own colour.
   c += diff * base.rgb * uSunE * max(dot(-N, uSunDir), 0.0) * sun3 * 0.75;
 #endif
-  vec3 H = normalize(V + uSunDir); float a = max(uRough * uRough, 0.02);
-  vec3 f0 = mix(vec3(0.04), base.rgb, uMetal);
+  vec3 H = normalize(V + uSunDir); float a = max(rough * rough, 0.02);
+  vec3 f0 = mix(vec3(0.04), base.rgb, metal);
   vec3 fres = f0 + (1.0 - f0) * pow(1.0 - max(dot(V, H), 0.0), 5.0);
   c += uSunE * ndl * sun3 * min(ggx(max(dot(N, H), 0.0), a), 30.0) * fres * 0.25;
   // What a shiny thing sees around it: sky above, the lit ground below, dimmed in the shade.
   vec3 R = reflect(-V, N);
   vec3 env = R.y > 0.0 ? skyColor(R) : mix(uHorizon, vec3(0.5, 0.43, 0.33) * (0.5 + sun), clamp(-R.y * 3.0, 0.0, 1.0));
-  vec3 fe = f0 + (max(vec3(1.0 - uRough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-  c += env * fe * (0.35 + 0.65 * (1.0 - uRough)) * (0.35 + 0.65 * length(ind) * 0.9);
+  vec3 fe = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  c += env * fe * (0.3 + 0.7 * (1.0 - rough)) * (0.3 + 0.7 * min(1.0, length(ind) * 1.1));
+  c += f0 * flash * 0.6;
   c += uEmissive;
 #ifndef SF_VM
   c = applyFog(c, vWorld, cameraPosition);
