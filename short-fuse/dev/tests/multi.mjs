@@ -33,7 +33,7 @@ try {
 
   log("2. movement: client 2 walks, client 1 watches the body move without jumps");
   await m.stepAll(16.67, 60 * 8);          // through freeze time
-  for (let k = 1; k <= N; k++) await m.client(k).eval(() => { window.__ctx.__test.api.openBuy(false); });
+  for (let k = 1; k <= N; k++) await m.client(k).eval(() => { const A = window.__ctx.__test.api; A.openBuy(false); A.settings.autoFire = false; });      // shots here are fired on purpose
   const s2 = b.me;
   await m.client(2).eval(() => { const A = window.__ctx.__test.api; A.input.mz = 1; });
   let maxStep = 0, prev = null, moved = 0;

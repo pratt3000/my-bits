@@ -80,8 +80,26 @@
       }
       netTick(dt);
     }
+    // Hold the frame rate: if frames run long for a while, draw fewer pixels (and, at the limit, drop the
+    // costlier effects); when there has been room for a good while, give some back, but never back to a
+    // size that has just proved too much.
+    const gov = { acc: 0, n: 0, cool: 4, cap: 1, capT: 0 };
+    function govern(dtMs) {
+      if (TEST || !playing) return;
+      gov.acc += dtMs; gov.n++; gov.cool -= dtMs / 1000; gov.capT -= dtMs / 1000;
+      if (gov.n < 50) return;
+      const avg = gov.acc / gov.n; gov.acc = 0; gov.n = 0;
+      if (gov.cool > 0) return;
+      let sc = view.scale;
+      if (avg > 23.5) {
+        if (sc > 0.62) { gov.cap = sc * 0.97; gov.capT = 90; sc = Math.max(0.6, sc * (avg > 34 ? 0.78 : 0.88)); }
+        else if (quality.tier > 0) { setTier(quality.tier - 1); sc = 0.8; gov.cap = 0.85; gov.capT = 1e9; }
+      } else if (avg < 17.6 && sc < Math.min(1, gov.capT > 0 ? gov.cap : 1)) sc = Math.min(1, gov.capT > 0 ? gov.cap : 1, sc * 1.07);
+      if (sc !== view.scale) { gov.cool = sc < view.scale ? 2.5 : 8; view.scale = sc; resize(); }
+    }
     function update(dtMs) {
       if (disposed) return;
+      govern(dtMs);
       const dt = Math.min(0.1, dtMs / 1000);
       frameNo++;
       acc += dt;
@@ -99,11 +117,11 @@
     let frameDt = 1 / 60;
     function placeCamera(alpha, dt) {
       if (!G.started || !playing) {
-        // The title: a slow look across the yard.
+        // The title: a slow walk up Long under the drying cloth, eyes a little raised.
         menuT += dt;
-        const a = menuT * 0.05 + 0.6;
-        camera.position.set(4 + Math.cos(a) * 16, 6.2 + Math.sin(menuT * 0.11) * 0.6, -15 + Math.sin(a) * 15);
-        camera.lookAt(4, 0.8, -17);
+        const k = 0.5 - 0.5 * Math.cos(menuT * 0.07);
+        camera.position.set(21.3 + Math.sin(menuT * 0.19) * 0.5, 1.75 + Math.sin(menuT * 0.31) * 0.05, lerp(14.5, 6.5, k));
+        camera.up.set(0, 1, 0); camera.lookAt(21.1 + Math.sin(menuT * 0.13) * 0.8, 3.0, -14);
         camera.fov = view.baseFov; camera.updateProjectionMatrix();
         return;
       }
