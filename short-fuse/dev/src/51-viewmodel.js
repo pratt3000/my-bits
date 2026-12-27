@@ -373,7 +373,9 @@ void main(){
       vm.bob += e.speed * dt * 2.05;
       const bx = Math.sin(vm.bob) * 0.0055 * moveAmt, by = -Math.abs(Math.cos(vm.bob)) * 0.006 * moveAmt + 0.003 * moveAmt;
       const breathe = Math.sin(simTime * 1.3) * 0.0012;
-      const draw = clamp01(e.drawT / 0.45), dr = draw * draw;
+      // Hands are busy with the charge: the weapon hangs low until they are free again.
+      vm.act = damp(vm.act || 0, e.planting >= 0 || e.defusing >= 0 ? 1 : 0, 9, dt);
+      const draw = Math.max(clamp01(e.drawT / 0.45), vm.act), dr = draw * draw;
       // Reload: roll the weapon so the magazine swings into view, take it out and away, bring a new
       // one up and seat it, hand back on the weapon, and the bolt runs forward.
       let tilt = 0, seat = 0, boltBack = 0, magHide = false, toMag = 0, pull = 0;

@@ -354,6 +354,8 @@
       if (d.by === mySlot) { el.hit.className = "sf-hit kill"; hitT = 0.5; haptic("medium"); }
       if (d.v === mySlot) { openBuy(false); haptic("heavy"); }
     });
+    // The weapon is felt as well as heard: single shots and the first round of a burst, never every round of a spray.
+    bus.on("shot", (e, sh) => { if (e.slot === mySlot && (!sh.w.auto || e.shotIdx <= 1)) haptic(sh.w.id === "longbow" || sh.w.id === "hammer" ? "medium" : "light"); });
     bus.on("hitmark", (e) => { if (e.slot === mySlot) { el.hit.className = "sf-hit"; hitT = 0.22; haptic("light"); } });
     bus.on("dmg", (d) => {
       if (d.v !== mySlot) return;
@@ -362,7 +364,9 @@
       haptic("medium");
     });
     bus.on("bomb", (d, was) => {
-      if (d.st === "planted") banner("CHARGE PLANTED", ents[mySlot >= 0 ? mySlot : 0].team === TEAM_W ? "Get to the yard and cut it" : "Keep them off it", 2.6);
+      if (d.st === "planted") { banner("CHARGE PLANTED", ents[mySlot >= 0 ? mySlot : 0].team === TEAM_W ? "Get to the yard and cut it" : "Keep them off it", 2.6); haptic("medium"); }
+      else if (d.st === "exploded") haptic("heavy");
+      else if (d.st === "defused") haptic("success");
       else if (d.st === "dropped" && was === "carried") hint("The charge is on the ground", 3);
       else if (d.st === "carried" && d.c === mySlot && was !== "none") hint("You have the charge", 2.5);
     });

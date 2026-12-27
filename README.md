@@ -44,6 +44,7 @@ objects built to the `plethora-bit@2` agent contract.
 | [`pixel-fog/`](pixel-fog)               | Rub a living mosaic off nine San Francisco views to find a fact hidden in each. |
 | [`deep-pockets/`](deep-pockets)         | Digging game — mine ten strata to the core of the Earth, sell the loot, upgrade the shovel. |
 | [`galaxian/`](galaxian)                 | Namco's 1979 fixed shooter rebuilt whole — 46 aliens, convoy charges, the 800-point flagship. Ships as *Convoy Charge*. |
+| [`short-fuse/`](short-fuse)             | 2v2 bomb-defusal shooter in a desert dye works — rooms for four, bots in the empty seats, every model, texture and sound made in code. |
 
 ### Generative art set
 

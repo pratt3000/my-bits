@@ -47,6 +47,30 @@ try {
   await tap('[data-b="crouch"]'); const s6 = await me(); check(s6.crouch === 1, "CROUCH toggles on", s6.crouch);
   await tap('[data-b="crouch"]'); const s7 = await me(); check(s7.crouch === 0, "and off", s7.crouch);
   await tap('[data-b="reload"]'); const s8 = await me(); check(s8.reloadT > 0, "RELOAD starts a reload after shots", +s8.reloadT.toFixed(2));
+  // The charge: carry it into the yard, hold the button that appears, and it is set.
+  await c.eval(() => { const A = window.__ctx.__test.api, e = A.ents[A.mySlot]; A.G.phaseEnd = A.now() + 70; A.hostEmit("bomb", { st: "carried", c: e.slot, x: e.x, y: e.y, z: e.z }); A.placeAt(e, { x: 6, z: -22, yaw: 0 }); e.drawT = 0; });
+  await c.step(16.67, 20);
+  let u = await c.eval(() => { const b = document.querySelector('[data-b="use"]'); return { shown: !b.hidden, text: b.textContent.trim() }; });
+  check(u.shown && /PLANT/.test(u.text), "in the yard with the charge, HOLD TO PLANT appears", u);
+  const [ux, uy] = await mid('[data-b="use"]');
+  await ptr("pointerdown", 5, ux, uy); await c.step(16.67, 60);
+  let g = await c.eval(() => { const A = window.__ctx.__test.api, e = A.ents[A.mySlot]; return { planting: e.planting >= 0, bar: getComputedStyle(document.querySelector('[data-b="use"]')).getPropertyValue("--p"), st: A.G.bomb.st }; });
+  check(g.planting && Number(g.bar) > 0.2, "holding it starts the plant and fills the bar", g);
+  await c.step(16.67, 60 * 3); await ptr("pointerup", 5, ux, uy); await c.step(16.67, 6);
+  g = await c.eval(() => { const A = window.__ctx.__test.api; return { st: A.G.bomb.st, phase: A.G.phase, left: +(A.G.bomb.boomAt - A.now()).toFixed(0) }; });
+  check(g.st === "planted" && g.phase === "planted" && g.left > 30, "after 3.2 s the charge is planted and counting", g);
+  // Letting go early cancels: as a Warden at the charge, a short hold does not defuse, a full one does.
+  await c.eval(() => { const A = window.__ctx.__test.api, e = A.ents[A.mySlot], b = A.G.bomb; A.G.sideA = 1; for (const o of A.ents) o.team = o.pair === 0 ? 1 : 0; A.placeAt(e, { x: b.x + 0.5, z: b.z + 0.6, yaw: 0 }); e.drawT = 0; });
+  await c.step(16.67, 20);
+  u = await c.eval(() => { const b = document.querySelector('[data-b="use"]'); return { shown: !b.hidden, text: b.textContent.trim() }; });
+  check(u.shown && /CUT/.test(u.text), "a Warden at the charge is offered HOLD TO CUT", u);
+  const [vx, vy] = await mid('[data-b="use"]');
+  await ptr("pointerdown", 6, vx, vy); await c.step(16.67, 120); await ptr("pointerup", 6, vx, vy); await c.step(16.67, 10);
+  g = await c.eval(() => { const A = window.__ctx.__test.api, e = A.ents[A.mySlot]; return { st: A.G.bomb.st, defusing: e.defusing >= 0 }; });
+  check(g.st === "planted" && !g.defusing, "letting go after two seconds leaves it live", g);
+  await ptr("pointerdown", 6, vx, vy); await c.step(16.67, 60 * 8 + 20); await ptr("pointerup", 6, vx, vy); await c.step(16.67, 6);
+  g = await c.eval(() => { const A = window.__ctx.__test.api; return { st: A.G.bomb.st, phase: A.G.phase, why: A.G.lastWin && A.G.lastWin.why }; });
+  check(g.st === "defused" && g.phase === "end" && g.why === "defuse", "eight seconds held cuts it and wins the round", g);
   const errs = await c.errors(); check(errs.length === 0, "no errors", errs.slice(0, 3));
   console.log(fails ? "FAILED " + fails : "ALL PASSED");
 } finally { await browser.close(); srv.close(); }
