@@ -944,12 +944,12 @@ window.plethoraBit = {
         applyMatch(d.m);
         G.started = true;
         const seed = rng(d.seed);
-        const used = [0, 0];
+        const used = [0, 0], off = [seed.int(4), seed.int(4)];
         for (const e of ents) {
           e.dealt = 0; e.lastHitBy = -1;
           if (!e.alive) continue;
           const list = e.team === TEAM_R ? MAP.spawns.R : MAP.spawns.W;
-          placeAt(e, list[(used[e.team]++ + seed.int(2)) % list.length]);
+          placeAt(e, list[(off[e.team] + used[e.team]++) % list.length]);
           e.cur = e.prim || e.sec;
           refill(e);
           if (e.bot && isHost()) botReset(e);
@@ -1175,7 +1175,9 @@ window.plethoraBit = {
         }
       } else if (G.phase === "end") { if (t >= G.phaseEnd) hostAfterEnd(); }
       else if (G.phase === "over") { if (t >= G.phaseEnd) hostNewMatch(); }
-      if (canAct() || G.phase === "freeze") for (const e of ents) if (e.bot && e.alive) botTick(e, dt);
+      if (TEST && TEST.noBots) { /* tests park the bots */ }
+      else if (canAct() || G.phase === "freeze") { for (const e of ents) if (e.bot && e.alive) botTick(e, dt); }
+      else for (const e of ents) if (e.bot && e.alive) bodyTick(e, 0, 0, 0, false, dt);      // the round is over: come to rest
     }
 
     /* ================================================================ *
@@ -2322,7 +2324,7 @@ window.plethoraBit = {
       updateChars(alpha || 0);
       updateViewmodel(dt);
       updateHud(dt);
-      if (TEST && TEST.noRender) return;
+      if (TEST) { if (TEST.clean !== ui.hidden) ui.hidden = !!TEST.clean; if (TEST.noRender) return; }
       renderer.info.reset();
       renderer.render(scene, camera);
     }
@@ -2342,7 +2344,7 @@ window.plethoraBit = {
     if (TEST) {
       TEST.api = { THREE, G, ents, input, net, MAP, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
         get mySlot() { return mySlot; }, get camSlot() { return camSlot; }, get simTime() { return simTime; }, get playing() { return playing; },
-        startFromMenu, startLocalMatch, hostNewMatch, hostEndRound, hostDamage, hostRequest, floorAt, blockedAt, rayWorld, lineClear, now, openBuy, request, fireShot, botReset, placeAt };
+        startFromMenu, startLocalMatch, hostNewMatch, hostEndRound, hostDamage, hostRequest, floorAt, blockedAt, rayWorld, lineClear, now, openBuy, request, fireShot, botReset, placeAt, SPOTS, teamPlan, BOT, reducers, packMatch, hostEmit };
     }
     render(0);
     ctx.markVisualReady("title scene drawn");

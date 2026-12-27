@@ -135,7 +135,7 @@ export function createHub(options = {}) {
       showRoom() { c.sheet = "people"; },
       knotUrl: () => "",
     };
-    c.tickStream = () => { if (c.streamDue !== null && hub.now >= c.streamDue && c.pendingStream !== null && c.live) sendStreamNow(); };
+    c.tickStream = () => { if (c.streamDue === null || hub.now < c.streamDue) return; if (c.pendingStream !== null && c.live) sendStreamNow(); else c.streamDue = null; };
     hub.clients.set(cid, c);
     return c.room;
   };

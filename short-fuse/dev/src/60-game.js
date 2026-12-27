@@ -78,12 +78,12 @@
         applyMatch(d.m);
         G.started = true;
         const seed = rng(d.seed);
-        const used = [0, 0];
+        const used = [0, 0], off = [seed.int(4), seed.int(4)];
         for (const e of ents) {
           e.dealt = 0; e.lastHitBy = -1;
           if (!e.alive) continue;
           const list = e.team === TEAM_R ? MAP.spawns.R : MAP.spawns.W;
-          placeAt(e, list[(used[e.team]++ + seed.int(2)) % list.length]);
+          placeAt(e, list[(off[e.team] + used[e.team]++) % list.length]);
           e.cur = e.prim || e.sec;
           refill(e);
           if (e.bot && isHost()) botReset(e);
@@ -309,5 +309,7 @@
         }
       } else if (G.phase === "end") { if (t >= G.phaseEnd) hostAfterEnd(); }
       else if (G.phase === "over") { if (t >= G.phaseEnd) hostNewMatch(); }
-      if (canAct() || G.phase === "freeze") for (const e of ents) if (e.bot && e.alive) botTick(e, dt);
+      if (TEST && TEST.noBots) { /* tests park the bots */ }
+      else if (canAct() || G.phase === "freeze") { for (const e of ents) if (e.bot && e.alive) botTick(e, dt); }
+      else for (const e of ents) if (e.bot && e.alive) bodyTick(e, 0, 0, 0, false, dt);      // the round is over: come to rest
     }

@@ -115,7 +115,7 @@
       updateChars(alpha || 0);
       updateViewmodel(dt);
       updateHud(dt);
-      if (TEST && TEST.noRender) return;
+      if (TEST) { if (TEST.clean !== ui.hidden) ui.hidden = !!TEST.clean; if (TEST.noRender) return; }
       renderer.info.reset();
       renderer.render(scene, camera);
     }
@@ -135,7 +135,7 @@
     if (TEST) {
       TEST.api = { THREE, G, ents, input, net, MAP, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
         get mySlot() { return mySlot; }, get camSlot() { return camSlot; }, get simTime() { return simTime; }, get playing() { return playing; },
-        startFromMenu, startLocalMatch, hostNewMatch, hostEndRound, hostDamage, hostRequest, floorAt, blockedAt, rayWorld, lineClear, now, openBuy, request, fireShot, botReset, placeAt };
+        startFromMenu, startLocalMatch, hostNewMatch, hostEndRound, hostDamage, hostRequest, floorAt, blockedAt, rayWorld, lineClear, now, openBuy, request, fireShot, botReset, placeAt, SPOTS, teamPlan, BOT, reducers, packMatch, hostEmit };
     }
     render(0);
     ctx.markVisualReady("title scene drawn");
