@@ -83,6 +83,7 @@
       camSlot = G.started ? pickCamSlot(dt) : 0;
       if (frameNo % 6 === 0 && G.started) spotting(dt);
       fx.update(dt);
+      sound.frame(dt);
       frameDt = dt;
     }
     let frameDt = 1 / 60;
@@ -148,7 +149,7 @@
     setupLobby();
     showScreen(playing ? "play" : "menu");
     if (TEST) {
-      TEST.api = { THREE, G, ents, chars, vm, input, net, MAP, U, quality, post, world, textures, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
+      TEST.api = { THREE, G, ents, chars, vm, sound, fx, input, net, MAP, U, quality, post, world, textures, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
         get mySlot() { return mySlot; }, get camSlot() { return camSlot; }, get simTime() { return simTime; }, get playing() { return playing; },
         startFromMenu, startLocalMatch, hostNewMatch, hostEndRound, hostDamage, hostRequest, floorAt, blockedAt, rayWorld, lineClear, now, openBuy, request, fireShot, botReset, placeAt, SPOTS, teamPlan, BOT, reducers, packMatch, hostEmit };
     }

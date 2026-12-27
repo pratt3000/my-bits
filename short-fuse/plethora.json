@@ -4,10 +4,39 @@
   "entry": "main.js",
   "title": "Short Fuse",
   "description": "A 2v2 bomb-defusal shooter in a desert dye works. Raiders carry the charge to the dye yard and plant it; Wardens hold the yard, or cut the charge before it goes off. Buy your kit, learn the recoil, win five rounds. Up to four people in a room, with bots in the empty seats.",
-  "tags": ["shooter", "multiplayer", "fps", "3d", "tactical", "action", "bots", "rooms"],
-  "permissions": ["haptics", "room", "storage"],
-  "dependencies": ["three@0.164.1"],
+  "tags": [
+    "shooter",
+    "multiplayer",
+    "fps",
+    "3d",
+    "tactical",
+    "action",
+    "bots",
+    "rooms"
+  ],
+  "permissions": [
+    "audio",
+    "haptics",
+    "room",
+    "storage"
+  ],
+  "dependencies": [
+    "three@0.164.1"
+  ],
   "display": "fullscreen",
-  "onboarding": { "kind": "immersive", "version": 1 },
-  "room": { "maxPlayers": 4, "streamHz": 20, "join": "anytime", "lobby": "bit", "state": { "host": ["m/"] } }
+  "onboarding": {
+    "kind": "immersive",
+    "version": 1
+  },
+  "room": {
+    "maxPlayers": 4,
+    "streamHz": 20,
+    "join": "anytime",
+    "lobby": "bit",
+    "state": {
+      "host": [
+        "m/"
+      ]
+    }
+  }
 }

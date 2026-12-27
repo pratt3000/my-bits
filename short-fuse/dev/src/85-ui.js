@@ -43,24 +43,27 @@
 .sf-hurt{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0}
 .sf-hurt i{position:absolute;left:-34px;top:-118px;width:68px;height:10px;background:#ff3d2e;clip-path:polygon(0 100%,50% 0,100% 100%)}
 .sf-vig{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(255,40,20,0) 45%,rgba(255,40,20,.5) 100%)}
-.sf-stat{position:absolute;left:50%;bottom:calc(var(--sb) + 6px);transform:translateX(-50%);display:flex;align-items:flex-end;gap:16px;text-shadow:0 1px 4px rgba(0,0,0,.8);pointer-events:none;white-space:nowrap}
-.sf-stat .hp{font-size:34px;line-height:.9}.sf-stat .hp.low{color:#ff5a3c}
-.sf-stat .ar{font-size:20px;line-height:1;opacity:.9}
-.sf-stat .am{font-size:34px;line-height:.9}.sf-stat .am small{font-size:17px;opacity:.75;font-family:inherit}
-.sf-stat .lab{display:block;font-family:"SF Inter",sans-serif;font-size:9px;letter-spacing:.16em;opacity:.7;margin-bottom:3px}
-.sf-stat .col{text-align:center}
+.sf-stat{position:absolute;left:calc(var(--sl) + 16px);bottom:calc(var(--eb) + 14px);display:flex;align-items:flex-end;gap:14px;text-shadow:0 1px 4px rgba(0,0,0,.85);pointer-events:none;white-space:nowrap}
+.sf-stat .hp{font-size:40px;line-height:.86}.sf-stat .hp.low{color:#ff5a3c}
+.sf-stat .ar{font-size:24px;line-height:.9;opacity:.92}
+.sf-stat .lab,.sf-ammo .lab{display:block;font-family:"SF Inter",sans-serif;font-size:9px;letter-spacing:.16em;opacity:.72;margin-bottom:4px}
+.sf-stat .bar{display:block;width:74px;height:3px;margin-top:5px;background:rgba(244,239,228,.22)}.sf-stat .bar i{display:block;height:100%;background:#f4efe4;transform-origin:0 50%}
+.sf-stat .hp.low + .bar i{background:#ff5a3c}
+.sf-ammo{position:absolute;right:calc(var(--sr) + 16px);bottom:calc(var(--eb) + 14px);text-align:right;text-shadow:0 1px 4px rgba(0,0,0,.85);pointer-events:none;white-space:nowrap}
+.sf-ammo .am{font-size:40px;line-height:.86}.sf-ammo .am small{font-size:18px;opacity:.72;font-family:inherit}
+.sf-ammo .am.low{color:#ff5a3c}
 .sf-money{position:absolute;left:calc(var(--sl) + 12px);top:calc(var(--st) + 140px);font-size:22px;color:#b7e08a;text-shadow:0 1px 4px #000}
 .sf-wep{position:absolute;right:calc(var(--sr) + 12px);bottom:calc(var(--eb) + 232px);text-align:right;font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.9;text-shadow:0 1px 3px #000;pointer-events:none}
 .sf-btn{position:absolute;display:flex;align-items:center;justify-content:center;border:1.5px solid rgba(244,239,228,.55);background:rgba(14,16,18,.38);color:#f4efe4;border-radius:50%;font-size:11px;letter-spacing:.1em;pointer-events:auto}
 .sf-btn.on{background:rgba(244,239,228,.3)}
 .sf-btn svg{width:46%;height:46%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.sf-fire{right:calc(var(--sr) + 16px);bottom:calc(var(--eb) + 44px);width:84px;height:84px;border-width:2px;border-color:#f4efe4;background:rgba(200,60,40,.32)}
+.sf-fire{right:calc(var(--sr) + 14px);bottom:calc(var(--eb) + 82px);width:86px;height:86px;border-width:2px;border-color:#f4efe4;background:rgba(200,60,40,.32)}
 .sf-fire.on{background:rgba(230,80,50,.6)}
-.sf-jump{right:calc(var(--sr) + 22px);bottom:calc(var(--eb) + 146px);width:54px;height:54px}
-.sf-crouch{right:calc(var(--sr) + 114px);bottom:calc(var(--eb) + 40px);width:50px;height:50px}
-.sf-reload{right:calc(var(--sr) + 108px);bottom:calc(var(--eb) + 106px);width:48px;height:48px}
-.sf-swap{right:calc(var(--sr) + 84px);bottom:calc(var(--eb) + 168px);width:48px;height:48px}
-.sf-scope{right:calc(var(--sr) + 152px);bottom:calc(var(--eb) + 152px);width:48px;height:48px}
+.sf-jump{right:calc(var(--sr) + 20px);bottom:calc(var(--eb) + 186px);width:54px;height:54px}
+.sf-crouch{right:calc(var(--sr) + 114px);bottom:calc(var(--eb) + 76px);width:50px;height:50px}
+.sf-reload{right:calc(var(--sr) + 110px);bottom:calc(var(--eb) + 142px);width:48px;height:48px}
+.sf-swap{right:calc(var(--sr) + 84px);bottom:calc(var(--eb) + 206px);width:48px;height:48px}
+.sf-scope{right:calc(var(--sr) + 152px);bottom:calc(var(--eb) + 192px);width:48px;height:48px}
 .sf-use{position:absolute;left:50%;bottom:calc(var(--sb) + 58px);transform:translateX(-50%);min-width:170px;padding:12px 16px 10px;text-align:center;border:2px solid #f4efe4;background:rgba(14,16,18,.6);font-size:20px;pointer-events:auto;overflow:hidden}
 .sf-use i{position:absolute;left:0;bottom:0;height:4px;width:100%;background:#f2a03d;transform-origin:0 50%;transform:scaleX(var(--p))}
 .sf-buybtn{position:absolute;left:calc(var(--sl) + 12px);top:calc(var(--st) + 170px);padding:8px 12px 6px;border:1.5px solid #b7e08a;color:#b7e08a;background:rgba(14,16,18,.6);font-size:18px;pointer-events:auto}
@@ -128,7 +131,8 @@
   <div class="sf-hit" data-hit></div>
   <div class="sf-hurt" data-hurt><i></i></div>
   <div class="sf-tag" data-tag hidden><span></span></div>
-  <div class="sf-stat" data-stat><div class="col"><span class="lab">HEALTH</span><span class="hp n" data-hp>100</span></div><div class="col"><span class="lab">VEST</span><span class="ar n" data-ar>0</span></div><div class="col"><span class="lab" data-wname>SIDEARM</span><span class="am n" data-am>13<small> / 39</small></span></div></div>
+  <div class="sf-stat" data-stat><div class="col"><span class="lab">HEALTH</span><span class="hp n" data-hp>100</span><span class="bar"><i data-hpbar></i></span></div><div class="col"><span class="lab">VEST</span><span class="ar n" data-ar>0</span></div></div>
+  <div class="sf-ammo" data-ammo><span class="lab" data-wname>SIDEARM</span><span class="am n" data-am>13<small> / 39</small></span></div>
   <div class="sf-spec" data-spec hidden></div>
   <div data-pad>
     <div class="sf-stick" data-stick hidden><i></i></div>
@@ -159,7 +163,7 @@
       rsvg: $("[data-rsvg]"), zone: $("[data-zone]"), money: $("[data-money]"), feed: $("[data-feed]"), role: $("[data-role]"), msg: $("[data-msg]"), hint: $("[data-hint]"),
       cross: $("[data-cross]"), hit: $("[data-hit]"), hurt: $("[data-hurt]"), vig: $("[data-vig]"), tag: $("[data-tag]"), hp: $("[data-hp]"), ar: $("[data-ar]"), am: $("[data-am]"), wname: $("[data-wname]"),
       spec: $("[data-spec]"), stick: $("[data-stick]"), fire: $('[data-b="fire"]'), use: $('[data-b="use"]'), uset: $("[data-uset]"), buybtn: $('[data-b="buy"]'), scope: $('[data-b="scope"]'), scopev: $("[data-scopev]"),
-      together: $('[data-b="together"]'), stat: $("[data-stat]"),
+      together: $('[data-b="together"]'), stat: $("[data-stat]"), ammo: $("[data-ammo]"), hpbar: $("[data-hpbar]"),
     };
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -396,11 +400,13 @@
       } else if (last.hurtOn !== 0) { last.hurtOn = 0; el.vig.style.opacity = 0; el.hurt.style.opacity = 0; }
       if (hurtT > 0) last.hurtOn = 1;
       const alive = !!e && e.alive;
-      if (last.alive !== alive) { last.alive = alive; el.cross.hidden = !alive; el.stat.hidden = !alive; }
+      if (last.alive !== alive) { last.alive = alive; el.cross.hidden = !alive; el.stat.hidden = !alive; el.ammo.hidden = !alive; }
       el.pad.style.visibility = me && me.alive && !view2.buy ? "visible" : "hidden";
       if (e && alive) {
         const w = curWeapon(e), a = e.ammo[e.cur] || [0, 0];
+        if (last.hpv !== e.hp) { last.hpv = e.hp; el.hpbar.style.transform = "scaleX(" + clamp01(e.hp / 100).toFixed(2) + ")"; }
         setText(el.hp, "hp", e.hp); if (last.low !== (e.hp <= 30)) { last.low = e.hp <= 30; el.hp.classList.toggle("low", last.low); }
+        const amLow = a[0] <= w.mag * 0.25; if (last.amLow !== amLow) { last.amLow = amLow; el.am.classList.toggle("low", amLow); }
         setText(el.ar, "ar", e.armor + (e.helmet ? "+" : ""));
         const am = a[0] + " / " + a[1]; if (last.am !== am) { last.am = am; el.am.innerHTML = a[0] + "<small> / " + a[1] + "</small>"; }
         setText(el.wname, "wn", e.reloadT > 0 ? "RELOADING" : w.name.toUpperCase());
