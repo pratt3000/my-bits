@@ -1,0 +1,32 @@
+{
+  "contextVersion": "plethora-agent-context-2026-10-22.1",
+  "sdkVersion": "1.14.0",
+  "outcome": "minor_friction",
+  "confidence": "medium",
+  "unclear": [
+    "Whether a Bit with lobby \"bit\" may draw in the left part of the band above contentSafeArea.top when the people count only uses the right of it.",
+    "What ctx.contentSafeArea and ctx.logoArea are in landscape; I only had portrait figures to test against."
+  ],
+  "blockers": [],
+  "repeatedFixes": [
+    "Moved HUD controls three times to stay clear of the logo button on a three-button Android layout."
+  ],
+  "workarounds": [
+    "Rooms cannot be exercised before publishing, so multiplayer (seats, streams, events, host migration, late join) was tested only against a home-made fake hub that follows the rooms reference.",
+    "The preview tool the quality docs point to could not be run in this sandbox, so the upload rules were re-implemented as a local lint from the published rule list and the Bit was run in a home-made harness."
+  ],
+  "suggestions": [
+    "A hosted validation endpoint (or the rule list as JSON) would let an agent self-check without installing anything.",
+    "A small room simulator, even two local clients with fixed latency, would catch most netcode mistakes before publishing.",
+    "State in the rooms reference what happens to a host-prefixed state key at the instant the host changes while a write is in flight."
+  ],
+  "docsMissing": [],
+  "runtimeIssues": [],
+  "validatorIssues": [],
+  "libraryIssues": [],
+  "uploadIssues": [],
+  "pairingIssues": [],
+  "timeSpentMinutes": 600,
+  "iterationCount": 40,
+  "notes": "Never run on a real phone or in the real runtime. Tested in headless Chromium with a fake ctx: boot, thumbs by pointer events, whole bot matches, 2 to 4 clients in a fake room with up to 160 ms each way, phone shapes, old safe frame, storage off, no float render targets, no late shader compiles. Nobody has listened to the sound; a meter shows it is audible and does not clip."
+}

@@ -7,7 +7,7 @@ window.plethoraBit = {
 
   async init(ctx) {
     "use strict";
-    const BUILD_TAG = "sf-b1";
+    const BUILD_TAG = "sf-b2";
     const TEST = ctx.__test || null;
     const THREE = await ctx.importModule("three", "0.164.1");
 

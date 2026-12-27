@@ -66,10 +66,10 @@ float staticSunSolid(vec3 p, vec3 n) {
   vec4 l = uSunMat * vec4(p + n * 0.05, 1.0);
   vec2 uv = l.xy; float z = l.z - 0.0012;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 1.0;
-  vec2 f = fract(uv / uDepthTexel - 0.5), b = uv - f * uDepthTexel;
-  float a0 = step(z, unpackDepth(texture2D(uDepthMap, b))), a1 = step(z, unpackDepth(texture2D(uDepthMap, b + vec2(uDepthTexel, 0.0))));
-  float a2 = step(z, unpackDepth(texture2D(uDepthMap, b + vec2(0.0, uDepthTexel)))), a3 = step(z, unpackDepth(texture2D(uDepthMap, b + uDepthTexel)));
-  return mix(mix(a0, a1, f.x), mix(a2, a3, f.x), f.y);
+  // Nine taps on a rotated grid: a wall's shadow falls across hanging cloth as a soft edge, not as steps.
+  float s = 0.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x) * 0.92 - float(y) * 0.38, float(y) * 0.92 + float(x) * 0.38) * uDepthTexel * 1.6; s += step(z, unpackDepth(texture2D(uDepthMap, uv + o))); }
+  return s / 9.0;
 }
 // How much sun reaches this point past the static world: four taps, bilinear, then coloured by any cloth in the way.
 vec3 staticSun(vec3 p, vec3 n) {

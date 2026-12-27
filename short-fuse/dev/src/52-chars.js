@@ -279,7 +279,8 @@
       for (const e of ents) {
         const c = chars[e.slot];
         const tp = TEST && TEST.thirdPerson;
-        const show = stage ? e.slot !== 1 : G.started && (e.alive ? (e.slot !== camSlot || tp || !playing) : e.dieT < 3.2);
+        // (Nobody sees their own body from inside it: not alive, and not in the moment after they fall.)
+        const show = stage ? e.slot !== 1 : G.started && (e.alive ? (e.slot !== camSlot || tp || !playing) : e.dieT < 3.2 && (e.slot !== camSlot || tp));
         c.mesh.visible = show; c.gun.visible = show && c.act < 0.5;
         if (!show) continue;
         if (c.team !== e.team) { c.team = e.team; c.mesh.geometry = c.geos[e.team]; }

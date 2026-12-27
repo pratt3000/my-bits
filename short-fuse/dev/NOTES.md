@@ -128,3 +128,14 @@ the fonts. Pictures go to `dev/shots/` (ignored by git). `SCALE=2` gives sharp f
 
 What cannot be checked here: a real phone's frame rate, sound by ear, haptics, and real
 rooms (a draft plays solo until it is published; there is no public room simulator).
+
+## Uploading a draft
+
+1. Build (`dev/build.sh`); the lint must report 0 errors.
+2. Pair: the creator approves an 8-character code in the Plethora app (Create, Connect agent). The key
+   that comes back lasts four hours and only saves drafts.
+3. `PLETHORA_UPLOAD_KEY=plag_... node tools/upload.mjs` posts `main.js`, `plethora.json` and the honest
+   notes in `tools/upload-feedback.json`. A slow or lost answer is retried as the same request with the
+   same idempotency key (derived from the package), never as a new one.
+4. Publishing stays with the creator, in the app. A draft plays solo until then, so rooms cannot be tried
+   on a phone before publishing.
