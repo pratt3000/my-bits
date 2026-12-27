@@ -1,0 +1,19 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Short Fuse harness client</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101010; overflow: hidden; }
+  #bit { position: absolute; left: 0; top: 0; overflow: hidden; background: #000; }
+  #guides { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 99999; display: none; }
+  #guides div { position: absolute; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<div id="bit"></div>
+<div id="guides"></div>
+<script type="module" src="client.js"></script>
+</body>
+</html>

@@ -1,0 +1,146 @@
+
+    /* ================================================================ *
+     * THE LOOP
+     * A fixed 60 Hz simulation for what this phone owns (my player, and the bots when I am
+     * the host), drawn with interpolation. Remote people are placed every drawn frame.
+     * ================================================================ */
+    let camSlot = 0, playing = false, acc = 0, frameNo = 0, deadT = 0, menuT = 0;
+    const TICK = 1 / 60;
+    const cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, eyeY: 0, kick: 0 };
+    let lobbyKit = null;
+
+    function startLocalMatch() { mySlot = 0; camSlot = 0; hostNewMatch(); }
+    function startFromMenu() {
+      if (playing) return;
+      playing = true;
+      try { ctx.platform.start(); } catch (e) { /* host not listening */ }
+      showScreen("play");
+      if (!net.live && !G.started) startLocalMatch();
+      else if (G.started) bus.emit("round", {});
+    }
+    function openLobby() { if (lobbyKit && lobbyKit.open) lobbyKit.open(); else if (ctx.room && ctx.room.showRoom) ctx.room.showRoom(); }
+    function setupLobby() {
+      const room = ctx.room, lobby = room && room.lobby;
+      if (!lobby || typeof lobby.kit !== "function") return;
+      try { lobbyKit = lobby.kit({ accent: "#f2a03d", onAccent: "#16110a", surface: "#14161a", onSurface: "#f4efe4", muted: "#9a927f", font: "'SF Inter', system-ui", radius: 4, edge: "hard", backdrop: "dim" }); } catch (e) { lobbyKit = null; }
+      const refresh = () => { el.together.hidden = !lobbyKit || lobby.state === "off"; };
+      if (typeof lobby.on === "function") lobby.on("state", (s) => { refresh(); if ((lobby.state === "joining" || lobby.state === "seated") && !playing) startFromMenu(); });
+      refresh();
+      // Opened already in a room (an invite, a chat): skip the title.
+      if (lobby.state === "joining" || lobby.state === "seated") startFromMenu();
+    }
+    bus.on("netmode", () => { if (net.live && !playing) startFromMenu(); });
+    bus.on("matchover", () => {
+      const me = meEnt(); if (!me) return;
+      const pts = me.k * 100 + G.score[me.pair] * 200 + (G.over && G.over.pair === me.pair ? 500 : 0);
+      try { const sc = ctx.game.score(); sc.set(pts); ctx.platform.complete({ score: pts }); if (ctx.pulse && G.over && G.over.pair === me.pair) ctx.pulse.complete({ score: pts, text: "Won a match of Short Fuse" }); } catch (e) { /* host without score support */ }
+      if (!net.live) G.phaseEnd = now() + 1e6;       // alone: wait for the tap
+    });
+
+    // Who the camera looks through: me while I live, then my teammate.
+    function pickCamSlot(dt) {
+      const me = meEnt();
+      if (me && me.alive) { deadT = 0; return me.slot; }
+      deadT += dt;
+      if (me && deadT < 1.4) return me.slot;
+      const team = me ? me.team : TEAM_R;
+      const mate = ents.find(o => o.alive && o.team === team && o !== me) || ents.find(o => o.alive);
+      return mate ? mate.slot : (me ? me.slot : 0);
+    }
+    function spotting(dt) {
+      const me = ents[camSlot]; if (!me) return;
+      for (const o of ents) {
+        if (!o.alive || o.team === me.team) continue;
+        for (const s of ents) if (s.alive && s.team === me.team) {
+          const dx = o.x - s.x, dz = o.z - s.z;
+          if (Math.abs(angDiff(s.yaw, Math.atan2(-dx, -dz))) < 0.8 && lineClear(s.x, eyeY(s), s.z, o.x, o.y + 1.2, o.z)) { o.spotT = 0; break; }
+        }
+      }
+    }
+
+    function simTick(dt) {
+      simTime += dt;
+      after.step(dt);
+      const me = meEnt();
+      if (G.started) {
+        if (me) tickMe(me, dt);
+        if (isHost()) hostTick(dt);
+        for (const e of ents) if (!e.alive) e.dieT += dt;
+      }
+      netTick(dt);
+    }
+    function update(dtMs) {
+      if (disposed) return;
+      const dt = Math.min(0.1, dtMs / 1000);
+      frameNo++;
+      acc += dt;
+      let n = 0;
+      while (acc >= TICK && n < 6) { simTick(TICK); acc -= TICK; n++; }
+      if (acc > TICK) acc = 0;
+      // People and bots other phones own.
+      if (net.live) for (const e of ents) { if (e.slot === mySlot) continue; if (!e.bot || !net.host) tickRemote(e, dt); }
+      camSlot = G.started ? pickCamSlot(dt) : 0;
+      if (frameNo % 6 === 0 && G.started) spotting(dt);
+      fx.update(dt);
+      frameDt = dt;
+    }
+    let frameDt = 1 / 60;
+    function placeCamera(alpha, dt) {
+      if (!G.started || !playing) {
+        // The title: a slow look across the yard.
+        menuT += dt;
+        const a = menuT * 0.05 + 0.6;
+        camera.position.set(4 + Math.cos(a) * 16, 6.2 + Math.sin(menuT * 0.11) * 0.6, -15 + Math.sin(a) * 15);
+        camera.lookAt(4, 0.8, -17);
+        camera.fov = view.baseFov; camera.updateProjectionMatrix();
+        return;
+      }
+      const e = ents[camSlot];
+      const mine = camSlot === mySlot;
+      const x = mine || isHost() ? lerp(e.px, e.x, alpha) : e.x, z = mine || isHost() ? lerp(e.pz, e.z, alpha) : e.z, y = (mine || isHost() ? lerp(e.py, e.y, alpha) : e.y) + lerp(EYE_H, EYE_H_CROUCH, e.crouchAmt);
+      // Steps and landings are smoothed for the eye, never for the body.
+      cam.eyeY = Math.abs(y - cam.eyeY) > 1.2 ? y : damp(cam.eyeY, y, e.ground ? 16 : 40, dt);
+      camera.position.set(x, cam.eyeY, z);
+      const yaw = viewYaw(e), pitch = viewPitch(e);
+      if (mine) { cam.yaw = yaw; cam.pitch = pitch; } else { cam.yaw = dampAngle(cam.yaw, yaw, 14, dt); cam.pitch = damp(cam.pitch, pitch, 14, dt); }
+      camera.rotation.set(e.alive ? cam.pitch : Math.max(-1.2, cam.pitch - Math.min(0.5, e.dieT)), cam.yaw, e.alive ? 0 : Math.min(0.35, e.dieT * 0.6));
+      if (!e.alive) camera.position.y = Math.max(e.y + 0.35, cam.eyeY - Math.min(1.1, e.dieT * 2.2));
+      const w = curWeapon(e), want = e.scoped && w.zoom ? view.baseFov / w.zoom : view.baseFov;
+      if (Math.abs(camera.fov - want) > 0.05) { camera.fov = damp(camera.fov, want, 18, dt); camera.updateProjectionMatrix(); }
+    }
+    function render(alpha) {
+      if (disposed) return;
+      const dt = frameDt;
+      placeCamera(alpha || 0, dt);
+      updateChars(alpha || 0);
+      updateViewmodel(dt);
+      updateHud(dt);
+      if (TEST && TEST.noRender) return;
+      renderer.info.reset();
+      renderer.render(scene, camera);
+    }
+
+    /* ---- start ---- */
+    buildWorld();
+    buildChars();
+    buildViewmodel();
+    ctx.onResize(resize, { immediate: true });
+    layoutUi();
+    for (const [family, name, weight] of [["SF Bebas", "bebas-neue", 400], ["SF Inter", "inter", 400], ["SF Inter", "inter", 700]]) {
+      try { ctx.loadFont(family, name, "1.0.0", { weight }).catch(() => {}); } catch (e) { /* the fallback stack is fine */ }
+    }
+    netInit();
+    setupLobby();
+    showScreen(playing ? "play" : "menu");
+    if (TEST) {
+      TEST.api = { THREE, G, ents, input, net, MAP, nav, settings, camera, renderer, scene, bus, RULES, WEAPONS, view, view2,
+        get mySlot() { return mySlot; }, get camSlot() { return camSlot; }, get simTime() { return simTime; }, get playing() { return playing; },
+        startFromMenu, startLocalMatch, hostNewMatch, hostEndRound, hostDamage, hostRequest, floorAt, blockedAt, rayWorld, lineClear, now, openBuy, request, fireShot, botReset, placeAt };
+    }
+    render(0);
+    ctx.markVisualReady("title scene drawn");
+    ctx.platform.ready();
+    if (ctx.game && ctx.game.loop) ctx.game.loop({ update, render, resetOnResume: true, maxDeltaMs: 100 });
+    else ctx.onFrame((dt) => { update(dt); render(0); });
+  },
+};
