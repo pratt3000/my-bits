@@ -82,12 +82,13 @@
 .sf-item.no{opacity:.38}.sf-item.own{border-color:#b7e08a}.sf-item.best{grid-column:1/3;border-color:#f2a03d;background:rgba(242,160,61,.14)}
 .sf-close{margin-top:9px;width:100%;padding:10px;border:1.5px solid rgba(244,239,228,.4);background:none;color:inherit;font-family:"SF Bebas",sans-serif;font-size:18px;letter-spacing:.08em;pointer-events:auto}
 .sf-menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 22px calc(var(--sb) + 18px);background:linear-gradient(180deg,rgba(10,10,10,0) 30%,rgba(10,10,10,.72) 78%);pointer-events:auto}
-.sf-menu h1{margin:0;font-family:"SF Bebas",sans-serif;font-weight:400;font-size:84px;line-height:.86;letter-spacing:.02em;text-shadow:0 3px 18px rgba(0,0,0,.6)}
+.sf-menu h1{margin:0;font-family:"SF Bebas",sans-serif;font-weight:400;font-size:min(84px,calc(var(--vh) * .19));line-height:.86;letter-spacing:.02em;text-shadow:0 3px 18px rgba(0,0,0,.6)}
 .sf-menu p{margin:10px 0 18px;font-size:14px;max-width:290px;line-height:1.35;text-shadow:0 1px 6px #000}
 .sf-go{padding:15px 0 12px;border:2px solid #f4efe4;background:#f2a03d;color:#16110a;font-family:"SF Bebas",sans-serif;font-size:26px;letter-spacing:.08em;text-align:center}
 .sf-row{display:flex;gap:8px;margin-top:8px}
 .sf-row button{flex:1;padding:11px 0 9px;border:1.5px solid rgba(244,239,228,.55);background:rgba(14,16,18,.5);color:#f4efe4;font-family:"SF Bebas",sans-serif;font-size:17px;letter-spacing:.08em}
 .sf-tagline{font-size:10px;letter-spacing:.2em;opacity:.55;margin-top:10px;text-align:center}
+.sf.land .sf-menu h1{font-size:46px}.sf.land .sf-menu h1 br{display:none}.sf.land .sf-menu p{margin:4px 0 8px;max-width:none}.sf.land .sf-tagline{display:none}.sf.land .sf-go{padding:9px 0 7px;font-size:22px}
 .sf-end{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:calc(var(--st) + 10px) 18px calc(var(--sb) + 10px);background:rgba(10,11,12,.86);pointer-events:auto}
 .sf-end h2{margin:0 0 4px;font-family:"SF Bebas",sans-serif;font-weight:400;font-size:52px;line-height:.9}
 .sf-end .why{font-size:14px;margin-bottom:14px;opacity:.85}
@@ -156,7 +157,7 @@
 </div>
 <div class="sf-end" data-end hidden></div>
 <div class="sf-menu" data-menu>
-  <h1>SHORT<br>FUSE</h1>
+  <h1>SHORT<br> FUSE</h1>
   <p>Two against two. Raiders plant the charge at the dye yard. Wardens stop them, or cut it in time.</p>
   <div class="sf-go" data-b="play">TAP TO PLAY</div>
   <div class="sf-row"><button data-b="together" hidden>PLAY TOGETHER</button><button data-b="settings">SETTINGS</button></div>
@@ -178,7 +179,7 @@
     function layoutUi() {
       const a = ctx.contentSafeArea ?? ctx.safeArea ?? { top: 0, right: 0, bottom: 120, left: 0 };
       const s = ctx.safeArea ?? a;
-      ui.style.setProperty("--st", a.top + "px"); ui.style.setProperty("--sb", a.bottom + "px");
+      ui.style.setProperty("--st", a.top + "px"); ui.style.setProperty("--sb", a.bottom + "px"); ui.style.setProperty("--vh", Math.max(1, ctx.height) + "px"); ui.classList.toggle("land", ctx.width > ctx.height);
       ui.style.setProperty("--sl", a.left + "px"); ui.style.setProperty("--sr", a.right + "px");
       // The bottom corners beside the logo are free, but the strip the phone uses for its home swipe is not.
       ui.style.setProperty("--eb", Math.max(s.bottom, ctx.contentSafeArea ? 0 : a.bottom) + "px");

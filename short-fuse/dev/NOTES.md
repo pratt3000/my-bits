@@ -64,15 +64,67 @@ Dev notes for whoever continues this Bit (human or agent). The shipped package i
 
 ## Architecture
 
-- `dev/src/NN-*.js` are concatenated in name order into one `init(ctx)` closure.
-- `dev/src/20-mapdef.js` is pure JS (no three.js): it also runs under Node for the baker.
-- Lighting: indirect light is path-traced offline (`dev/bake/bake.mjs`) into a lightmap and
-  a probe volume, embedded as base64 in `dev/src/21-bakedata.js`. Sun shadows on the static
-  world are filtered into the lightmap atlas on the GPU at load. Characters cast analytic
-  capsule shadows. Dynamic objects read the probe volume.
+`dev/src/NN-*.js` are concatenated in name order into one `init(ctx)` closure by `dev/build.sh`,
+which also syntax-checks the result and runs `dev/lint.mjs` (the upload rules) against it.
+
+| File | What it holds |
+|---|---|
+| `00-head.js` | header line, small maths, seeded random, event bus, settings, creator knobs |
+| `12-data.js` | rules, money, weapons and their spray patterns, damage |
+| `20-mapdef.js` | the Dyeworks map as data: boxes, patches, props, colliders, spawns. Pure JS, also run under Node by the baker and `tools/plan.mjs` |
+| `21-bakedata.js` | generated: lightmap and light probes (do not edit; run the baker) |
+| `25-bakeload.js` | inflate and unpack the bake; `probeAt()` |
+| `30-render.js` | renderer, HDR target, bloom, tone curve, shared uniforms, quality tiers |
+| `31-textures.js` | procedural surfaces rendered to textures on the GPU |
+| `32-materials.js` | the world material (lightmap + sun mask + capsule shadows) and the dynamic material (probes, skinning, wind, weapons) |
+| `33-world.js` | world meshes, sky, the sun-shadow bake into the lightmap atlas, coloured light through cloth |
+| `34-props.js` | `GB()` mesh builder (boxes, lathes, tubes, lofts, sweeps, skin weights) and every prop |
+| `40-collide.js`, `41-nav.js` | movement collision, rays, the navigation grid |
+| `51-viewmodel.js` | the six first-person weapons, gloved hands, recoil, reload, muzzle flash |
+| `52-chars.js` | the skinned bodies and their procedural animation (foot placement, two-bone reach) |
+| `53-fx.js` | particles, tracers, bullet holes, brass, the charge, the explosion |
+| `60-game.js` | the match: rounds, economy, damage, the charge; reducers shared by every phone |
+| `61-weapons.js` | movement, shooting, hit shapes, aim help, the local player |
+| `62-bots.js` | bots |
+| `70-net.js` | rooms: streams, events, snapshots, host migration, late join |
+| `80-audio.js` | every sound, synthesised |
+| `85-ui.js` | HUD, controls, screens |
+| `90-loop.js` | the loop, camera, frame-rate governor, shader warm-up, start-up |
+
+- Lighting: indirect light is path-traced offline (`node tools/bake.mjs --spp 64 --probe 128`,
+  about a minute) into a lightmap and a probe volume, embedded as base64. Re-bake after any
+  change to `20-mapdef.js` geometry or `LIGHT`. Sun shadows on the static world are filtered
+  into the lightmap atlas on the GPU at load; cloth tints the sun instead of blocking it.
+  Characters cast analytic capsule shadows. Dynamic objects read the probe volume.
 - Netcode: every player owns their own movement and streams it; shooters decide their own
   hits and send them as events; the host judges damage, deaths, money, the charge and
   rounds, simulates bots and writes durable match state to host-only keys so a late joiner
   or a new host can carry on.
-- Tests: `dev/harness/` holds a fake Plethora `ctx` and a fake room hub with several
-  clients and adjustable latency. Real rooms cannot be tested before publishing.
+
+## Looking at it and testing it
+
+Everything runs in headless Chromium (software GL) through `dev/harness/` (a fake Plethora
+`ctx` and a fake room hub). Run `dev/setup.sh` once in a fresh checkout to fetch three.js and
+the fonts. Pictures go to `dev/shots/` (ignored by git). `SCALE=2` gives sharp frames.
+
+| Command (from `dev/`) | What it shows or checks |
+|---|---|
+| `node tests/tour.mjs tag view,view` | first-person frames at named viewpoints (`HUD=1` keeps the HUD) |
+| `node tests/cam.mjs` | a free camera |
+| `node tests/vm.mjs tag weapon,...` | each first-person weapon (`T=0.5` a moment of the reload, `FIRE=1`) |
+| `node tests/turn.mjs tag weapon` | a weapon or hand on a turntable |
+| `node tests/chars.mjs tag "cam"` | the people, posed (`POSE=run|dead|mix`, `AT`, `YAW`) |
+| `node tests/fxshot.mjs` | shots, impacts, the explosion, frame by frame |
+| `node tests/critset.mjs dir` | the whole set of frames used for a critique |
+| `node tests/flicker.mjs tag view` then `python3 tools/flicker.py shots/tag` | back-to-back frames: flicker and uneven motion |
+| `node tests/smoke.mjs` | boot, start, walk, shoot |
+| `node tests/routes.mjs` | bots reach the yard and plant by all five routes |
+| `node tests/match.mjs` | a whole match played by bots, result screen, play again |
+| `N=2|3|4 node tests/multi.mjs` | several phones in one room: seats, movement, hits, late join, host leaving (`LAT='{"up":160,"down":160,"jitter":20}'`) |
+| `node tests/assist.mjs` | aim help and auto fire |
+| `node tests/audio.mjs` | every sound exists, is audible and does not clip (a meter, not ears) |
+| `node tests/variants.mjs` | phone shapes, landscape, old app frame, storage off, no float targets |
+| `node tests/warm.mjs` | no shader compiles after the first frame |
+
+What cannot be checked here: a real phone's frame rate, sound by ear, haptics, and real
+rooms (a draft plays solo until it is published; there is no public room simulator).

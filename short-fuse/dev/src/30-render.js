@@ -11,7 +11,7 @@
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.autoClear = false;
     renderer.info.autoReset = false;
-    const GLX = { hdr: renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float"), aniso: renderer.capabilities.getMaxAnisotropy() };
+    const GLX = { hdr: !(TEST && TEST.ldr) && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float")), aniso: renderer.capabilities.getMaxAnisotropy() };
     // 2 = everything; 1 = lighter antialiasing and resolution; 0 = the floor. Chosen at start, lowered if frames run long.
     const quality = { tier: 2, msaa: 4, maxDpr: 2, bloom: true, maskSize: 2048 };
     function setTier(t) {
