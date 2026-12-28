@@ -587,14 +587,23 @@
       // Light, in the units both the baker and the shaders use: sun irradiance at normal incidence
       // and sky radiance. skyRadiance() here and the sky shader are the same formula.
       const LIGHT = {
-        sun: [0.409, 0.669, 0.617], sunE: [3.2, 2.98, 2.6], zenith: [0.115, 0.18, 0.32], horizon: [0.37, 0.42, 0.49], glow: [0.5, 0.42, 0.3], ground: [0.27, 0.23, 0.18],
+        sun: [0.409, 0.669, 0.617], sunE: [3.2, 2.98, 2.6], zenith: [0.115, 0.18, 0.32], horizon: [0.37, 0.42, 0.49], glow: [0.5, 0.42, 0.3], ground: [0.27, 0.23, 0.18], skyK: 0.36,
       };
+      // The same scattering sky the shaders draw (GLSL skyColor in 32-materials.js), scaled to light the bake:
+      // what the eye is shown is brighter than what the shade was balanced for.
       function skyRadiance(dx, dy, dz, out) {
-        const L = LIGHT;
-        if (dy < 0) { const k = Math.min(1, -dy * 6); for (let i = 0; i < 3; i++) out[i] = L.horizon[i] * (1 - k) * 0.8 + L.ground[i] * k; return out; }
-        const t = Math.pow(dy, 0.42), s = Math.max(0, dx * L.sun[0] + dy * L.sun[1] + dz * L.sun[2]);
-        const g = Math.pow(s, 8) * 0.22 + Math.pow(s, 64) * 0.55;
-        for (let i = 0; i < 3; i++) out[i] = L.horizon[i] + (L.zenith[i] - L.horizon[i]) * t + L.glow[i] * g;
+        const L = LIGHT, BR = [5.8, 13.5, 33.1], MIE = [45, 42.75, 38.7], AMB = [0.176, 0.352, 0.792], DUST = [1.7, 1.62, 1.42];
+        if (dy < 0) { skyRadiance(dx, 0, dz, out); const k = Math.min(1, -dy * 6); for (let i = 0; i < 3; i++) out[i] = out[i] * (1 - k) * 0.8 + L.ground[i] * k; return out; }
+        const mu = dx * L.sun[0] + dy * L.sun[1] + dz * L.sun[2], am = 1 / (dy + 0.08), tM = 0.045 * am;
+        const pR = 0.0597 * (1 + mu * mu), pM = 0.02866 / Math.pow(1.64 - 1.6 * mu, 1.5), dust = 1 - Math.exp(-0.04 / (dy + 0.04));
+        for (let i = 0; i < 3; i++) {
+          const tR = BR[i] * 0.0084 * am, k = (BR[i] * 8.4 * pR + MIE[i] * pM) / (BR[i] * 8.4 + 45);
+          out[i] = (24 * k * (1 - Math.exp(-(tR + tM))) + AMB[i] * (1 - Math.exp(-tR * 1.8)) + DUST[i] * dust) * L.skyK;
+        }
+        // The sun's own aureole is left to the sun: a bake sample that lands on it would be a firefly.
+        const cap = 2.2 * L.skyK; for (let i = 0; i < 3; i++) out[i] = Math.min(out[i], cap * (i === 2 ? 1.4 : 1));
+        // Shade under a clear sky is blue, but a camera balanced for the sun shows it less blue than a meter would.
+        const lum = out[0] * 0.3 + out[1] * 0.5 + out[2] * 0.2; for (let i = 0; i < 3; i++) out[i] = lum + (out[i] - lum) * 0.68;
         return out;
       }
       // What each material reflects on average (bounce light); the textures are tuned to match.

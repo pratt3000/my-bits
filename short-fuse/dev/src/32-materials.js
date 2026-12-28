@@ -7,8 +7,8 @@
      * under the four players.
      * ================================================================ */
     const GLSL_LIGHT = `
-uniform vec3 uSunDir, uSunE, uFogColor, uZenith, uHorizon, uGlow;
-uniform float uFogDensity, uTime;
+uniform vec3 uSunDir, uSunE, uZenith, uHorizon, uGlow;
+uniform float uFogDensity, uFogLit, uTime;
 uniform vec4 uCapA[4], uCapB[4];
 // The sun through the four players' bodies, as capsules: x = how much sun gets past, y = contact shade for skylight.
 vec2 capsuleShade(vec3 p, vec3 n) {
@@ -34,16 +34,30 @@ vec2 capsuleShade(vec3 p, vec3 n) {
   }
   return vec2(sun, amb);
 }
+// The sky: sunlight scattered once on its way down, by air (Rayleigh, strongest in blue) and by dust (a forward
+// Mie lobe around the sun), plus what has been scattered more than once: blue from the depth of air overhead,
+// and a pale band of dust lying low over the town.
+const vec3 SKY_BR = vec3(5.8, 13.5, 33.1);
 vec3 skyColor(vec3 d) {
-  float t = pow(max(d.y, 0.0), 0.42), s = max(dot(d, uSunDir), 0.0);
-  return mix(uHorizon, uZenith, t) + uGlow * (pow(s, 8.0) * 0.22 + pow(s, 64.0) * 0.55);
+  float y = max(d.y, 0.0), mu = dot(d, uSunDir);
+  float am = 1.0 / (y + 0.08);                                               // how much air lies along this line of sight
+  vec3 tR = SKY_BR * 0.0084 * am; float tM = 0.045 * am;
+  float pR = 0.0597 * (1.0 + mu * mu), pM = 0.02866 / pow(1.64 - 1.6 * mu, 1.5);
+  vec3 k = (SKY_BR * 8.4 * pR + vec3(45.0, 42.75, 38.7) * pM) / (SKY_BR * 8.4 + 45.0);
+  vec3 c = 24.0 * k * (1.0 - exp(-(tR + tM)));
+  c += vec3(0.176, 0.352, 0.792) * (1.0 - exp(-tR * 1.8));
+  c += vec3(1.7, 1.62, 1.42) * (1.0 - exp(-0.04 / (y + 0.04)));
+  return c;
 }
-// Distance haze: the horizon's colour, warmer towards the sun.
+// Air between here and there takes a little of what is far away and puts lit dust in its place, more of it
+// in blue than in red. (uFogLit: under a roof there is no light in the dust to see.)
 vec3 applyFog(vec3 c, vec3 world, vec3 camPos) {
-  vec3 v = world - camPos; float d = length(v);
-  float f = 1.0 - exp(-d * uFogDensity * (1.0 + 0.6 * exp(-max(world.y, 0.0) * 0.25)));
-  float s = pow(max(dot(v / max(d, 1e-3), uSunDir), 0.0), 6.0);
-  return mix(c, uFogColor + uGlow * s * 0.9, f);
+  vec3 v = world - camPos; float d = length(v); vec3 dir = v / max(d, 1e-3);
+  float thick = d * uFogDensity * (1.0 + 0.6 * exp(-max(world.y, 0.0) * 0.25));
+  vec3 T = exp(-thick * vec3(0.8, 1.0, 1.3));
+  vec3 air = skyColor(normalize(vec3(dir.x, 0.07 + max(dir.y, 0.0) * 0.5, dir.z)));
+  air = mix(vec3(dot(air, vec3(0.3, 0.5, 0.2))), air, 0.6) * 0.62 * uFogLit;
+  return c * T + air * (1.0 - T);
 }
 float ggx(float ndh, float a) { float a2 = a * a, d = ndh * ndh * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
 `;
@@ -201,7 +215,7 @@ void main(){
 #ifdef SF_WET
   // Damp stone picks up the sky at a glancing angle.
   float gl = pow(1.0 - max(dot(V, Np), 0.0), 4.0) * (1.0 - rough) * 1.6;
-  c += skyColor(reflect(-V, Np)) * gl * (0.25 + 0.75 * mask);
+  c += skyColor(reflect(-V, Np)) * 0.4 * gl * (0.25 + 0.75 * mask);
 #endif
   c = applyFog(c, vWorld, cameraPosition);
 #ifdef SF_DEBUG
@@ -381,7 +395,7 @@ void main(){
   c += uSunE * ndl * sun3 * min(ggx(max(dot(N, H), 0.0), a), 30.0) * fres * 0.25;
   // What a shiny thing sees around it: sky above, the lit ground below, dimmed in the shade.
   vec3 R = reflect(-V, N);
-  vec3 env = R.y > 0.0 ? skyColor(R) : mix(uHorizon, vec3(0.5, 0.43, 0.33) * (0.5 + sun), clamp(-R.y * 3.0, 0.0, 1.0));
+  vec3 env = R.y > 0.0 ? skyColor(R) * 0.4 : mix(uHorizon, vec3(0.5, 0.43, 0.33) * (0.5 + sun), clamp(-R.y * 3.0, 0.0, 1.0));
   vec3 fe = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
   c += env * fe * (0.3 + 0.7 * (1.0 - rough)) * (0.3 + 0.7 * min(1.0, length(ind) * 1.1));
   c += f0 * flash * 0.6;

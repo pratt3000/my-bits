@@ -38,7 +38,7 @@
       uProbeR: { value: null }, uProbeG: { value: null }, uProbeB: { value: null }, uProbeMin: { value: V3() }, uProbeInv: { value: V3() }, uProbeScale: { value: 2.5 },
       uDepthMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uDepthTexel: { value: 1 / 2048 }, uVeilDepth: { value: null }, uVeilTint: { value: null },
       uCapA: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCapB: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
-      uFogColor: { value: V3(1.45, 1.5, 1.5) }, uFogDensity: { value: 0.0042 },
+      uFogLit: { value: 1 }, uFogDensity: { value: 0.0042 },
       uQ: { value: 2 }, uDrift: { value: null }, uDriftRect: { value: new THREE.Vector4(0, 0, 1, 1) },
       uVmProj: { value: new THREE.Matrix4() }, uFlashPos: { value: new THREE.Vector4(0, -99, 0, 0) }, uFlashCol: { value: V3(1.0, 0.62, 0.28) },
     };

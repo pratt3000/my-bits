@@ -76,23 +76,24 @@ float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h3(i), h3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 0.0)), h3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(h3(i + vec3(0.0, 0.0, 1.0)), h3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 1.0)), h3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }
 void main(){
   vec3 d = normalize(vDir);
-  float up = max(d.y, 0.0), s = max(dot(d, uSunDir), 0.0);
-  // What the eye sees at noon over a hot town: deep blue overhead, paling fast to a warm white band of dust.
-  vec3 zen = vec3(0.05, 0.17, 0.55), mid = vec3(0.16, 0.35, 0.76), hor = vec3(0.78, 0.81, 0.8);
-  vec3 c = mix(hor, mid, smoothstep(0.0, 0.26, up)); c = mix(c, zen, smoothstep(0.12, 0.9, up));
-  c *= 2.35;
-  // The sun: a disc, its glare, and a wide warm bloom in the dust around it.
-  c += vec3(1.0, 0.9, 0.7) * (pow(s, 5.0) * 0.5 + pow(s, 30.0) * 1.1 + pow(s, 400.0) * 5.0);
+  float s = max(dot(d, uSunDir), 0.0);
+  vec3 c = skyColor(d);
+  // The sun's disc, and the glare the eye adds around it.
+  c += vec3(1.0, 0.93, 0.78) * (pow(s, 30.0) * 0.35 + pow(s, 400.0) * 4.0);
   c += vec3(1.0, 0.95, 0.85) * smoothstep(0.99955, 0.9998, s) * 60.0;
-  // High cloud: thin torn layers lying along the horizon. (Noise on the direction itself, so nothing converges into streaks.)
-  if (d.y > 0.03) {
-    vec3 q = d * vec3(2.4, 6.0, 2.4) + vec3(uTime * 0.003, 0.0, 0.0);
-    q += (vec3(n3(q * 0.9 + 3.1), 0.0, n3(q * 0.9 - 7.7)) - 0.5) * 1.5;
-    float a1 = n3(q), a2 = n3(q * 2.7 + 5.0), a3 = n3(q * 6.3 - 2.0);
-    float wisp = smoothstep(0.53, 0.8, a1 * 0.6 + a2 * 0.3 + a3 * 0.1) * smoothstep(0.03, 0.2, d.y);
-    c = mix(c, vec3(2.6, 2.56, 2.48) * (0.9 + 0.3 * pow(s, 3.0)), wisp * 0.34);
+  // High cloud: a thin torn sheet, lit from the sun's side, brighter where you look through it towards the sun.
+  if (d.y > 0.02) {
+    vec2 p = d.xz / (d.y + 0.32) * 1.5 + vec2(uTime * 0.004, uTime * 0.0015);
+    vec2 q = p + (vec2(n2(p * 0.7 + 3.1), n2(p * 0.7 - 7.7)) - 0.5) * 1.3;
+    float f = n2(q) * 0.5 + n2(q * 2.1 + 5.0) * 0.26 + n2(q * 4.3 - 2.0) * 0.14 + n2(q * 8.7 + 9.0) * 0.07 + n2(q * 17.0) * 0.03;
+    vec2 ts = normalize(uSunDir.xz + 1e-4) * 0.16;
+    float f2 = n2(q + ts) * 0.5 + n2((q + ts) * 2.1 + 5.0) * 0.26 + n2((q + ts) * 4.3 - 2.0) * 0.14;
+    float cov = smoothstep(0.6, 0.84, f + 0.16 * n2(p * 0.19 + 1.7)) * smoothstep(0.02, 0.16, d.y);
+    float lit = clamp(0.62 + (f - f2 - 0.05) * 3.2, 0.25, 1.0);
+    vec3 cl = uSunE * 0.78 * lit * (1.0 + 0.9 * pow(s, 6.0)) + skyColor(vec3(0.0, 1.0, 0.0)) * 0.55;
+    c = mix(c, cl, cov * 0.7);
   }
-  if (d.y < 0.0) c = mix(hor * 2.35, vec3(1.3, 1.16, 0.92), min(1.0, -d.y * 5.0));
+  if (d.y < 0.0) c = mix(c, vec3(1.3, 1.16, 0.92), min(1.0, -d.y * 5.0));
   gl_FragColor = vec4(sfOut(c), 1.0);
 }`,
       }));
