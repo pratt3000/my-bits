@@ -11,6 +11,34 @@ uniform vec3 uSunDir, uSunE, uZenith, uHorizon, uGlow;
 uniform float uFogDensity, uFogLit, uTime;
 uniform vec4 uCapA[4], uCapB[4];
 // The sun through the four players' bodies, as capsules: x = how much sun gets past, y = contact shade for skylight.
+uniform sampler2D uShAtlas; uniform mat4 uShM[4]; uniform vec4 uShOn, uFeet[8]; uniform float uShUse;
+float unpackD(vec4 v) { return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0)); }
+// The four people's own sun shadows, read from the squares drawn for them from the sun's side (52-chars.js):
+// a figure throws a figure's shadow, weapon and all, on ground and wall alike.
+float peopleSun(vec3 p) {
+  float s = 1.0;
+  for (int i = 0; i < 4; i++) {
+    if (uShOn[i] < 0.5) continue;
+    vec4 q = uShM[i] * vec4(p, 1.0);
+    if (q.x <= 0.02 || q.x >= 0.98 || q.y <= 0.02 || q.y >= 0.98 || q.z >= 1.0 || q.z <= 0.0) continue;
+    vec2 uv = q.xy * 0.5 + vec2(mod(float(i), 2.0), floor(float(i) * 0.5)) * 0.5; float z = q.z - 0.0045, e = 0.9 / 512.0;
+    float lit = step(z, unpackD(texture2D(uShAtlas, uv))) * 2.0 + step(z, unpackD(texture2D(uShAtlas, uv + vec2(e, e * 0.4)))) + step(z, unpackD(texture2D(uShAtlas, uv + vec2(-e * 0.4, e))))
+      + step(z, unpackD(texture2D(uShAtlas, uv + vec2(-e, -e * 0.4)))) + step(z, unpackD(texture2D(uShAtlas, uv + vec2(e * 0.4, -e))));
+    s = min(s, lit / 6.0);
+  }
+  return s;
+}
+// Where a boot meets the floor the sky cannot get in: a small dark patch under each of the eight feet.
+float feetShade(vec3 p, vec3 n) {
+  float a = 1.0;
+  for (int i = 0; i < 8; i++) {
+    if (uFeet[i].w <= 0.0) continue;
+    vec3 d = uFeet[i].xyz - p; float d2 = dot(d, d);
+    if (d2 > 0.2) continue;
+    a *= 1.0 - uFeet[i].w * clamp(0.021 / (d2 + 0.012), 0.0, 1.0) * clamp(dot(n, d) * inversesqrt(d2 + 1e-4) * 1.6 + 0.3, 0.0, 1.0);
+  }
+  return a;
+}
 vec2 capsuleShade(vec3 p, vec3 n) {
   float sun = 1.0, amb = 1.0;
   for (int i = 0; i < 4; i++) {
@@ -56,7 +84,7 @@ vec3 applyFog(vec3 c, vec3 world, vec3 camPos) {
   float thick = d * uFogDensity * (1.0 + 0.6 * exp(-max(world.y, 0.0) * 0.25));
   vec3 T = exp(-thick * vec3(0.8, 1.0, 1.3));
   vec3 air = skyColor(normalize(vec3(dir.x, 0.07 + max(dir.y, 0.0) * 0.5, dir.z)));
-  air = mix(vec3(dot(air, vec3(0.3, 0.5, 0.2))), air, 0.6) * 0.62 * uFogLit;
+  air = mix(vec3(dot(air, vec3(0.3, 0.5, 0.2))), air, 0.6) * 0.5 * uFogLit;
   return c * T + air * (1.0 - T);
 }
 uniform samplerCube uEnv; uniform float uEnvOn;
@@ -88,7 +116,7 @@ float staticSunSolid(vec3 p, vec3 n) {
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 1.0;
   // Nine taps on a rotated grid: a wall's shadow falls across hanging cloth as a soft edge, not as steps.
   float s = 0.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x) * 0.92 - float(y) * 0.38, float(y) * 0.92 + float(x) * 0.38) * uDepthTexel * 1.6; s += step(z, unpackDepth(texture2D(uDepthMap, uv + o))); }
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x) * 0.92 - float(y) * 0.38, float(y) * 0.92 + float(x) * 0.38) * uDepthTexel * 2.6; s += step(z, unpackDepth(texture2D(uDepthMap, uv + o))); }
   return s / 9.0;
 }
 // How much sun reaches this point past the static world: four taps, bilinear, then coloured by any cloth in the way.
@@ -171,6 +199,13 @@ void main(){
     vec2 uvd = vUv * 2.3 + vec2(0.37, 0.11); vec4 a2 = texture2D(uDetA, uvd), n2 = texture2D(uDetN, uvd);
     albedo *= mix(1.0, clamp(dot(a2.rgb, vec3(0.333)) / 0.5, 0.72, 1.3), dk * 0.55);
     nt.xy += (n2.xy * 2.0 - 1.0) * 0.5 * dk;
+    // And finer still within arm's reach, where the first grain has itself gone soft.
+    float dk2 = smoothstep(2.4, 0.6, dist);
+    if (dk2 > 0.0) {
+      vec2 uve = vUv * 9.7 + vec2(0.13, 0.71); vec4 a3 = texture2D(uDetA, uve), n3 = texture2D(uDetN, uve);
+      albedo *= mix(1.0, clamp(dot(a3.rgb, vec3(0.333)) / 0.5, 0.7, 1.3), dk2 * 0.6);
+      nt.xy += (n3.xy * 2.0 - 1.0) * 0.55 * dk2;
+    }
 #else
     vec2 uvd = uv * 5.3 + vec2(0.37, 0.11); vec4 a2 = texture2D(uAlbedo, uvd), n2 = texture2D(uNormal, uvd); vec3 avg = texture2D(uAlbedo, uv, 9.0).rgb;
     albedo *= mix(1.0, clamp(dot(a2.rgb, vec3(0.333)) / max(dot(avg, vec3(0.333)), 0.05), 0.6, 1.4), dk * 0.5);
@@ -207,9 +242,16 @@ void main(){
 #endif
   vec3 mask3 = texture2D(uSunMask, vUv2).rgb; float mask = max(mask3.r, max(mask3.g, mask3.b));
   vec3 ind = max(texture2D(uLightMap, vUv2).rgb * uLmScale, vec3(0.05, 0.046, 0.042));      // nowhere is quite black: eyes adjust, and a phone in daylight needs it
+#ifdef SF_WALL
+  // Low on a wall the light is what the sunlit ground throws back, warm; higher up it is more of the sky's.
+  ind *= mix(vec3(1.09, 1.0, 0.88), vec3(0.97, 1.0, 1.04), smoothstep(0.1, 3.4, vWorld.y - vAux.y));
+#else
+  ind *= vec3(1.03, 1.0, 0.95);
+#endif
   vec2 cap = capsuleShade(vWorld, N);
   float ndl = max(dot(Np, uSunDir), 0.0) * smoothstep(-0.02, 0.06, dot(N, uSunDir));
-  vec3 sun = mask3 * cap.x;
+  vec3 sun = mask3 * (uShUse > 0.5 ? peopleSun(vWorld) : cap.x);
+  cap.y *= feetShade(vWorld, N);
   // Skylight read through the bump: surfaces tipped towards the sky and the open get a little more, hollows a little less.
   float hem = (0.78 + 0.34 * dot(Np, normalize(N + vec3(0.0, 0.55, 0.0)))) * (0.86 + 0.28 * nm.z);
   vec3 fl = uFlashPos.xyz - vWorld; float fd = dot(fl, fl);
@@ -237,12 +279,12 @@ void main(){
     function dynMaterial(o) {
       o = o || {};
       const defines = Object.assign({}, DEFINES());
-      if (o.map) defines.SF_MAP = 1; if (o.nmap) defines.SF_NMAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1; if (o.vmat) defines.SF_VMAT = 1;
+      if (o.map) defines.SF_MAP = 1; if (o.nmap) defines.SF_NMAP = 1; if (o.map2 && o.nmap) defines.SF_MAP2 = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1; if (o.vmat) defines.SF_VMAT = 1;
       const det = o.vmat && textures.dCloth && textures.dLeather && textures.dWood && textures.dSteel; if (det) defines.SF_DET = 1; if (o.fill) defines.SF_FILL = 1; if (o.ao) defines.SF_AO = 1;
       const m = new THREE.ShaderMaterial({
         defines,
         uniforms: Object.assign({
-          uColor: { value: COL(o.color === undefined ? 0xffffff : o.color) }, uMap: { value: o.map || null }, uNMap: { value: o.nmap || null }, uBumpD: { value: o.bump === undefined ? 1 : o.bump }, uRough: { value: o.rough === undefined ? 0.7 : o.rough }, uMetal: { value: o.metal || 0 },
+          uColor: { value: COL(o.color === undefined ? 0xffffff : o.color) }, uMap: { value: o.map || null }, uNMap: { value: o.nmap || null }, uMap2: { value: o.map2 || null }, uNMap2: { value: o.nmap2 || null }, uTile2: { value: o.tile2 || 1 }, uBumpD: { value: o.bump === undefined ? 1 : o.bump }, uRough: { value: o.rough === undefined ? 0.7 : o.rough }, uMetal: { value: o.metal || 0 },
           uEmissive: { value: COL(o.emissive || 0x000000) }, uFade: { value: 1 }, uLit: { value: V3(1, 1, 1) }, uTileD: { value: o.tile || 1 },
           uDtCloth: { value: det ? textures.dCloth.d : null }, uDtLeather: { value: det ? textures.dLeather.d : null }, uDtWood: { value: det ? textures.dWood.d : null }, uDtSteel: { value: det ? textures.dSteel.d : null },
         }, U),
@@ -302,7 +344,7 @@ void main(){
 #endif
 }`,
         fragmentShader: GLSL_OUT + GLSL_LIGHT + GLSL_PROBE + `
-uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD, uBumpD, uDebug; uniform sampler2D uMap, uNMap; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
+uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD, uBumpD, uDebug; uniform sampler2D uMap, uNMap, uMap2, uNMap2; uniform float uTile2; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
 varying vec3 vWorld, vN, vCol; varying vec2 vUv;
 #ifdef SF_AO
 varying float vAo;
@@ -385,10 +427,10 @@ void main(){
     base.rgb = mix(base.rgb, base.rgb * 1.5 + 0.04, wear * 0.55); rough = mix(rough, 0.7, wear);
   } else if (metal > 0.01) {
     // Coated steel: uneven sheen, bare bright metal where the coat has rubbed through, dust in the hollows.
-    N = normalize(N + bump * 1.3);
-    base.rgb *= (0.82 + 0.24 * n3 + 0.1 * n2) * (0.7 + 0.6 * dt.r);
-    rough = clamp(rough + (n3 - 0.5) * 0.26 + (n2 - 0.5) * 0.1 + (dt.a - 0.5) * 0.3, 0.1, 1.0);
-    float bare = max(wear, smoothstep(0.78, 0.9, n1 * 0.55 + n3 * 0.45) * 0.5);
+    N = normalize(N + bump * 1.8);
+    base.rgb *= (0.82 + 0.24 * n3 + 0.1 * n2) * (0.5 + 1.0 * dt.r);
+    rough = clamp(rough * 0.82 + (n3 - 0.5) * 0.26 + (n2 - 0.5) * 0.1 + (dt.a - 0.5) * 0.4, 0.1, 1.0);
+    float bare = max(wear, smoothstep(0.7, 0.86, n1 * 0.4 + n3 * 0.3 + (1.0 - dt.r) * 0.5) * 0.55);
     base.rgb = mix(base.rgb, vec3(0.56, 0.56, 0.58), bare * 0.85); metal = mix(metal, 1.0, bare); rough = mix(rough, 0.32, bare);
   } else {
     // Polymer, leather, cloth: scuffed paler at the edges, a soft mottling everywhere.
@@ -401,7 +443,8 @@ void main(){
   vec4 tx = texture2D(uMap, vUv * uTileD); base.rgb *= tx.rgb; base.a = tx.a;
 #endif
 #ifdef SF_ATEST
-  if (base.a < 0.5) discard;
+  base.a = clamp((base.a - 0.5) / max(fwidth(base.a), 1e-4) + 0.5, 0.0, 1.0);
+  if (base.a < 0.04) discard;
 #endif
 #ifdef SF_NMAP
   {
@@ -409,6 +452,17 @@ void main(){
     vec3 q1 = dFdx(vWorld), q2 = dFdy(vWorld); vec2 s1 = dFdx(vUv), s2 = dFdy(vUv); vec3 c2 = cross(q2, N), c1 = cross(N, q1);
     vec3 Tn = c2 * s1.x + c1 * s2.x, Bn = c2 * s1.y + c1 * s2.y; float iv = inversesqrt(max(max(dot(Tn, Tn), dot(Bn, Bn)), 1e-10));
     vec4 nq = texture2D(uNMap, vUv * uTileD);
+#ifdef SF_MAP2
+    {
+      // Older render shows through in patches, as on the walls these trims belong to.
+      vec3 hp = vWorld * vec3(0.23, 0.31, 0.23); vec3 hi = floor(hp), hf = fract(hp); hf = hf * hf * (3.0 - 2.0 * hf);
+      #define HN(o) fract(sin(dot(hi + o, vec3(127.1, 311.7, 74.7))) * 43758.5453)
+      float m = mix(mix(mix(HN(vec3(0,0,0)), HN(vec3(1,0,0)), hf.x), mix(HN(vec3(0,1,0)), HN(vec3(1,1,0)), hf.x), hf.y), mix(mix(HN(vec3(0,0,1)), HN(vec3(1,0,1)), hf.x), mix(HN(vec3(0,1,1)), HN(vec3(1,1,1)), hf.x), hf.y), hf.z);
+      vec4 t2 = texture2D(uMap2, vUv * uTile2), n2 = texture2D(uNMap2, vUv * uTile2);
+      float w = smoothstep(-0.09, 0.09, m - 0.5 + (n2.z - nq.z) * 0.25);
+      base.rgb *= mix(vec3(1.0), t2.rgb / max(tx.rgb, vec3(0.05)), w); tx.a = mix(tx.a, t2.a, w); nq = mix(nq, n2, w);
+    }
+#endif
     N = normalize(N + (Tn * (nq.x * 2.0 - 1.0) + Bn * (nq.y * 2.0 - 1.0)) * iv * uBumpD);
     rough = mix(rough, tx.a, 0.6); base.rgb *= 0.86 + 0.28 * nq.z;
   }
@@ -416,7 +470,8 @@ void main(){
   vec3 V = normalize(cameraPosition - vWorld);
 #ifdef SF_WIND
   // Soft vertical folds: they turn the normal and sit a little darker in the valleys.
-  float fold = sin(vUv.x * 11.0 + sin(vUv.y * 1.3) * 1.5) * 0.6 + sin(vUv.x * 23.0 + 1.7 + vUv.y * 0.6) * 0.4;
+  float fph = vUv.x * 7.0 + sin(vUv.x * 2.3 + vUv.y * 0.9) * 2.4 + sin(vUv.y * 2.1 + vUv.x * 5.1) * 0.8;        // no two folds the same width
+  float fold = sin(fph) * 0.55 + sin(fph * 2.37 + 1.7 + vUv.y * 1.3) * 0.3 + sin(vUv.x * 31.0 + vUv.y * 3.0) * 0.15;
   vec3 tW = normalize(cross(N, vec3(0.0, 1.0, 0.0)) + 1e-4);
   N = normalize(N + tW * fold * 0.55);
   // Hand-dyed cloth is never even: blotches, a paler top where it hung in the sun, a darker foot where the dye ran down.
@@ -430,15 +485,18 @@ void main(){
 #else
   vec3 sun3 = ndl > 0.0 ? staticSun(vWorld, N) : vec3(0.0);
 #endif
+#if !defined(SF_VM) && !defined(SF_FILL) && !defined(SF_THIN)
+  if (uShUse > 0.5) sun3 *= peopleSun(vWorld);
+#endif
   float sun = max(sun3.r, max(sun3.g, sun3.b));
   vec3 ind = max(probeLight(vWorld, N) * uLit, vec3(0.06, 0.056, 0.052));
 #ifdef SF_VM
   // What is in your own hands is never lost in shadow: a soft fill, a little more from above.
-  ind = max(ind, vec3(0.2, 0.205, 0.22)) + vec3(0.07) * (0.5 + 0.5 * N.y);
+  ind = max(ind, vec3(0.085, 0.087, 0.092)) + vec3(0.025) * (0.5 + 0.5 * N.y);
 #endif
 #ifdef SF_FILL
   // People keep their shape in the shade: a floor under the ambient light and a cool rim against the sky.
-  ind = max(ind, vec3(0.14, 0.145, 0.16));
+  ind = max(ind, vec3(0.085, 0.088, 0.096));
 #endif
 #ifdef SF_AO
   // Baked occlusion: hollows and joins get less of the sky, and the sun does not reach into them at a glancing angle.
@@ -455,7 +513,7 @@ void main(){
   vec3 c = diff * (uSunE * ndl * sun3 + ind + flash);
 #ifdef SF_THIN
   // Sun from behind comes through thin cloth and leaves, in their own colour.
-  c += diff * (base.rgb * 0.6 + 0.4 * diff) * uSunE * max(dot(-N, uSunDir), 0.0) * sun3 * 1.25;
+  c += diff * (base.rgb * 0.7 + 0.3 * diff) * uSunE * max(dot(-N, uSunDir), 0.0) * sun3 * 2.1;
 #endif
   vec3 H = normalize(V + uSunDir); float a = max(rough * rough, 0.02);
   vec3 f0 = mix(vec3(0.04), base.rgb, metal);
@@ -464,7 +522,7 @@ void main(){
   // What a shiny thing sees around it: sky above, the lit ground below, dimmed in the shade.
   vec3 R = reflect(-V, N);
   vec3 env = envColor(R, rough, sun);
-  vec3 fe = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+  vec3 fe = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0) * 0.55;
 #ifdef SF_VM
   float seen = uEnvOn > 0.5 ? 1.0 : 0.3 + 0.7 * min(1.0, length(ind) * 1.1);          // the map was drawn from where you stand
 #else
@@ -477,7 +535,7 @@ void main(){
     // What you hold is lit as a subject, not as scenery: besides the sun, a soft light from over your shoulder,
     // as bright as the place you are standing in, so that its shape and its finish read whichever way you face.
     vec3 kd = normalize(vec3(-0.42, 0.6, 0.68) * mat3(viewMatrix));
-    vec3 kc = uSunE * 0.2 * sun + ind * 1.1;
+    vec3 kc = uSunE * 0.2 * sun + ind * 0.7;
     float kl = clamp(dot(N, kd) * 0.62 + 0.38, 0.0, 1.0);
     c += diff * kc * kl * kl * (0.5 + 0.5 * ao);
     vec3 kh = normalize(V + kd);
@@ -496,9 +554,14 @@ void main(){
 #endif
   // Fading is done by leaving pixels out, so nothing needs sorting.
   if (uFade < 0.999 && fract(dot(floor(gl_FragCoord.xy), vec2(0.7548777, 0.5698403))) > uFade) discard;
+#ifdef SF_ATEST
+  gl_FragColor = vec4(sfOut(c), base.a);
+#else
   gl_FragColor = vec4(sfOut(c), 1.0);
+#endif
 }`,
       });
+      if (o.alphaTest) m.alphaToCoverage = true;
       if (o.skin) m.skinning = true;
       if (o.transparent) { m.transparent = true; m.depthWrite = false; }
       return m;
@@ -531,17 +594,18 @@ void main(){
   float sn = nn(p * 4.0 + uTime * 0.03) * 0.6 + nn(p * 11.0 - uTime * 0.02) * 0.4;
   float scum = smoothstep(0.52, 0.78, sn * 0.75 + r * 0.45 + drift * 0.3 - 0.36) * smoothstep(1.0, 0.9, r);
   float wet = smoothstep(0.9, 0.985, r);
-  vec3 body = uDye * (0.72 + 0.28 * h0);
-  body = mix(body, uDye * 0.4 + vec3(0.46, 0.44, 0.4), scum * 0.75) * (1.0 - wet * 0.5);
-  vec3 c = body * (uSunE * max(uSunDir.y, 0.0) * sun3 * 0.8 + ind * 1.15);
-  float fres = 0.05 + 0.95 * pow(1.0 - max(dot(V, N), 0.0), 4.0);
+  // Thick, opaque dye: its own colour is what you see; froth is a paler tint of the same dye, not grey.
+  vec3 body = uDye * (0.82 + 0.3 * h0);
+  body = mix(body, uDye * 0.55 + vec3(0.3, 0.29, 0.27), scum * 0.6) * (1.0 - wet * 0.62);
+  vec3 c = body * (uSunE * max(uSunDir.y, 0.0) * sun3 * 0.9 + ind * 1.2);
+  float fres = (0.03 + 0.97 * pow(1.0 - max(dot(V, N), 0.0), 5.0)) * 0.5;
   vec3 R = reflect(-V, uEnvOn > 0.5 ? Nm : N); R.y = abs(R.y);
   vec3 sky = mix(vec3(0.78, 0.82, 0.8), vec3(0.08, 0.26, 0.7), smoothstep(0.0, 0.8, R.y)) * 2.4;
   vec3 walls = vec3(1.0, 0.95, 0.84) * (0.35 + 1.5 * dot(ind, vec3(0.333)));
-  vec3 mirrored = uEnvOn > 0.5 ? textureLod(uEnv, R, 1.7).rgb : mix(walls, sky, smoothstep(0.03, 0.32, R.y));
+  vec3 mirrored = uEnvOn > 0.5 ? textureLod(uEnv, R, 2.3).rgb : mix(walls, sky, smoothstep(0.03, 0.32, R.y));
   c = mix(c, mirrored, fres * (1.0 - scum * 0.85));
   float nh = max(dot(N, normalize(V + uSunDir)), 0.0);
-  c += uSunE * sun3 * (pow(nh, 500.0) * 6.0 + pow(nh, 40.0) * 0.2) * (1.0 - scum);
+  c += uSunE * sun3 * (pow(nh, 420.0) * 9.0 + pow(nh, 40.0) * 0.25) * (1.0 - scum);
   c = applyFog(c, vWorld, cameraPosition);
   gl_FragColor = vec4(sfOut(c), 1.0);
 }`,

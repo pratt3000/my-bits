@@ -6,7 +6,10 @@
      * All of it is modelled here in code and merged into a handful of meshes.
      * ================================================================ */
     // A small mesh builder: transform, colour, then boxes, tubes, lathes and bent sheets.
+    // Things held a hand's length from the eye are built rounder than things across the street.
+    let GB_FINE = false;
     function GB() {
+      const fine = GB_FINE;
       const pos = [], nrm = [], uv = [], col = [], wind = [], idx = [], matA = [];
       let mr = 0.7, mm = 0, ew = 0, eh = 0;
       const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), q = new THREE.Quaternion(), eu = new THREE.Euler(), p = V3(), s = V3(1, 1, 1), v = V3(), n = V3();
@@ -49,6 +52,7 @@
         // A tube along points (each [x, y, z]) with one radius or one per point.
         // side (optional): a direction the rings keep to one side, for tubes that curl through the vertical.
         tube(pts, r, seg, side) {
+          if (fine) seg = Math.max(seg || 8, 12);
           const base = pos.length / 3, t = V3(), up = V3(), sd = V3(), bn = V3();
           for (let j = 0; j < pts.length; j++) {
             const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)];
@@ -105,7 +109,7 @@
         // A box with its four long edges (along z) cut off, so light has an edge to catch.
         cbox(x0, y0, z0, x1, y1, z1, ch) { const c2 = ch === undefined ? Math.min(x1 - x0, y1 - y0) * 0.18 : ch; const pr = [[x0 + c2, y0], [x1 - c2, y0], [x1, y0 + c2], [x1, y1 - c2], [x1 - c2, y1], [x0 + c2, y1], [x0, y1 - c2], [x0, y0 + c2]]; return g.loft([[z0, pr], [z1, pr]]); },
         // A round bar along z.
-        rod(x, y, z0, z1, r, seg) { const n2 = seg || 10, pr = Array.from({ length: n2 }, (_, i) => [x + Math.cos(i / n2 * TAU) * r, y + Math.sin(i / n2 * TAU) * r]); return g.loft([[z0, pr], [z1, pr]], true); },
+        rod(x, y, z0, z1, r, seg) { const n2 = Math.max(seg || 10, fine ? (r >= 0.012 ? 20 : r >= 0.007 ? 14 : 0) : 0), pr = Array.from({ length: n2 }, (_, i) => [x + Math.cos(i / n2 * TAU) * r, y + Math.sin(i / n2 * TAU) * r]); return g.loft([[z0, pr], [z1, pr]], true); },
         // A 2D outline (x = across, y = thickness direction) carried along a path that lies in the y-z plane.
         sweep(path, prof) {
           const secs = path.map((pt, k) => { const a = path[Math.max(0, k - 1)], b = path[Math.min(path.length - 1, k + 1)]; let ty = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(ty, tz) || 1; ty /= tl; tz /= tl; return { pt, ny: -tz, nz: ty }; });

@@ -47,18 +47,30 @@ float unpackDepth(vec4 v){ return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1
         geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
         // Trims and small parts are lit like props (probes and the sun's depth map), not from the lightmap.
         const mat = detail
-          ? (textures[base] ? dynMaterial({ map: textures[base].a, nmap: textures[base].n, tile: textures[base].scale, vcol: true, rough: DROUGH[base] || 0.8, metal: base === "metal" ? 0.5 : 0, ao: true }) : dynMaterial({ color: 0x030303, rough: 1 }))
+          ? (textures[base] ? dynMaterial(Object.assign({ map: textures[base].a, nmap: textures[base].n, tile: textures[base].scale, vcol: true, rough: DROUGH[base] || 0.8, metal: base === "metal" ? 0.5 : 0, ao: true }, base === "plaster" && textures.plasterB ? { map2: textures.plasterB.a, nmap2: textures.plasterB.n, tile2: textures.plasterB.scale } : {})) : dynMaterial({ color: 0x030303, rough: 1 }))
           : worldMaterial(name, OPT[name]);
         const mesh = new THREE.Mesh(geo, mat);
         mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
         mesh.layers.enable(1); scene.add(mesh); world.meshes[name] = mesh; world.casters.push(mesh);
         if (!detail) world.lm.push(mesh);
       }
+      // Behind every surface, something dark: a hairline gap between two pieces of wall then shows shadow, not sky.
+      const backMat = new THREE.MeshBasicMaterial({ color: 0x0a0908, side: THREE.BackSide });
+      // (Only the solid masses: trims and arch stones are open sheets, and theirs would show as black edges.)
+      for (const name of Object.keys(world.meshes)) { if (name.endsWith("#d")) continue; const m = new THREE.Mesh(world.meshes[name].geometry, backMat); m.matrixAutoUpdate = false; m.frustumCulled = false; m.layers.enable(1); scene.add(m); }
+      // And a lid on every roof too high to be seen, which the mesher leaves open: the sun must not come in over the
+      // top of a ceiling, and nothing bright may show between its pieces. (Each lid overlaps its neighbours a little.)
+      if (MAP.lids && MAP.lids.length) {
+        const P = [], I = [];
+        for (const [x0, z0, x1, z1, y] of MAP.lids) { const b = P.length / 3, e = 0.04, yy = y - 0.02; P.push(x0 - e, yy, z0 - e, x1 + e, yy, z0 - e, x1 + e, yy, z1 + e, x0 - e, yy, z1 + e); I.push(b, b + 2, b + 1, b, b + 3, b + 2); }
+        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x0a0908, side: THREE.DoubleSide })); m.matrixAutoUpdate = false; m.frustumCulled = false; m.layers.enable(1); scene.add(m); world.casters.push(m);
+      }
       buildProps();
       bakeSun();
       const WATER = [0.05, 0.09, 0.1];
       for (const p of MAP.props) if (p.type === "dye") {
-        const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 36), dyeMaterial(p.dye === 4 ? WATER : [DYES[p.dye][0] * 0.7, DYES[p.dye][1] * 0.7, DYES[p.dye][2] * 0.7], [p.x, p.z, p.r, p.dye === 4 ? 0.6 : 0.18]));
+        const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 36), dyeMaterial(p.dye === 4 ? WATER : [DYES[p.dye][0] * 0.95, DYES[p.dye][1] * 0.95, DYES[p.dye][2] * 0.95], [p.x, p.z, p.r, p.dye === 4 ? 0.6 : 0.18]));
         m.rotation.x = -PI / 2; m.position.set(p.x, p.y, p.z); m.layers.enable(1); scene.add(m); world.dyes.push(m);
       }
       const under = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshBasicMaterial({ color: 0x070605 }));
@@ -81,17 +93,17 @@ void main(){
   // The sun's disc, and the glare the eye adds around it.
   c += vec3(1.0, 0.93, 0.78) * (pow(s, 30.0) * 0.35 + pow(s, 400.0) * 4.0);
   c += vec3(1.0, 0.95, 0.85) * smoothstep(0.99955, 0.9998, s) * 60.0;
-  // High cloud: a thin torn sheet, lit from the sun's side, brighter where you look through it towards the sun.
-  if (d.y > 0.02) {
-    vec2 p = d.xz / (d.y + 0.32) * 1.5 + vec2(uTime * 0.004, uTime * 0.0015);
-    vec2 q = p + (vec2(n2(p * 0.7 + 3.1), n2(p * 0.7 - 7.7)) - 0.5) * 1.3;
-    float f = n2(q) * 0.5 + n2(q * 2.1 + 5.0) * 0.26 + n2(q * 4.3 - 2.0) * 0.14 + n2(q * 8.7 + 9.0) * 0.07 + n2(q * 17.0) * 0.03;
-    vec2 ts = normalize(uSunDir.xz + 1e-4) * 0.16;
-    float f2 = n2(q + ts) * 0.5 + n2((q + ts) * 2.1 + 5.0) * 0.26 + n2((q + ts) * 4.3 - 2.0) * 0.14;
-    float cov = smoothstep(0.67, 0.88, f + 0.22 * n2(p * 0.19 + 1.7)) * smoothstep(0.02, 0.16, d.y);
-    float lit = clamp(0.62 + (f - f2 - 0.05) * 3.2, 0.25, 1.0);
-    vec3 cl = uSunE * 0.78 * lit * (1.0 + 0.5 * pow(s, 6.0)) + skyColor(vec3(0.0, 1.0, 0.0)) * 0.55;
-    c = mix(c, cl, cov * 0.62);
+  // Fair-weather cloud: small heaps drifting in loose fields, bright where they face the sun and the open sky,
+  // grey underneath. After the sun they are the brightest thing there is.
+  if (d.y > 0.015) {
+    vec3 q = d * vec3(6.5, 12.5, 6.5) + vec3(uTime * 0.004, 0.0, uTime * 0.0015);
+    float field = n3(d * vec3(2.1, 3.2, 2.1) + 4.1);
+    float f = n3(q) * 0.55 + n3(q * 2.2 + 5.0) * 0.28 + n3(q * 4.7 - 2.0) * 0.17;
+    float cov = smoothstep(0.585, 0.675, f * 0.72 + field * 0.37) * smoothstep(0.015, 0.1, d.y);
+    vec3 up = normalize(vec3(0.0, 1.0, 0.0) + uSunDir * 0.7) * 0.55;
+    float f2 = n3(q + up) * 0.55 + n3((q + up) * 2.2 + 5.0) * 0.28 + n3((q + up) * 4.7 - 2.0) * 0.17;
+    float top = clamp(0.55 + (f - f2) * 5.0, 0.0, 1.0);
+    c = mix(c, mix(vec3(0.62, 0.66, 0.74) * 1.75, vec3(1.0, 0.99, 0.965) * 3.05, top), cov * 0.97);
   }
   if (d.y < 0.0) c = mix(c, vec3(1.3, 1.16, 0.92), min(1.0, -d.y * 5.0));
   gl_FragColor = vec4(sfOut(c), 1.0);

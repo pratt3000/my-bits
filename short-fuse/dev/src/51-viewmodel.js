@@ -10,7 +10,7 @@
     const rr = (x0, y0, x1, y1, r, n) => { const out = [], k = n || 3; const corner = (cx, cy, a0) => { for (let i = 0; i <= k; i++) { const a = a0 + (i / k) * PI / 2; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } }; corner(x1 - r, y0 + r, -PI / 2); corner(x1 - r, y1 - r, 0); corner(x0 + r, y1 - r, PI / 2); corner(x0 + r, y0 + r, PI); return out; };
     const scaleP = (p, sx, sy, ox, oy) => p.map(q => [q[0] * sx + (ox || 0), q[1] * sy + (oy || 0)]);
     const vmMat = () => dynMaterial({ vcol: true, vmat: true, vm: true, ao: true });
-    const LOOKS = [[[0.31, 0.235, 0.16], [0.33, 0.115, 0.075]], [[0.075, 0.078, 0.086], [0.1, 0.14, 0.26]]];     // glove and sleeve. Raiders: worn tan leather, khaki. Wardens: black, navy.
+    const LOOKS = [[[0.31, 0.235, 0.16], [0.3, 0.125, 0.088]], [[0.085, 0.088, 0.096], [0.115, 0.16, 0.285]]];     // glove and sleeve. Raiders: worn tan leather, khaki. Wardens: black, navy.
 
     // A right hand in a glove: wrist at the origin, fingers along -z, palm facing -y, thumb towards -x.
     // o.curl = how far the three joints of the fingers bend towards the palm, o.per = that, scaled per finger
@@ -71,7 +71,7 @@
       g.color(glove[0] * 0.9, glove[1] * 0.9, glove[2] * 0.9).mat(0.62, -3).tube(P.slice(0, 5), [0.0272, 0.0286, 0.0296, 0.03, 0.03], 12);
       g.color(cuff[0] * 0.78, cuff[1] * 0.78, cuff[2] * 0.78).mat(0.9, -2).tube([P[2], P[3]], [0.0343, 0.0352], 18);
       // The sleeve itself, ring by ring: cloth pushed up an arm bunches into uneven folds, deepest near the wrist.
-      const R0 = [0.0335, 0.0344, 0.0338, 0.0352, 0.0366, 0.039, 0.043, 0.047], Q = [], QR = [];
+      const R0 = [0.0325, 0.033, 0.0322, 0.0332, 0.0342, 0.036, 0.039, 0.042], Q = [], QR = [];
       let acc = 0;
       for (let i = 2; i < P.length - 1; i++) {
         const a = P[i], b = P[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(1, Math.round(len / 0.0075));
@@ -264,6 +264,7 @@
     }
     function buildViewmodel() {
       vm.root = new THREE.Group(); camera.add(vm.root);
+      GB_FINE = true;
       const mat = vmMat();
       const mk = (gb) => { const m = new THREE.Mesh(gb.build(), mat); m.frustumCulled = false; return m; };
       // Hands for both sides: Raiders in worn tan leather and rolled khaki, Wardens in black and navy.
@@ -313,6 +314,7 @@
         d.world = mergeGeos([{ geo: body.geometry }, { geo: mag.geometry }, { geo: bolt.geometry }]);
         vm.guns[id] = { g, body, mag, bolt, hr, hl, d, hlPos: hl.position.clone(), hlQuat: hl.quaternion.clone() };
       }
+      GB_FINE = false;
       // The muzzle flash: a burst seen from the side and one seen end-on, drawn bright enough to bloom.
       const fg = new THREE.BufferGeometry();
       const P = [], Uv = [], I = [];

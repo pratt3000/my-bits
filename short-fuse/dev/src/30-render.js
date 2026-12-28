@@ -38,8 +38,9 @@
       uProbeR: { value: null }, uProbeG: { value: null }, uProbeB: { value: null }, uProbeMin: { value: V3() }, uProbeInv: { value: V3() }, uProbeScale: { value: 2.5 },
       uDepthMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uDepthTexel: { value: 1 / 2048 }, uVeilDepth: { value: null }, uVeilTint: { value: null },
       uCapA: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCapB: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
-      uFogLit: { value: 1 }, uFogDensity: { value: 0.0042 },
+      uFogLit: { value: 1 }, uFogDensity: { value: 0.0021 },
       uEnv: { value: null }, uEnvOn: { value: 0 },
+      uShAtlas: { value: null }, uShM: { value: [0, 1, 2, 3].map(() => new THREE.Matrix4()) }, uShOn: { value: new THREE.Vector4(0, 0, 0, 0) }, uShUse: { value: 0 }, uFeet: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Vector4(0, -99, 0, 0)) },
       uQ: { value: 2 }, uDrift: { value: null }, uDriftRect: { value: new THREE.Vector4(0, 0, 1, 1) },
       uVmProj: { value: new THREE.Matrix4() }, uFlashPos: { value: new THREE.Vector4(0, -99, 0, 0) }, uFlashCol: { value: V3(1.0, 0.62, 0.28) },
     };
@@ -97,7 +98,8 @@ void main(){
   vec2 d = to / max(len, 1e-4) * min(len, 0.7) * (0.92 / 16.0), p = vUv + d * h12(gl_FragCoord.xy);
   vec3 c = vec3(0.0); float w = 1.0;
   for (int i = 0; i < 16; i++) {
-    if (p.x > 0.0 && p.x < 1.0 && p.y > 0.0 && p.y < 1.0) { vec3 s = min(texture2D(tSrc, p).rgb, vec3(10.0)); c += s * smoothstep(0.6, 0.95, max(s.r, max(s.g, s.b)) * uExposure) * w; }
+    // Only what is far brighter than a sunlit wall or a cloud feeds a shaft: the sky hard by the sun, or daylight seen from indoors.
+    if (p.x > 0.0 && p.x < 1.0 && p.y > 0.0 && p.y < 1.0) { vec3 s = min(texture2D(tSrc, p).rgb, vec3(10.0)); c += s * smoothstep(1.0, 1.7, max(s.r, max(s.g, s.b)) * uExposure) * w; }
     w *= 0.93; p += d;
   }
   gl_FragColor = vec4(c * (uSunS.z / 16.0), 1.0);
@@ -120,7 +122,7 @@ void main(){
   // Grade: a touch more colour, cool shade and warm light, then the corners and the grain.
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, uSat);
-  c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.03, 1.0, 0.96), smoothstep(0.05, 0.75, l));
+  c *= mix(vec3(0.97, 0.99, 1.04), vec3(1.06, 1.005, 0.92), smoothstep(0.05, 0.75, l));
   c = mix(c, uTint, uFlash);
   vec2 q = vUv - 0.5; q.x *= uRes.x / uRes.y * 0.9;
   c *= 1.0 - 0.34 * smoothstep(0.38, 1.05, length(q) * 1.25);
@@ -160,7 +162,7 @@ void main(){
               mRay.uniforms.tSrc.value = sceneRT.texture; mRay.uniforms.uSunS.value.set(sunP.x * 0.5 + 0.5, sunP.y * 0.5 + 0.5, k, back ? -1 : 1); pass(mRay, rays[0]);
               mBlur.uniforms.tSrc.value = rays[0].texture; mBlur.uniforms.uDir.value.set(1.2 / rays[0].width, 0); pass(mBlur, rays[1]);
               mBlur.uniforms.tSrc.value = rays[1].texture; mBlur.uniforms.uDir.value.set(0, 1.2 / rays[0].height); pass(mBlur, rays[0]);
-              mFinal.uniforms.tRays.value = rays[0].texture; mFinal.uniforms.uRays.value = 0.5;
+              mFinal.uniforms.tRays.value = rays[0].texture; mFinal.uniforms.uRays.value = 0.45;
             }
           }
           mFinal.uniforms.tScene.value = sceneRT.texture;
@@ -194,7 +196,10 @@ void main(){
           if (!jump && quality.tier < 2 && (tick++ & 1)) return;
           if (jump) face = 0;
           if (face === 0) { cam.position.copy(pos); cam.updateMatrixWorld(true); at.copy(pos); }
+          // The map is of the steady world: a flash caught on one face and not the next would show as a hard-edged block in every mirror.
+          const fw = U.uFlashPos.value.w; U.uFlashPos.value.w = 0;
           for (let n = jump ? 6 : 1; n > 0; n--) { renderer.setRenderTarget(b, face); renderer.clear(); renderer.render(scene, cam.children[face]); face++; }
+          U.uFlashPos.value.w = fw;
           if (face >= 6) { face = 0; const t = a; a = b; b = t; U.uEnv.value = a.texture; have = true; U.uEnvOn.value = 1; }
         },
       };

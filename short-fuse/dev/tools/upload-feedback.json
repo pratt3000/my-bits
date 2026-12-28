@@ -5,7 +5,7 @@
   "confidence": "medium",
   "unclear": [
     "Whether a Bit with lobby \"bit\" may draw in the left part of the band above contentSafeArea.top when the people count only uses the right of it.",
-    "What ctx.contentSafeArea and ctx.logoArea are in landscape; I only had portrait figures to test against."
+    "Whether image data packed inside the source (base64 WebP decoded with createImageBitmap) is an intended use: the docs say no assets, and nothing says either way about data inside main.js."
   ],
   "blockers": [],
   "repeatedFixes": [
@@ -13,12 +13,13 @@
   ],
   "workarounds": [
     "Rooms cannot be exercised before publishing, so multiplayer (seats, streams, events, host migration, late join) was tested only against a home-made fake hub that follows the rooms reference.",
-    "The preview tool the quality docs point to could not be run in this sandbox, so the upload rules were re-implemented as a local lint from the published rule list and the Bit was run in a home-made harness."
+    "The preview tool the quality docs point to could not be run in this sandbox, so the upload rules were re-implemented as a local lint from the published rule list and the Bit was run in a home-made harness.",
+    "Photographed textures (CC0, Poly Haven) are packed into the source as WebP and decoded at start; every surface falls back to a painted one if decoding fails."
   ],
   "suggestions": [
     "A hosted validation endpoint (or the rule list as JSON) would let an agent self-check without installing anything.",
     "A small room simulator, even two local clients with fixed latency, would catch most netcode mistakes before publishing.",
-    "State in the rooms reference what happens to a host-prefixed state key at the instant the host changes while a write is in flight."
+    "Say in the docs whether packed image data inside the source is welcome, and which decode paths every supported WebView has (createImageBitmap, WebP)."
   ],
   "docsMissing": [],
   "runtimeIssues": [],
@@ -26,7 +27,7 @@
   "libraryIssues": [],
   "uploadIssues": [],
   "pairingIssues": [],
-  "timeSpentMinutes": 600,
-  "iterationCount": 40,
-  "notes": "Never run on a real phone or in the real runtime. Tested in headless Chromium with a fake ctx: boot, thumbs by pointer events, whole bot matches, 2 to 4 clients in a fake room with up to 160 ms each way, phone shapes, old safe frame, storage off, no float render targets, no late shader compiles. Nobody has listened to the sound; a meter shows it is audible and does not clip."
+  "timeSpentMinutes": 900,
+  "iterationCount": 60,
+  "notes": "Second upload: a graphics pass. Never run on a real phone or in the real runtime. Tested in headless Chromium with a fake ctx: boot, thumbs by pointer events, whole bot matches, 2 to 4 clients in a fake room with up to 160 ms each way, phone shapes, old safe frame, storage off, no float render targets, a WebView that refuses the packed textures, both lower quality tiers, no late shader compiles. Frame rate on a phone is unknown: the world shader now samples about ten textures a pixel and a small cube map is redrawn every frame; a governor lowers resolution and then the tier if frames run long. Nobody has listened to the sound."
 }

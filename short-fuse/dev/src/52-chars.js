@@ -16,8 +16,8 @@
     function bodyGeometry(team, alt) {
       const g = GB(), R = team === TEAM_R, B = BONE;
       // Raiders wear madder red, so they stand out against plaster as strongly as the Wardens' indigo does.
-      const C = R ? { jacket: alt ? [0.3, 0.115, 0.075] : [0.37, 0.13, 0.08], pants: alt ? [0.2, 0.18, 0.14] : [0.16, 0.13, 0.1], gear: [0.11, 0.08, 0.055], accent: [0.8, 0.4, 0.035], boot: [0.2, 0.14, 0.09], skin: alt ? [0.42, 0.28, 0.2] : [0.5, 0.34, 0.24], wrap: [0.64, 0.56, 0.42] }
-        : { jacket: alt ? [0.12, 0.17, 0.3] : [0.1, 0.14, 0.26], pants: [0.075, 0.095, 0.155], gear: [0.07, 0.075, 0.085], accent: [0.13, 0.27, 0.74], boot: [0.05, 0.05, 0.058], skin: alt ? [0.43, 0.3, 0.22] : [0.55, 0.4, 0.31], wrap: [0.14, 0.145, 0.16] };
+      const C = R ? { jacket: alt ? [0.29, 0.125, 0.085] : [0.34, 0.135, 0.09], pants: alt ? [0.2, 0.18, 0.14] : [0.16, 0.13, 0.1], gear: [0.12, 0.09, 0.062], accent: [0.5, 0.3, 0.095], boot: [0.2, 0.14, 0.09], skin: alt ? [0.42, 0.28, 0.2] : [0.5, 0.34, 0.24], wrap: [0.6, 0.53, 0.41] }
+        : { jacket: alt ? [0.13, 0.18, 0.31] : [0.115, 0.16, 0.285], pants: [0.1, 0.12, 0.18], gear: [0.115, 0.12, 0.135], accent: [0.15, 0.27, 0.62], boot: [0.06, 0.06, 0.068], skin: alt ? [0.43, 0.3, 0.22] : [0.55, 0.4, 0.31], wrap: [0.15, 0.155, 0.17] };
       const el = (rx, rf, rb, n) => { const o = [], N = n || 16; for (let i = 0; i < N; i++) { const a = i / N * TAU, s2 = Math.sin(a); o.push([Math.cos(a) * rx, s2 * (s2 > 0 ? rf : rb)]); } return o; };
       const up = (cx, cz) => g.at(cx || 0, 0, cz || 0, 0, -PI / 2, 0);        // lofts that rise instead of running along z; a profile's second number is "towards the front"
       const CLOTH = -2;
@@ -67,7 +67,7 @@
         g.mat(0.9, CLOTH).color(C.pants).skin(T, S, (X, y) => (0.54 - y) / 0.08);
         g.tube([[x, 0.99, 0.004], [x, 0.93, 0.004], [x * 1.02, 0.84, 0], [x * 1.02, 0.72, -0.006], [x, 0.6, -0.01], [x, 0.52, -0.014], [x, 0.47, -0.008], [x, 0.4, 0.008], [x, 0.31, 0.014], [x, 0.24, 0.008], [x, 0.2, 0.004]],
           R ? [0.06, 0.1, 0.103, 0.097, 0.085, 0.078, 0.074, 0.076, 0.076, 0.07, 0.062] : [0.06, 0.097, 0.098, 0.09, 0.078, 0.072, 0.068, 0.07, 0.069, 0.062, 0.056], 10, [1, 0, 0]);
-        if (!R) { g.skin(S).color(C.gear).mat(0.6, 0).at(x, 0.505, 0).cbox(-0.044, -0.062, -0.1, 0.044, 0.058, -0.064, 0.013).at(0, 0, 0); }
+        if (!R) { g.skin(T, S, (X, y) => (0.54 - y) / 0.08).color(C.gear).mat(0.6, -3).tube([[x, 0.572, -0.011], [x, 0.55, -0.013], [x, 0.515, -0.015], [x, 0.48, -0.011], [x, 0.452, -0.005]], [0.079, 0.0865, 0.0855, 0.082, 0.074], 10, [1, 0, 0]); }
         // Boot: a shaft that bends at the ankle, and a foot with a heel, an instep and a rounded toe.
         g.color(C.boot).mat(0.5, -3).skin(S, F, (X, y) => (0.15 - y) / 0.07);
         g.tube([[x, 0.285, 0.006], [x, 0.25, 0.006], [x, 0.17, 0.004], [x, 0.1, 0.002], [x, 0.06, 0]], [0.054, 0.062, 0.058, 0.056, 0.05], 10, [1, 0, 0]);
@@ -95,8 +95,7 @@
       g.at(0, 1.684, -0.116).cbox(-0.0105, -0.02, -0.01, 0.0105, 0.02, 0.006, 0.005);
       for (const sx of [-1, 1]) {
         g.color(dk[0] * 0.6, dk[1] * 0.6, dk[2] * 0.6).at(sx * 0.036, 1.695, -0.1055, sx * -0.34, 0, 0).cbox(-0.02, -0.0095, -0.004, 0.02, 0.0095, 0.003, 0.003);
-        g.color(0.78, 0.76, 0.7).mat(0.35, 0).at(sx * 0.036, 1.695, -0.1075, sx * -0.34, 0, 0).cbox(-0.0135, -0.0052, -0.004, 0.0135, 0.0052, 0.003, 0.002);
-        g.color(0.05, 0.035, 0.025).mat(0.2, 0).at(sx * 0.034, 1.695, -0.1092, sx * -0.34, 0, 0).cbox(-0.0052, -0.0052, -0.004, 0.0052, 0.0052, 0.003, 0.0015);
+        g.color(0.045, 0.032, 0.024).mat(0.22, 0).at(sx * 0.035, 1.6945, -0.1072, sx * -0.34, 0, 0).cbox(-0.0115, -0.0048, -0.004, 0.0115, 0.0048, 0.003, 0.0022);
       }
       g.mat(0.7, 0);
       g.at(0, 0, 0);
@@ -150,6 +149,7 @@
         const mat = dynMaterial({ vcol: true, vmat: true, fill: true, ao: true }), mesh = new THREE.SkinnedMesh(geos[0], mat);
         mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.visible = false; mesh.matrixAutoUpdate = false; scene.add(mesh);
         const gun = new THREE.Mesh(guns.pistol, dynMaterial({ vcol: true, vmat: true, fill: true, ao: true })); gun.frustumCulled = false; gun.matrixAutoUpdate = false; gun.visible = false; scene.add(gun);
+        mesh.layers.enable(10 + e.slot); gun.layers.enable(10 + e.slot);
         chars.push({ mesh, bones, skeleton, gun, geos, guns, team: -1, cur: "", phase: e.slot * 1.7, lx: 0, lz: 0, vx: 0, vz: 0, air: 0, kick: 0, twist: 0, flashT: 0,
           f: V3(), r: V3(), a: V3(), P: V3(), gunO: V3(), Xg: V3(), Yg: V3(), Zg: V3(), muzzle: V3() });
       }
@@ -274,6 +274,43 @@
       set(ents[2], 20.3, -9.5, PI - 0.08, TEAM_W, "halberd", 0);
       set(ents[3], 23.3, -13, PI + 0.18, TEAM_W, "halberd", 1);
     }
+    /* The people's own sun shadows. Each of the four gets a square of one small depth map, drawn from the sun's
+     * side around where they stand, and the world reads it back (peopleSun in 32-materials.js). Under each
+     * boot goes a small dark patch as well. The lowest tier keeps the old soft capsules. */
+    const pshadow = (() => {
+      const N = 256, rt = new THREE.WebGLRenderTarget(N * 2, N * 2, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+      const cam = new THREE.OrthographicCamera(-1.4, 1.4, 1.4, -1.4, 0, 11);
+      const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide,
+        vertexShader: "#include <common>\n#include <skinning_pars_vertex>\nvoid main(){ vec3 transformed = position;\n#include <skinbase_vertex>\n#include <skinning_vertex>\ngl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(transformed, 1.0); }",
+        fragmentShader: "vec4 packDepth(float d){ vec4 e = fract(d * vec4(1.0, 255.0, 65025.0, 16581375.0)); e -= e.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0); return e; }\nvoid main(){ gl_FragColor = packDepth(gl_FragCoord.z); }" });
+      const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), at = V3(), white = COL(0xffffff), black = COL(0x000000);
+      U.uShAtlas.value = rt.texture;
+      rt.scissorTest = true;
+      return function draw() {
+        const on = U.uShOn.value, feet = U.uFeet.value; let any = 0;
+        for (let i = 0; i < 8; i++) feet[i].w = 0;
+        if (quality.tier < 1) { U.uShUse.value = 0; return; }
+        const keep = scene.overrideMaterial; scene.overrideMaterial = mat;
+        for (let i = 0; i < 4; i++) {
+          const c = chars[i], e = ents[i]; on.setComponent(i, 0);
+          if (!c || !c.cast) continue;
+          const pm = c.bones[BONE.chest].matrixWorld.elements, hm = c.bones[BONE.pelvis].matrixWorld.elements;
+          at.set((pm[12] + hm[12]) / 2, (pm[13] + hm[13]) / 2 - 0.1, (pm[14] + hm[14]) / 2);
+          cam.position.copy(at).addScaledVector(SUN_DIR, 3); cam.up.set(0, 1, 0); cam.lookAt(at); cam.updateMatrixWorld(); cam.layers.set(10 + i);
+          U.uShM.value[i].multiplyMatrices(bias, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+          const x = (i & 1) * N, y = (i >> 1) * N; rt.viewport.set(x, y, N, N); rt.scissor.set(x, y, N, N);
+          const mv = c.mesh.visible, gv = c.gun.visible; c.mesh.visible = true; c.gun.visible = c.act < 0.5;
+          renderer.setRenderTarget(rt); renderer.setClearColor(white, 1); renderer.clear(); renderer.render(scene, cam);
+          c.mesh.visible = mv; c.gun.visible = gv;
+          on.setComponent(i, 1); any = 1;
+          // Feet: the two foot bones, a little below the ankle. A body on the ground has no feet to stand on.
+          if (e.alive) for (let k = 0; k < 2; k++) { const fm = c.bones[k ? BONE.footR : BONE.footL].matrixWorld.elements; feet[i * 2 + k].set(fm[12], fm[13] - 0.05, fm[14], 0.85); }
+        }
+        scene.overrideMaterial = keep; renderer.setClearColor(black, 1);
+        U.uShUse.value = any;
+      };
+    })();
+
     function updateChars(alpha, dt) {
       const stage = !G.started && !playing;
       if (stage) stageTitle();
@@ -283,7 +320,9 @@
         // (Nobody sees their own body from inside it: not alive, and not in the moment after they fall.)
         const show = stage ? e.slot !== 1 : G.started && (e.alive ? (e.slot !== camSlot || tp || !playing) : e.dieT < 3.2 && (e.slot !== camSlot || tp));
         c.mesh.visible = show; c.gun.visible = show && c.act < 0.5;
-        if (!show) continue;
+        // Your own shadow still falls, though your own body is never drawn.
+        c.cast = show || (!stage && G.started && e.alive);
+        if (!c.cast) continue;
         if (c.team !== e.team) { c.team = e.team; c.mesh.geometry = c.geos[e.team]; }
         if (c.cur !== e.cur) { c.cur = e.cur; c.gun.geometry = c.guns[e.cur]; }
         const own = e.slot === mySlot || (isHost() && e.bot);

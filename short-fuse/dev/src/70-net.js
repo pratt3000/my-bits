@@ -11,10 +11,25 @@
     const REQ = { hit: 1, buyreq: 1, actreq: 1, drop: 1 };
     Object.assign(net, { inRoom: false, seq: 0, snapT: -1, lastSnap: 0, hostId: null, sendFail: 0 });
 
+    // A room carries twenty events a second from each phone. In a hard second (three guns firing, the host speaking
+    // for two bots) more than that can be said; what is over the limit waits its turn, in order, and goes out a
+    // moment later, instead of being refused and left for the next snapshot to repair.
+    const outbox = [], sentAt = [];
+    function netPump() {
+      if (!net.live) { outbox.length = 0; sentAt.length = 0; return; }
+      const t = now();
+      while (sentAt.length && (t - sentAt[0] >= 1.05 || t < sentAt[0])) sentAt.shift();
+      while (outbox.length && sentAt.length < 17) {
+        const m = outbox[0];
+        if (!net.room.send(m[0], m[1])) { net.sendFail++; break; }
+        outbox.shift(); sentAt.push(t);
+      }
+      if (outbox.length > 160) outbox.splice(0, outbox.length - 160);          // hopelessly behind: the snapshot will carry it
+    }
     function netSend(type, data) {
       if (!net.live) return;
       if (AUTH[type]) data = Object.assign({ q: ++net.seq }, data);
-      if (!net.room.send(type, data)) net.sendFail++;
+      outbox.push([type, data]); netPump();
     }
     function netSnapshotSoon() { if (net.live && net.host && net.snapT < 0) net.snapT = 0.2; }
     function netWriteSnapshot() {
@@ -121,6 +136,7 @@
       e.late = e.late === undefined ? late : lerp(e.late, late, 0.1);
     }
     function netTick(dt) {
+      if (outbox.length) netPump();
       if (net.snapT >= 0) { net.snapT -= dt; if (net.snapT < 0) netWriteSnapshot(); }
       if (!net.live) return;
       const room = net.room, me = meEnt();

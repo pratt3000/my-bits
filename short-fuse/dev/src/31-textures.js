@@ -168,7 +168,7 @@ float surf(vec2 uv, out vec3 alb, out float rough){
     };
     const TEX_SCALE = { plaster: 1 / 3.0, sandstone: 1 / 2.0, paving: 1 / 2.4, yardstone: 1 / 3.2, tile: 1 / 1.32, wood: 1 / 1.2, limestone: 1 / 1.5 };
     // Metres of wall or floor that one tile of a photographed surface covers.
-    const PHOTO_SCALE = { plaster: 1 / 2.4, plasterB: 1 / 3.4, sandstone: 1 / 2.6, paving: 1 / 2.4, yardstone: 1 / 2.2, tile: 1 / 1.7, wood: 1 / 1.8, sand: 1 / 1.6 };
+    const PHOTO_SCALE = { plaster: 1 / 2.4, plasterB: 1 / 2.7, sandstone: 1 / 2.6, paving: 1 / 2.4, yardstone: 1 / 2.2, tile: 1 / 1.7, wood: 1 / 1.8, sand: 1 / 1.6 };
     const textures = {};
     /* Photographed surfaces (23-texdata.js) arrive as WebP inside the source. Decoding is the browser's job and
      * is asynchronous, so it happens once, before the world is built. Anything that fails to decode, on any

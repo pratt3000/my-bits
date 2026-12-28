@@ -25,12 +25,19 @@ try {
       const p = new Float32Array(geo.attributes.position.array), n = new Float32Array(geo.attributes.normal.array), ix = new Uint32Array(geo.index.array);
       if (mesh) { mesh.updateMatrix(); const m = mesh.matrix, v = new THREE.Vector3(), q = new THREE.Matrix3().getNormalMatrix(m);
         for (let i = 0; i < p.length; i += 3) { v.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m); p[i] = v.x; p[i + 1] = v.y; p[i + 2] = v.z; v.set(n[i], n[i + 1], n[i + 2]).applyMatrix3(q).normalize(); n[i] = v.x; n[i + 1] = v.y; n[i + 2] = v.z; } }
-      return { key, receive, pos: b64(p), nrm: b64(n), idx: b64(ix) };
+      const o = { key, receive, pos: b64(p), nrm: b64(n), idx: b64(ix) };
+      if (geo.attributes.skinIndex) {
+        // Which limb each vertex belongs to: 1, 2 = left and right arm with its hand; 3, 4 = the legs; 0 = the rest.
+        const si = geo.attributes.skinIndex.array, sw = geo.attributes.skinWeight.array, grp = new Float32Array(p.length / 3);
+        for (let i = 0; i < grp.length; i++) { let b = 0, w = -1; for (let k = 0; k < 4; k++) if (sw[i * 4 + k] > w) { w = sw[i * 4 + k]; b = si[i * 4 + k]; } grp[i] = b >= 5 && b <= 7 ? 1 : b >= 8 && b <= 10 ? 2 : b >= 11 && b <= 13 ? 3 : b >= 14 ? 4 : 0; }
+        o.grp = b64(grp);
+      }
+      return o;
     };
     const out = [];
     for (const id of Object.keys(A.vm.guns)) { const G = A.vm.guns[id];
-      out.push({ name: "vm." + id, radius: 0.024, eps: 0.0006, parts: [part("vm." + id + ".body", G.body.geometry, null, true), part("vm." + id + ".mag", G.mag.geometry, null, true), part("vm." + id + ".bolt", G.bolt.geometry, null, true), part("vm." + id + ".hr", G.hr.geometry, G.hr, true), part("vm." + id + ".hl", G.hl.geometry, G.hl, true)] }); }
-    (A.chars.geoSets || []).forEach((pair, alt) => pair.forEach((geo, team) => out.push({ name: "char." + team + "." + alt, radius: 0.17, eps: 0.003, parts: [part("char." + team + "." + alt, geo, null, true)] })));
+      out.push({ name: "vm." + id, radius: 0.024, eps: 0.0006, tmin: 0.0012, parts: [part("vm." + id + ".body", G.body.geometry, null, true), part("vm." + id + ".mag", G.mag.geometry, null, true), part("vm." + id + ".bolt", G.bolt.geometry, null, true), part("vm." + id + ".hr", G.hr.geometry, G.hr, true), part("vm." + id + ".hl", G.hl.geometry, G.hl, true)] }); }
+    (A.chars.geoSets || []).forEach((pair, alt) => pair.forEach((geo, team) => out.push({ name: "char." + team + "." + alt, radius: 0.17, eps: 0.003, tmin: 0.016, parts: [part("char." + team + "." + alt, geo, null, true)] })));
     const st = { name: "static", radius: 0.9, eps: 0.012, parts: [] };
     for (const k of Object.keys(A.world.meshes)) st.parts.push(part("trim." + k.replace("#d", ""), A.world.meshes[k].geometry, null, k.endsWith("#d")));
     for (const k of ["wood", "paint", "metal", "burlap"]) if (A.world.props[k]) st.parts.push(part("prop." + k, A.world.props[k].geometry, null, true));
@@ -42,7 +49,9 @@ try {
 // ---- ray tracing ----
 const f32 = (s) => { const b = Buffer.from(s, "base64"); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4).slice(); };
 const u32 = (s) => { const b = Buffer.from(s, "base64"); return new Uint32Array(b.buffer, b.byteOffset, b.byteLength / 4).slice(); };
-function makeTracer(tri0) {
+// triGroup0 (optional): a limb number per triangle; a ray from limb g then only sees the triangles ALLOW[g] lets it.
+const ALLOW = [[1, 0, 0, 1, 1], [0, 1, 0, 0, 0], [0, 0, 1, 0, 0], [1, 0, 0, 1, 1], [1, 0, 0, 1, 1]];
+function makeTracer(tri0, triGroup0) {
   const nTri = tri0.length / 9, order = new Int32Array(nTri).map((_, i) => i);
   const cen = new Float32Array(nTri * 3), tmin = new Float32Array(nTri * 3), tmax = new Float32Array(nTri * 3);
   for (let t = 0; t < nTri; t++) for (let k = 0; k < 3; k++) { const a = tri0[t * 9 + k], b = tri0[t * 9 + 3 + k], c = tri0[t * 9 + 6 + k]; tmin[t * 3 + k] = Math.min(a, b, c); tmax[t * 3 + k] = Math.max(a, b, c); cen[t * 3 + k] = (a + b + c) / 3; }
@@ -58,10 +67,12 @@ function makeTracer(tri0) {
     const mid = (lo + hi) >> 1, l = build(lo, mid), r = build(mid, hi);
     ni[id * 2] = l; ni[id * 2 + 1] = r; return id;
   })(0, nTri);
-  const tri = new Float32Array(tri0.length); for (let i = 0; i < nTri; i++) tri.set(tri0.subarray(order[i] * 9, order[i] * 9 + 9), i * 9);
+  const tri = new Float32Array(tri0.length), tg = triGroup0 ? new Uint8Array(nTri) : null; for (let i = 0; i < nTri; i++) { tri.set(tri0.subarray(order[i] * 9, order[i] * 9 + 9), i * 9); if (tg) tg[i] = triGroup0[order[i]]; }
   const nodeB = new Float32Array(nb), nodeI = new Int32Array(ni), stack = new Int32Array(256);
   // Distance to the nearest hit along the ray within tmax, or -1.
-  return function trace(ox, oy, oz, dx, dy, dz, tmaxR) {
+  // (tmin: layers that lie on one another, a strap on a jacket, are not each other's shade.)
+  return function trace(ox, oy, oz, dx, dy, dz, tmaxR, tmin, vg) {
+    const allow = tg && vg >= 0 ? ALLOW[vg] : null;
     const ix = 1 / dx, iy = 1 / dy, iz = 1 / dz; let sp = 0, best = tmaxR, hit = false; stack[sp++] = 0;
     while (sp > 0) {
       const n = stack[--sp], b = n * 6;
@@ -74,6 +85,7 @@ function makeTracer(tri0) {
       if (l >= 0) { stack[sp++] = l; stack[sp++] = nodeI[n * 2 + 1]; continue; }
       const first = -l - 1, cnt = nodeI[n * 2 + 1];
       for (let k = first; k < first + cnt; k++) {
+        if (allow && !allow[tg[k]]) continue;
         const o = k * 9;
         const e1x = tri[o + 3] - tri[o], e1y = tri[o + 4] - tri[o + 1], e1z = tri[o + 5] - tri[o + 2], e2x = tri[o + 6] - tri[o], e2y = tri[o + 7] - tri[o + 1], e2z = tri[o + 8] - tri[o + 2];
         const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
@@ -83,7 +95,7 @@ function makeTracer(tri0) {
         const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
         const v = (dx * qx + dy * qy + dz * qz) * inv; if (v < 0 || u + v > 1) continue;
         const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
-        if (t > 1e-6 && t < best) { best = t; hit = true; }
+        if (t > tmin && t < best) { best = t; hit = true; }
       }
     }
     return hit ? best : -1;
@@ -93,11 +105,11 @@ function makeTracer(tri0) {
 const DIRS = []; for (let i = 0; i < RAYS; i++) { const u = (i + 0.5) / RAYS, v = (i * 0.6180339887) % 1, r = Math.sqrt(u), a = 6.283185307 * v; DIRS.push([r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - u)]); }
 const result = {}; let total = 0; const t0 = Date.now();
 for (const set of sets) {
-  const parts = set.parts.map((p) => ({ key: p.key, receive: p.receive, pos: f32(p.pos), nrm: f32(p.nrm), idx: u32(p.idx) }));
+  const parts = set.parts.map((p) => ({ key: p.key, receive: p.receive, pos: f32(p.pos), nrm: f32(p.nrm), idx: u32(p.idx), grp: p.grp ? f32(p.grp) : null }));
   let nt = 0; for (const p of parts) nt += p.idx.length / 3;
-  const tri = new Float32Array(nt * 9); let o = 0;
-  for (const p of parts) for (let i = 0; i < p.idx.length; i++) { const v = p.idx[i] * 3; tri[o++] = p.pos[v]; tri[o++] = p.pos[v + 1]; tri[o++] = p.pos[v + 2]; }
-  const trace = makeTracer(tri), R = set.radius;
+  const tri = new Float32Array(nt * 9), grouped = parts.some((p) => p.grp), tgrp = grouped ? new Uint8Array(nt) : null; let o = 0, tn = 0;
+  for (const p of parts) for (let i = 0; i < p.idx.length; i++) { const v = p.idx[i] * 3; tri[o++] = p.pos[v]; tri[o++] = p.pos[v + 1]; tri[o++] = p.pos[v + 2]; if (i % 3 === 0) { if (tgrp) tgrp[tn] = p.grp ? p.grp[p.idx[i]] : 0; tn++; } }
+  const trace = makeTracer(tri, tgrp), R = set.radius;
   for (const p of parts) {
     if (!p.receive) continue;
     const n = p.pos.length / 3, ao = new Uint8Array(n);
@@ -111,7 +123,7 @@ for (const set of sets) {
       let occ = 0;
       for (const d of DIRS) {
         const x = d[0] * cr - d[1] * sr, y = d[0] * sr + d[1] * cr, z = d[2];
-        const t = trace(ox, oy, oz, tx * x + bx * y + nx * z + 1e-9, ty * x + by * y + ny * z + 1e-9, tz * x + bz * y + nz * z + 1e-9, R);
+        const t = trace(ox, oy, oz, tx * x + bx * y + nx * z + 1e-9, ty * x + by * y + ny * z + 1e-9, tz * x + bz * y + nz * z + 1e-9, R, set.tmin || 1e-6, p.grp ? p.grp[i] : -1);
         if (t >= 0) { const k = t / R; occ += 1 - k * k; }          // what is close blocks more than what is far
       }
       ao[i] = Math.round(15 * Math.pow(Math.max(0, 1 - occ / RAYS), 0.75));          // a little lift: four bits are better spent on the open end

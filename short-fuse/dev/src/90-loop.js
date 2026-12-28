@@ -8,7 +8,7 @@
     const TICK = 1 / 60;
     const cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0, eyeY: 0, kick: 0 };
     const vmCam = new THREE.PerspectiveCamera(60, 0.46, 0.02, 10), _pl = [0, 0, 0];
-    let fogLit = 1;
+    let fogLit = 1, lumAhead = 0; const _fw = V3();
     let lobbyKit = null;
 
     function startLocalMatch() { mySlot = 0; camSlot = 0; hostNewMatch(); }
@@ -153,7 +153,15 @@
       U.uTime.value = simTime % 3600;
       // The eye adapts: step into the Store and it opens up, step out and it stops down.
       probeAt(camera.position.x, camera.position.y, camera.position.z, _pl);
-      const lumHere = _pl[0] * 0.25 + _pl[1] * 0.6 + _pl[2] * 0.15;
+      let lumHere = _pl[0] * 0.25 + _pl[1] * 0.6 + _pl[2] * 0.15;
+      {
+        // ...and it is drawn to what it is looking at: from a dark doorway, the sunlit yard ahead sets the exposure, not the doorway.
+        _fw.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        const hit = rayWorld(camera.position.x, camera.position.y, camera.position.z, _fw.x || 1e-6, _fw.y || 1e-6, _fw.z || 1e-6, 9, true), far = Math.max(0.5, (hit >= 0 ? hit : 9) - 0.6);
+        probeAt(camera.position.x + _fw.x * far, camera.position.y + _fw.y * far, camera.position.z + _fw.z * far, _pl);
+        lumAhead = damp(lumAhead, _pl[0] * 0.25 + _pl[1] * 0.6 + _pl[2] * 0.15, 6, dt);
+        lumHere = Math.max(lumHere, lumAhead * 0.45);
+      }
       const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.275 + 0.62 * (1 - sstep(0.03, 0.42, lumHere));
       U.uExposure.value = damp(U.uExposure.value, wantExp, TEST && TEST.fastEye ? 40 : 1.6, dt);
       // Haze is sunlit dust: under a roof there is no light in it to see.
@@ -164,6 +172,7 @@
       vmCam.aspect = camera.aspect; vmCam.fov = TEST && TEST.vmFov ? TEST.vmFov : view.portrait ? 62 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
       renderer.info.reset();
       renderer.setClearColor(0x000000, 1);
+      pshadow();
       env.update(camera.position);
       renderer.setRenderTarget(post.target); renderer.clear();
       renderer.render(scene, camera);

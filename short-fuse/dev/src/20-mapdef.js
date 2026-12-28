@@ -25,7 +25,7 @@
       function box(mat, x0, y0, z0, x1, y1, z1, o) {
         o = o || {};
         if (x1 < x0) { const t = x0; x0 = x1; x1 = t; } if (y1 < y0) { const t = y0; y0 = y1; y1 = t; } if (z1 < z0) { const t = z0; z0 = z1; z1 = t; }
-        const b = { mat, a: [x0, y0, z0], b: [x1, y1, z1], col: o.col || [1, 1, 1], aux: o.aux || [0, 0], faces: o.faces === undefined ? 63 : o.faces, lm: o.lm !== false, clip: o.clip !== false, cut: o.cut !== false, showTop: !!o.showTop, gy: !!o.gy };
+        const b = { mat, a: [x0, y0, z0], b: [x1, y1, z1], col: o.col || [1, 1, 1], aux: o.aux || [0, 0], faces: o.faces === undefined ? 63 : o.faces, lm: o.lm !== false, clip: o.clip !== false, cut: o.cut !== false, showTop: !!o.showTop, gy: !!o.gy, colTop: o.colTop || null };
         boxes.push(b);
         if (o.collide !== false) colliders.push({ t: 0, x0, y0, z0, x1, y1, z1, surf: SURF[o.surf || "stone"], stand: o.stand !== false, soft: !!o.soft, thin: !!o.thin });
         return b;
@@ -82,6 +82,7 @@
         return out;
       }
 
+      const lids = [];
       function finalize() {
         const faces = [];   // { mat, f, plane, rects:[[u0,v0,u1,v1]], col, aux, lm, chart }
         // Bucket boxes on a coarse grid so clipping does not compare every pair.
@@ -98,7 +99,7 @@
             const F = FACE[f];
             const plane = F.s > 0 ? b.b[F.ax] : b.a[F.ax];
             if (f === 3 && plane <= EPS) continue;            // resting on the ground
-            if (f === 2 && plane >= 6 - EPS && !b.showTop) continue;   // roofs nobody can see
+            if (f === 2 && plane >= 6 - EPS && !b.showTop) { lids.push([b.a[0], b.a[2], b.b[0], b.b[2], plane]); continue; }   // roofs nobody can see (the renderer still closes them with something dark)
             let rects = [[b.a[F.ua], b.a[F.va], b.b[F.ua], b.b[F.va]]];
             if (around) for (const j of around) {
               if (j === bi) continue; const c = boxes[j]; if (!c.cut) continue;
@@ -108,7 +109,7 @@
               rects = subtract(rects, [c.a[F.ua], c.a[F.va], c.b[F.ua], c.b[F.va]]);
               if (!rects.length) break;
             }
-            if (rects.length) faces.push({ mat: b.mat, f, plane, rects, col: b.col, aux: b.aux, lm: b.lm, gy: b.gy });
+            if (rects.length) faces.push({ mat: b.mat, f, plane, rects, col: f === 2 && b.colTop ? b.colTop : b.col, aux: b.aux, lm: b.lm, gy: b.gy });
           }
         });
 
@@ -238,7 +239,7 @@
           tris += m.idx.length / 3; verts += m.n;
         }
         let used = 0; for (const c of charts) used += c.w * c.h;
-        return { geo, tris, verts, lm: { size: LM, density: D, charts: charts.length, fill: used / (LM * LM) } };
+        return { geo, tris, verts, lids, lm: { size: LM, density: D, charts: charts.length, fill: used / (LM * LM) } };
       }
 
       /* ---------------------------------------------------------------- *
@@ -254,7 +255,25 @@
       const dado = (h, c, base) => [h + 10 * c, base || 0];
       const mass = (x0, z0, x1, z1, h, col, o) => box((o && o.mat) || "plaster", x0, (o && o.y0) || 0, z0, x1, h === undefined ? H : h, z1, Object.assign({ col: col || WHITE, surf: "plaster" }, o || {}));
       const floor = (mat, x0, z0, x1, z1, surf) => box(mat, x0, -0.5, z0, x1, 0, z1, { surf: surf || "stone", collide: false });
-      const stairs = (mat, n, rise, fn, o) => { for (let i = 0; i < n; i++) { const r = fn(i); box(mat, r[0], 0, r[1], r[2], (i + 1) * rise, r[3], Object.assign({ surf: "stone", col: SAND, showTop: true }, o || {})); } };
+      // A flight of steps. Treads are worn paler than the risers, and each has a nosing that stands a little proud,
+      // so a step reads as a step: a light edge, and a dark line under it. (The step runs across its longer side.)
+      const stairs = (mat, n, rise, fn, o) => {
+        const riser = [SAND[0] * 0.8, SAND[1] * 0.8, SAND[2] * 0.8], tread = [SAND[0] * 1.08, SAND[1] * 1.08, SAND[2] * 1.08], nose = [SAND[0] * 1.16, SAND[1] * 1.15, SAND[2] * 1.12];
+        let prev = null;
+        for (let i = 0; i < n; i++) {
+          const r = fn(i), y = (i + 1) * rise;
+          box(mat, r[0], 0, r[1], r[2], y, r[3], Object.assign({ surf: "stone", col: riser, colTop: tread, showTop: true }, o || {}));
+          // The open edge of this tread is the side its lower neighbour lies on.
+          if (prev || i === 0) {
+            const q = prev || fn(1), cx = (r[0] + r[2]) / 2, cz = (r[1] + r[3]) / 2, qx = (q[0] + q[2]) / 2, qz = (q[1] + q[3]) / 2;
+            let dx = prev ? qx - cx : cx - qx, dz = prev ? qz - cz : cz - qz; const along = Math.abs(dx) > Math.abs(dz);
+            const e = 0.022, d = 0.05, t = 0.035;
+            if (along) { const x = dx > 0 ? r[2] : r[0], s2 = dx > 0 ? 1 : -1; box(mat, x - s2 * d, y - t, r[1], x + s2 * e, y + 0.004, r[3], T({ col: nose })); }
+            else { const z = dz > 0 ? r[3] : r[1], s2 = dz > 0 ? 1 : -1; box(mat, r[0], y - t, z - s2 * d, r[2], y + 0.004, z + s2 * e, T({ col: nose })); }
+          }
+          prev = r;
+        }
+      };
       const TRIM = { collide: false, lm: false };
       const T = (o) => Object.assign({}, TRIM, o || {});
       // A box standing proud of a wall. side: which way the wall faces (e +x, w -x, s +z, n -z);
@@ -603,7 +622,7 @@
         // The sun's own aureole is left to the sun: a bake sample that lands on it would be a firefly.
         const cap = 2.2 * L.skyK; for (let i = 0; i < 3; i++) out[i] = Math.min(out[i], cap * (i === 2 ? 1.4 : 1));
         // Shade under a clear sky is blue, but a camera balanced for the sun shows it less blue than a meter would.
-        const lum = out[0] * 0.3 + out[1] * 0.5 + out[2] * 0.2; for (let i = 0; i < 3; i++) out[i] = lum + (out[i] - lum) * 0.6;
+        const lum = out[0] * 0.3 + out[1] * 0.5 + out[2] * 0.2; for (let i = 0; i < 3; i++) out[i] = lum + (out[i] - lum) * 0.5;
         return out;
       }
       // What each material reflects on average (bounce light); the textures are tuned to match.

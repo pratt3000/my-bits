@@ -176,3 +176,53 @@ Weapons, hands, people and props are still built in code, but take two things fr
   which starts the game headless, lifts the finished geometry out of it and writes four bits a vertex.
   Run it again after changing any model; until then a changed model simply goes without (its vertex count
   no longer matches). The first-person weapon also has a soft light of its own from over the shoulder.
+
+## Sky, reflections, light shafts
+
+- **Sky and haze** (`skyColor`, `applyFog` in `32-materials.js`; the twin in JS is `skyRadiance` in
+  `20-mapdef.js`): single scattering by air and dust plus two terms for light scattered more than once.
+  The bake uses the same formula scaled by `LIGHT.skyK` and a little desaturated, so shade is cooler than
+  sunlit plaster without turning blue. Change one, change the other, then re-bake.
+- **Reflections** (`env` in `30-render.js`): two 64 px cube maps of layer 1 (the standing world and the sky)
+  take turns, one face drawn a frame around the camera. Off without float targets and on tier 0; every other
+  frame on tier 1. `?flags=noEnv` shows the fallback.
+- **Light shafts** (`mRay` in `30-render.js`): gathered on screen along the line to the sun's vanishing
+  point, from pixels that are bright for the current exposure. `?flags=noRays` turns them off.
+- **Tiers**: `?flags=tier:0` / `tier:1` force a tier in the harness. Tier 0 drops the second wall and floor
+  layer, the close-up grain, reflections, shafts and bloom.
+
+What was taken from the Machline bit (`machline/` on branch `claude/festive-fermi-bd63ny`): photographed
+CC0 textures packed as WebP and decoded with `createImageBitmap`, a scattering sky with matching haze, a
+live low-resolution reflection map read by roughness, screen-space light shafts, models carrying baked
+occlusion made by an offline tool, and quality tiers. Its terrain, clipmaps, city generator and jet effects
+have no counterpart here.
+
+## After the second critique (graphics)
+
+A fresh reviewer went through 35 final frames and listed 25 problems. What was done about them:
+
+- **People's shadows** (`pshadow` in `52-chars.js`, `peopleSun` and `feetShade` in `32-materials.js`): each of
+  the four people is drawn from the sun's side into a 256 px square of one depth map every frame, and walls,
+  floors and props read it back. Your own shadow falls too. Under each boot there is a small dark patch.
+  Tier 0 keeps the old capsules.
+- **Occlusion bake**: an arm is shaded only by itself (it will not stay where it was modelled), and layers
+  lying on one another do not shade each other (`tmin`). This removed the sooty smudges.
+- **Roofs and cracks**: the mesher records the roofs it leaves open (`MAP.lids`); the renderer closes them with
+  dark, overlapping lids that also cast the sun's shadow, and draws the solid masses' back faces dark, so a
+  hairline gap shows shadow and the sun no longer reaches the tops of the store's beams.
+- **Reflections**: the reflection map is drawn without the muzzle-flash light, so a flash caught on one face
+  and not the next cannot show as a block in the vats.
+- **Vats**: opaque, saturated dye with half the mirror it had, a harder glint and a darker wet line; a charge
+  set down in a vat stands in the dye.
+- **Sky and air**: small crisp cumulus, white on top and grey underneath; haze halved; indirect light is
+  warmer low on walls; exposure also looks a few metres ahead along the view.
+- **Close-up**: a second, finer grain within arm's reach; trims and the town beyond take the old render too.
+- **Stairs**: paler treads, darker risers, a nosing on each step.
+- **Hands and weapons**: rounder tubes and rods on what is held (`GB_FINE`), slimmer duller sleeves, a lower
+  fill indoors, more wear on steel.
+- **Cloth and leaves**: uneven folds, more light through cloth from behind, softer shadow edges across it;
+  cut-out leaves use alpha-to-coverage.
+- **Effects**: a thin tracer, a white-hot heart to the blast, debris of mixed sizes, lit smoke.
+
+Not done: recessed doors and windows, pilasters where two houses meet, battens on crates, a real scope
+picture, rebuilt faces and hands, a death pose that never folds through itself.
