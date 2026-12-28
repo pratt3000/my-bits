@@ -139,3 +139,27 @@ rooms (a draft plays solo until it is published; there is no public room simulat
    same idempotency key (derived from the package), never as a new one.
 4. Publishing stays with the creator, in the app. A draft plays solo until then, so rooms cannot be tried
    on a phone before publishing.
+
+## Photographic surfaces
+
+Walls, floors and timber use photographed materials, the way the Machline bit does: CC0 textures from
+[Poly Haven](https://polyhaven.com), graded to the colours the light bake assumes, shrunk and packed into
+the source as WebP (`src/23-texdata.js`, generated). Nothing is fetched at run time.
+
+| Surface | Poly Haven asset |
+|---|---|
+| plaster (new coat) | `painted_plaster_wall` |
+| plaster (old render, vat rims) | `medieval_wall_01` |
+| ashlar | `sandstone_blocks_05` |
+| street | `cobblestone_floor_13` |
+| yard slabs | `mixed_rock_tiles` |
+| floor tiles | `brown_floor_tiles` |
+| timber | `weathered_brown_planks` |
+| drifted sand, close-up grain | `sand_01` |
+
+To change them: `tools/texfetch.sh <scratch dir> 1k "Diffuse nor_gl Rough Displacement" <ids>` (downloads are
+kept out of the repo), edit the table at the top of `tools/texpack.py`, run `python3 -I tools/texpack.py
+<scratch dir>`, then `./build.sh`. Each surface is two images: colour, and a greyscale sheet of normal x,
+normal y, height and roughness; `31-textures.js` turns them into the same two textures the painted
+surfaces use. If a device cannot decode them, the painted surfaces take over (`?flags=noPhotos` in the
+harness shows that path).

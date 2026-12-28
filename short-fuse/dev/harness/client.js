@@ -69,7 +69,7 @@ async function main() {
   let room;
   if (roomMode === "solo") room = soloRoom({ makeKit, lobbyOff: flag("lobbyoff"), noLobby: flag("nolobby") });
   else if (roomMode === "hub") room = window.parent.__hub.attach(cid, { onError, makeKit, name: q.get("name") || ("Player " + cid), lat: JSON.parse(q.get("lat") || "{}") });
-  const env = makeCtx({ container, manifest, phone, test: flag("test"), legacyFrame: flag("legacy"), storageOff: flag("nostore"), ldr: flag("ldr"), dpr: Number(q.get("dpr") || 1), username: q.get("name") || "", tune, room, roomBit: !!manifest.room });
+  const env = makeCtx({ container, manifest, phone, test: flag("test"), legacyFrame: flag("legacy"), storageOff: flag("nostore"), ldr: flag("ldr"), flags: q.get("flags") || "", dpr: Number(q.get("dpr") || 1), username: q.get("name") || "", tune, room, roomBit: !!manifest.room });
   window.__ctx = env.ctx; window.__env = env;
   if (flag("guides")) drawGuides(env.ctx, P);
   await new Promise((resolve, reject) => { const s = document.createElement("script"); s.src = (q.get("src") || "../../main.js") + "?v=" + Date.now(); s.onload = resolve; s.onerror = () => reject(new Error("could not load the Bit source")); document.head.appendChild(s); });

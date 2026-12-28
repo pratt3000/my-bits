@@ -167,18 +167,61 @@ float surf(vec2 uv, out vec3 alb, out float rough){
 }` },
     };
     const TEX_SCALE = { plaster: 1 / 3.0, sandstone: 1 / 2.0, paving: 1 / 2.4, yardstone: 1 / 3.2, tile: 1 / 1.32, wood: 1 / 1.2, limestone: 1 / 1.5 };
+    // Metres of wall or floor that one tile of a photographed surface covers.
+    const PHOTO_SCALE = { plaster: 1 / 2.4, plasterB: 1 / 3.4, sandstone: 1 / 2.6, paving: 1 / 2.4, yardstone: 1 / 2.2, tile: 1 / 1.7, wood: 1 / 1.8, sand: 1 / 1.6 };
     const textures = {};
-    function buildTextures() {
+    /* Photographed surfaces (23-texdata.js) arrive as WebP inside the source. Decoding is the browser's job and
+     * is asynchronous, so it happens once, before the world is built. Anything that fails to decode, on any
+     * device, simply leaves that surface to the painted version below. */
+    async function loadPhotos() {
+      const got = {};
+      if (typeof SF_TEX === "undefined" || typeof createImageBitmap !== "function" || (TEST && TEST.noPhotos)) return got;
+      try {
+        const bin = atob(SF_TEX.b64), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const bmp = (a, b) => createImageBitmap(new Blob([bytes.subarray(a, b)], { type: "image/webp" }));
+        const jobs = []; let o = 0;
+        for (const [name, S, Sn, nc, nd] of SF_TEX.list) {
+          const a = o, b = o + nc, c = b + nd; o = c;
+          jobs.push(Promise.all([bmp(a, b), bmp(b, c)]).then(([ci, di]) => { got[name] = { S, Sn, ci, di }; }, () => {}));
+        }
+        await Promise.all(jobs);
+      } catch (e) { /* painted surfaces everywhere */ }
+      return got;
+    }
+    function buildTextures(photos) {
+      photos = photos || {};
       const size = quality.tier >= 2 ? 1024 : 512;
       const VS = "varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }";
-      const make = (fs, srgb, sz) => {
+      const make = (fs, srgb, sz, uniforms) => {
         const rt = new THREE.WebGLRenderTarget(sz, sz, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace });
         rt.texture.anisotropy = Math.min(8, GLX.aniso);
-        const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, depthTest: false, depthWrite: false });
+        const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: uniforms || {}, depthTest: false, depthWrite: false });
         post.pass(m, rt); m.dispose();
         return rt.texture;
       };
+      // A photographed surface is laid out as the painted ones are: colour + roughness, and normal + height.
+      // The images are sampled inside their wrapped margins, top row first (bitmaps are not flipped on upload).
+      for (const name of Object.keys(photos)) {
+        const ph = photos[name], S = ph.S, Sn = ph.Sn, g = SF_TEX.g, C = S + 2 * g, P = Sn + 2 * g, Q = S / 2 + 2 * g, W = 2 * Math.max(P, Q), Ht = P + Q;
+        try {
+          const tc = new THREE.Texture(ph.ci), td = new THREE.Texture(ph.di);
+          for (const t of [tc, td]) { t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
+          tc.colorSpace = THREE.SRGBColorSpace;
+          const V4 = (x, y, w, h) => ({ value: new THREE.Vector4(x, y, w, h) });
+          const u = { tC: { value: tc }, tD: { value: td }, rC: V4(g / C, g / C, S / C, S / C), rX: V4(g / W, g / Ht, Sn / W, Sn / Ht), rY: V4((P + g) / W, g / Ht, Sn / W, Sn / Ht), rH: V4(g / W, (P + g) / Ht, S / 2 / W, S / 2 / Ht), rR: V4((Q + g) / W, (P + g) / Ht, S / 2 / W, S / 2 / Ht) };
+          const head = "precision highp float; varying vec2 vUv; uniform sampler2D tC, tD; uniform vec4 rC, rX, rY, rH, rR;\nvec4 at(sampler2D t, vec4 r){ return texture2D(t, r.xy + vec2(vUv.x, 1.0 - vUv.y) * r.zw); }\n";
+          const a = make(head + "void main(){ gl_FragColor = vec4(at(tC, rC).rgb, at(tD, rR).r); }", true, S, u);
+          const n = make(head + "void main(){ gl_FragColor = vec4(at(tD, rX).r, at(tD, rY).r, at(tD, rH).r, 1.0); }", false, S, u);
+          textures[name] = { a, n, scale: PHOTO_SCALE[name] || 0.5, photo: true };
+          tc.dispose(); td.dispose();
+        } catch (e) { delete textures[name]; }
+        try { ph.ci.close(); ph.di.close(); } catch (e) { /* older engines */ }
+      }
+      // The vat rims are the same old lime render as the walls, crusted and stained by what they hold.
+      if (textures.plasterB) textures.limestone = { a: textures.plasterB.a, n: textures.plasterB.n, scale: 1 / 1.3, photo: true };
       for (const name of Object.keys(SURFACES)) {
+        if (textures[name]) continue;
         const s = SURFACES[name], sz = /limestone|tile|metal|cloth|burlap|leaf/.test(name) ? 512 : size;
         const head = "precision highp float; varying vec2 vUv;\n" + TEX_NOISE + s.src;
         const a = make(head + "\nvoid main(){ vec3 alb; float r; surf(vUv, alb, r); gl_FragColor = vec4(alb, r); }", true, sz);

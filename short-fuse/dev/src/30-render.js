@@ -14,9 +14,11 @@
     const GLX = { hdr: !(TEST && TEST.ldr) && (renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float")), aniso: renderer.capabilities.getMaxAnisotropy() };
     // 2 = everything; 1 = lighter antialiasing and resolution; 0 = the floor. Chosen at start, lowered if frames run long.
     const quality = { tier: 2, msaa: 4, maxDpr: 2, bloom: true, maskSize: 2048 };
+    let tierUniform = null;         // the shaders' copy of the tier, once the shared uniforms exist
     function setTier(t) {
       quality.tier = t;
       quality.msaa = t >= 2 ? 4 : t === 1 ? 2 : 0; quality.maxDpr = t >= 2 ? 2 : t === 1 ? 1.6 : 1.25; quality.bloom = t >= 1;
+      if (tierUniform) tierUniform.value = t;
     }
     { const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4; setTier(cores <= 4 && mem <= 3 ? 1 : 2); }
 
@@ -37,8 +39,10 @@
       uDepthMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uDepthTexel: { value: 1 / 2048 }, uVeilDepth: { value: null }, uVeilTint: { value: null },
       uCapA: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCapB: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       uFogColor: { value: V3(1.45, 1.5, 1.5) }, uFogDensity: { value: 0.0042 },
+      uQ: { value: 2 }, uDrift: { value: null }, uDriftRect: { value: new THREE.Vector4(0, 0, 1, 1) },
       uVmProj: { value: new THREE.Matrix4() }, uFlashPos: { value: new THREE.Vector4(0, -99, 0, 0) }, uFlashCol: { value: V3(1.0, 0.62, 0.28) },
     };
+    tierUniform = U.uQ; U.uQ.value = quality.tier;
     // What every scene shader writes through: straight linear light with an HDR target, or tone-mapped on the spot without one.
     const GLSL_OUT = `
 uniform float uExposure;

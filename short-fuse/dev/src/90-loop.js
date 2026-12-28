@@ -169,7 +169,7 @@
     }
 
     /* ---- start ---- */
-    buildWorld();
+    buildWorld(await loadPhotos());
     buildViewmodel();
     buildChars();
     ctx.onResize(resize, { immediate: true });

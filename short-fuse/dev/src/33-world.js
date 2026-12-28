@@ -9,13 +9,32 @@
 vec4 packDepth(float d){ vec4 e = fract(d * vec4(1.0, 255.0, 65025.0, 16581375.0)); e -= e.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0); return e; }
 float unpackDepth(vec4 v){ return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0)); }`;
 
-    function buildWorld() {
-      buildTextures();
+    function buildWorld(photos) {
+      buildTextures(photos);
       U.uLightMap.value = baked.lightMap; U.uLmScale.value = baked.lmScale;
       U.uProbeR.value = baked.vols[0]; U.uProbeG.value = baked.vols[1]; U.uProbeB.value = baked.vols[2]; U.uProbeScale.value = baked.prScale;
       const P = MAP.probes;
       U.uProbeMin.value.set(P.x0 - P.dx / 2, P.y0 - P.dy / 2, P.z0 - P.dz / 2); U.uProbeInv.value.set(1 / (P.nx * P.dx), 1 / (P.ny * P.dy), 1 / (P.nz * P.dz));
-      const OPT = { plaster: { wall: true, spec: 0.25 }, sandstone: { spec: 0.3 }, paving: { spec: 0.6 }, yardstone: { spec: 1, wet: true }, tile: { spec: 1, wet: true }, wood: { spec: 0.5 }, limestone: { spec: 0.3 } };
+      // Where sand would gather: closeness to anything standing on the floor, one channel per storey, as a small map from above.
+      {
+        const Bd = MAP.bounds, n = 256, w = Bd.x1 - Bd.x0, d = Bd.z1 - Bd.z0, data = new Uint8Array(n * n * 4), f = new Float32Array(n * n), g = new Float32Array(n * n);
+        for (let L = 0; L < 2; L++) {
+          const y = L ? 3 : 0; f.fill(0);
+          for (const c of MAP.colliders) {
+            if (c.t !== 0 || c.pass || c.thin || c.y0 > y + 0.9 || c.y1 < y + 0.45) continue;
+            const i0 = Math.max(0, Math.floor((c.x0 - Bd.x0) / w * n)), i1 = Math.min(n - 1, Math.ceil((c.x1 - Bd.x0) / w * n) - 1), j0 = Math.max(0, Math.floor((c.z0 - Bd.z0) / d * n)), j1 = Math.min(n - 1, Math.ceil((c.z1 - Bd.z0) / d * n) - 1);
+            for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f[j * n + i] = 1;
+          }
+          for (let pass = 0; pass < 2; pass++) {        // two box blurs each way: a soft falloff about a metre wide
+            for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let a = 0; for (let k = -3; k <= 3; k++) a += f[j * n + clamp(i + k, 0, n - 1)]; g[j * n + i] = a / 7; }
+            for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let a = 0; for (let k = -3; k <= 3; k++) a += g[clamp(j + k, 0, n - 1) * n + i]; f[j * n + i] = a / 7; }
+          }
+          for (let i = 0; i < n * n; i++) data[i * 4 + L] = Math.round(f[i] * 255);
+        }
+        const tx = new THREE.DataTexture(data, n, n, THREE.RGBAFormat); tx.minFilter = tx.magFilter = THREE.LinearFilter; tx.needsUpdate = true;
+        U.uDrift.value = tx; U.uDriftRect.value.set(Bd.x0, Bd.z0, 1 / w, 1 / d);
+      }
+      const OPT = { plaster: { wall: true, spec: 0.25, layer: "plasterB" }, sandstone: { spec: 0.3 }, paving: { spec: 0.6, layer: "sand" }, yardstone: { spec: 1, wet: true, layer: "sand" }, tile: { spec: 1, wet: true, layer: "sand" }, wood: { spec: 0.5, grain: false }, limestone: { spec: 0.3 } };
       const DROUGH = { plaster: 0.92, sandstone: 0.9, wood: 0.8, metal: 0.45 };
       world.props = {}; world.casters = []; world.veils = []; world.lm = [];
       for (const name of Object.keys(MAP.geo)) {
@@ -28,7 +47,7 @@ float unpackDepth(vec4 v){ return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1
         geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
         // Trims and small parts are lit like props (probes and the sun's depth map), not from the lightmap.
         const mat = detail
-          ? (textures[base] ? dynMaterial({ map: textures[base].a, tile: textures[base].scale, vcol: true, rough: DROUGH[base] || 0.8, metal: base === "metal" ? 0.5 : 0 }) : dynMaterial({ color: 0x030303, rough: 1 }))
+          ? (textures[base] ? dynMaterial({ map: textures[base].a, nmap: textures[base].n, tile: textures[base].scale, vcol: true, rough: DROUGH[base] || 0.8, metal: base === "metal" ? 0.5 : 0 }) : dynMaterial({ color: 0x030303, rough: 1 }))
           : worldMaterial(name, OPT[name]);
         const mesh = new THREE.Mesh(geo, mat);
         mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;

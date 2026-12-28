@@ -14,7 +14,7 @@ export const PHONES = {
 const LAYER_Z = { background: 0, content: 1000, overlay: 2000, modal: 3000 };
 
 export function makeCtx(opts) {
-  const { container, manifest, phone = "iphone-17-pro", test = false, legacyFrame = false, storageOff = false, roomBit = false, ldr = false } = opts;
+  const { container, manifest, phone = "iphone-17-pro", test = false, legacyFrame = false, storageOff = false, roomBit = false, ldr = false, flags = "" } = opts;
   const P = PHONES[phone] || PHONES["iphone-17-pro"];
   const events = (window.__events = window.__events || []);
   const log = (n, p) => { events.push({ n, p, t: clock.now }); };
@@ -271,7 +271,7 @@ export function makeCtx(opts) {
     fx: new Proxy({}, { get: (_, k) => notImplemented("ctx.fx." + String(k)) }),
     room: opts.room || undefined,
   };
-  if (test) ctx.__test = { clock, ldr: !!ldr };
+  if (test) { ctx.__test = { clock, ldr: !!ldr }; for (const f of String(flags).split(",")) if (f) { const [k, v] = f.split(":"); ctx.__test[k] = v === undefined ? true : isNaN(Number(v)) ? v : Number(v); } }      // ?flags=noPhotos,tier:1
 
   return {
     ctx, clock, frame,

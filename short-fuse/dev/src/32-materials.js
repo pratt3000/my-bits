@@ -84,13 +84,17 @@ vec3 staticSun(vec3 p, vec3 n) {
   return s * tint;
 }`;
     const DADO_COLORS = [COL(0x2f5f9e), COL(0x2b7a72), COL(0xa8482e), COL(0xb08a32)];
+    // o: { wall, wet, spec, bump, grain: false to leave out the close-up mineral grain,
+    //      layer: a second surface that takes over in places (old render on walls, drifted sand on floors) }
     function worldMaterial(name, o) {
       o = o || {};
-      const t = textures[name] || textures.plaster;
+      const t = textures[name] || textures.plaster, t2 = o.layer ? textures[o.layer] : null, td = textures.sand && o.grain !== false ? textures.sand : null;
       return new THREE.ShaderMaterial({
-        defines: Object.assign({}, DEFINES(), o.wall ? { SF_WALL: 1 } : {}, o.wet ? { SF_WET: 1 } : {}),
+        defines: Object.assign({}, DEFINES(), o.wall ? { SF_WALL: 1 } : {}, o.wet ? { SF_WET: 1 } : {}, t2 ? { SF_LAYER: o.wall ? 1 : 2 } : {}, td ? { SF_GRAIN: 1 } : {}),
         uniforms: Object.assign({
           uAlbedo: { value: t.a }, uNormal: { value: t.n }, uTile: { value: o.tile || t.scale }, uSpec: { value: o.spec === undefined ? 0.5 : o.spec }, uBump: { value: o.bump === undefined ? 1 : o.bump },
+          uAlbedo2: { value: t2 ? t2.a : null }, uNormal2: { value: t2 ? t2.n : null }, uTile2: { value: t2 ? t2.scale : 1 },
+          uDetA: { value: td ? td.a : null }, uDetN: { value: td ? td.n : null },
           uDado: { value: DADO_COLORS },
         }, U),
         vertexShader: `
@@ -98,23 +102,60 @@ attribute vec2 aUv2; attribute vec3 aCol; attribute vec2 aAux;
 varying vec3 vWorld, vN, vCol; varying vec2 vUv, vUv2, vAux;
 void main(){ vWorld = position; vN = normal; vCol = aCol; vUv = uv; vUv2 = aUv2; vAux = aAux; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
         fragmentShader: GLSL_OUT + GLSL_LIGHT + `
-uniform sampler2D uAlbedo, uNormal, uLightMap, uSunMask; uniform float uTile, uSpec, uBump, uLmScale, uDebug; uniform vec3 uDado[4]; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
+uniform sampler2D uAlbedo, uNormal, uLightMap, uSunMask, uDrift; uniform float uTile, uSpec, uBump, uLmScale, uDebug, uQ; uniform vec3 uDado[4]; uniform vec4 uFlashPos, uDriftRect; uniform vec3 uFlashCol;
+#ifdef SF_LAYER
+uniform sampler2D uAlbedo2, uNormal2; uniform float uTile2;
+#endif
+#ifdef SF_GRAIN
+uniform sampler2D uDetA, uDetN;
+#endif
 varying vec3 vWorld, vN, vCol; varying vec2 vUv, vUv2, vAux;
 float hsh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float noise2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1.0, 0.0)), f.x), mix(hsh(i + vec2(0.0, 1.0)), hsh(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main(){
   vec3 N = normalize(vN);
-  vec3 T = abs(N.y) > 0.7 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), N)), B = cross(N, T);
+  // The surface's own texture axes in world space, found from how position and texture coordinate change across
+  // the pixel. Right for every face whichever way its mapping runs, so a joint is lit on the side the sun is on.
+  vec3 dp1 = dFdx(vWorld), dp2 = dFdy(vWorld); vec2 du1 = dFdx(vUv), du2 = dFdy(vUv);
+  vec3 p2 = cross(dp2, N), p1 = cross(N, dp1);
+  vec3 T = p2 * du1.x + p1 * du2.x, B = p2 * du1.y + p1 * du2.y;
+  float tinv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-10)); T *= tinv; B *= tinv;
+  float dist = length(vWorld - cameraPosition);
   vec2 uv = vUv * uTile;
-  vec4 al = texture2D(uAlbedo, uv); vec4 nm = texture2D(uNormal, uv);
+  vec4 al = texture2D(uAlbedo, uv), nm = texture2D(uNormal, uv);
+  vec3 tint = vCol;
+#ifdef SF_LAYER
+  {
+    vec2 uv2 = vUv * uTile2; vec4 a2 = texture2D(uAlbedo2, uv2), n2 = texture2D(uNormal2, uv2);
+#if SF_LAYER == 1
+    // Older render shows through the newer coat in patches, most of all low down, where walls are splashed and knocked.
+    float run = dot(vWorld.xz, T.xz), yy = vWorld.y - vAux.y;
+    float m = noise2(vec2(run * 0.23, vWorld.y * 0.31) + 11.0) * 0.62 + noise2(vec2(run * 0.9, vWorld.y * 1.1) + 3.0) * 0.38 + 0.2 * exp(-max(yy, 0.0) * 1.3) - 0.61;
+    vec3 t2 = mix(vec3(1.0), vCol, 0.6);
+#else
+    // Sand gathers along the foot of walls and in corners, and settles into the joints first.
+    vec2 dr = texture2D(uDrift, (vWorld.xz - uDriftRect.xy) * uDriftRect.zw).rg; float drift = vWorld.y > 1.6 ? dr.g : dr.r;
+    float m = drift * 1.3 + noise2(vWorld.xz * 0.35 + 5.0) * 0.4 + noise2(vWorld.xz * 1.7) * 0.12 - 0.74 + (0.5 - nm.z) * 0.45;
+    vec3 t2 = vec3(1.0);
+#endif
+    float w = smoothstep(-0.09, 0.09, m + (n2.z - nm.z) * 0.25);
+    al = mix(al, a2, w); nm = mix(nm, n2, w); tint = mix(tint, t2, w);
+  }
+#endif
   vec3 nt = vec3((nm.xy * 2.0 - 1.0) * uBump, 1.0);
-  vec3 albedo = al.rgb * vCol; float rough = al.a;
-  // Up close, the same surface again at a finer scale: grain to look at when your nose is on the wall.
-  float dk = smoothstep(6.5, 1.2, length(vWorld - cameraPosition));
+  vec3 albedo = al.rgb * tint; float rough = al.a;
+  // Up close, a finer grain: something to look at when your nose is on the wall.
+  float dk = smoothstep(6.5, 1.2, dist);
   if (dk > 0.0) {
+#ifdef SF_GRAIN
+    vec2 uvd = vUv * 2.3 + vec2(0.37, 0.11); vec4 a2 = texture2D(uDetA, uvd), n2 = texture2D(uDetN, uvd);
+    albedo *= mix(1.0, clamp(dot(a2.rgb, vec3(0.333)) / 0.5, 0.72, 1.3), dk * 0.55);
+    nt.xy += (n2.xy * 2.0 - 1.0) * 0.5 * dk;
+#else
     vec2 uvd = uv * 5.3 + vec2(0.37, 0.11); vec4 a2 = texture2D(uAlbedo, uvd), n2 = texture2D(uNormal, uvd); vec3 avg = texture2D(uAlbedo, uv, 9.0).rgb;
     albedo *= mix(1.0, clamp(dot(a2.rgb, vec3(0.333)) / max(dot(avg, vec3(0.333)), 0.05), 0.6, 1.4), dk * 0.5);
     nt.xy += (n2.xy * 2.0 - 1.0) * uBump * 0.55 * dk;
+#endif
   }
   vec3 Np = normalize(T * nt.x + B * nt.y + N * nt.z);
   // Big, slow variation so a long wall is not one repeated tile.
@@ -133,7 +174,7 @@ void main(){
     m *= smoothstep(0.0, 0.08, wear - 0.07 - 0.5 * exp(-yy * 6.0) + (nm.z - 0.5) * 0.12);
     albedo *= 1.0 - 0.25 * smoothstep(0.05, 0.0, abs(yy - edge)) * m;
     vec3 dc = uDado[0]; int k = int(floor(vAux.x / 10.0 + 0.01)); if (k == 1) dc = uDado[1]; else if (k == 2) dc = uDado[2]; else if (k == 3) dc = uDado[3];
-    albedo = mix(albedo, dc * (0.75 + 0.4 * macro), m * 0.92); rough = mix(rough, 0.6, m);
+    albedo = mix(albedo, dc * (0.75 + 0.4 * macro) * (0.8 + 0.4 * dot(al.rgb, vec3(0.45))), m * 0.92); rough = mix(rough, 0.6, m);
   }
   // Dirt climbs a little way up from the ground and stains run down from the top.
   float foot = exp(-max(vWorld.y - vAux.y, 0.0) * 4.2) * (0.55 + 0.6 * noise2(vWorld.xz * 2.3));
@@ -149,8 +190,8 @@ void main(){
   vec2 cap = capsuleShade(vWorld, N);
   float ndl = max(dot(Np, uSunDir), 0.0) * smoothstep(-0.02, 0.06, dot(N, uSunDir));
   vec3 sun = mask3 * cap.x;
-  // Skylight read through the bump: surfaces tipped towards the sky and the open get a little more.
-  float hem = 0.78 + 0.34 * dot(Np, normalize(N + vec3(0.0, 0.55, 0.0)));
+  // Skylight read through the bump: surfaces tipped towards the sky and the open get a little more, hollows a little less.
+  float hem = (0.78 + 0.34 * dot(Np, normalize(N + vec3(0.0, 0.55, 0.0)))) * (0.86 + 0.28 * nm.z);
   vec3 fl = uFlashPos.xyz - vWorld; float fd = dot(fl, fl);
   vec3 flash = uFlashCol * uFlashPos.w * max(dot(Np, fl * inversesqrt(max(fd, 1e-4))), 0.0) / (1.0 + fd * 2.5);
   vec3 c = albedo * (uSunE * ndl * sun + ind * hem * cap.y + flash);
@@ -164,7 +205,7 @@ void main(){
 #endif
   c = applyFog(c, vWorld, cameraPosition);
 #ifdef SF_DEBUG
-  if (uDebug > 0.5) c = uDebug < 1.5 ? ind : uDebug < 2.5 ? vec3(mask) * 2.0 : uDebug < 3.5 ? albedo * 2.0 : uDebug < 4.5 ? (N * 0.5 + 0.5) * 2.0 : vec3(vUv2, 0.0) * 2.0;
+  if (uDebug > 0.5) c = uDebug < 1.5 ? ind : uDebug < 2.5 ? vec3(mask) * 2.0 : uDebug < 3.5 ? albedo * 2.0 : uDebug < 4.5 ? (Np * 0.5 + 0.5) * 2.0 : vec3(vUv2, 0.0) * 2.0;
 #endif
   gl_FragColor = vec4(sfOut(c), 1.0);
 }`,
@@ -176,11 +217,11 @@ void main(){
     function dynMaterial(o) {
       o = o || {};
       const defines = Object.assign({}, DEFINES());
-      if (o.map) defines.SF_MAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1; if (o.vmat) defines.SF_VMAT = 1; if (o.fill) defines.SF_FILL = 1;
+      if (o.map) defines.SF_MAP = 1; if (o.nmap) defines.SF_NMAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1; if (o.vmat) defines.SF_VMAT = 1; if (o.fill) defines.SF_FILL = 1;
       const m = new THREE.ShaderMaterial({
         defines,
         uniforms: Object.assign({
-          uColor: { value: COL(o.color === undefined ? 0xffffff : o.color) }, uMap: { value: o.map || null }, uRough: { value: o.rough === undefined ? 0.7 : o.rough }, uMetal: { value: o.metal || 0 },
+          uColor: { value: COL(o.color === undefined ? 0xffffff : o.color) }, uMap: { value: o.map || null }, uNMap: { value: o.nmap || null }, uBumpD: { value: o.bump === undefined ? 1 : o.bump }, uRough: { value: o.rough === undefined ? 0.7 : o.rough }, uMetal: { value: o.metal || 0 },
           uEmissive: { value: COL(o.emissive || 0x000000) }, uFade: { value: 1 }, uLit: { value: V3(1, 1, 1) }, uTileD: { value: o.tile || 1 },
         }, U),
         side: o.double ? THREE.DoubleSide : THREE.FrontSide,
@@ -233,7 +274,7 @@ void main(){
 #endif
 }`,
         fragmentShader: GLSL_OUT + GLSL_LIGHT + GLSL_PROBE + `
-uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD; uniform sampler2D uMap; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
+uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD, uBumpD; uniform sampler2D uMap, uNMap; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
 varying vec3 vWorld, vN, vCol; varying vec2 vUv;
 #ifdef SF_VMAT
 varying vec4 vMat; varying vec3 vObj;
@@ -287,6 +328,16 @@ void main(){
 #endif
 #ifdef SF_ATEST
   if (base.a < 0.5) discard;
+#endif
+#ifdef SF_NMAP
+  {
+    // The surface's relief, in the texture's own axes (found as in the world shader).
+    vec3 q1 = dFdx(vWorld), q2 = dFdy(vWorld); vec2 s1 = dFdx(vUv), s2 = dFdy(vUv); vec3 c2 = cross(q2, N), c1 = cross(N, q1);
+    vec3 Tn = c2 * s1.x + c1 * s2.x, Bn = c2 * s1.y + c1 * s2.y; float iv = inversesqrt(max(max(dot(Tn, Tn), dot(Bn, Bn)), 1e-10));
+    vec4 nq = texture2D(uNMap, vUv * uTileD);
+    N = normalize(N + (Tn * (nq.x * 2.0 - 1.0) + Bn * (nq.y * 2.0 - 1.0)) * iv * uBumpD);
+    rough = mix(rough, tx.a, 0.6); base.rgb *= 0.86 + 0.28 * nq.z;
+  }
 #endif
   vec3 V = normalize(cameraPosition - vWorld);
 #ifdef SF_WIND
