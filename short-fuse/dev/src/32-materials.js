@@ -59,6 +59,12 @@ vec3 applyFog(vec3 c, vec3 world, vec3 camPos) {
   air = mix(vec3(dot(air, vec3(0.3, 0.5, 0.2))), air, 0.6) * 0.62 * uFogLit;
   return c * T + air * (1.0 - T);
 }
+uniform samplerCube uEnv; uniform float uEnvOn;
+// What a surface of this roughness sees along r: the live cube map where there is one, else sky above and lit ground below.
+vec3 envColor(vec3 r, float rough, float lit) {
+  if (uEnvOn > 0.5) return textureLod(uEnv, r, rough * 5.0).rgb;
+  return r.y > 0.0 ? skyColor(r) * 0.4 : mix(uHorizon, vec3(0.5, 0.43, 0.33) * (0.5 + lit), clamp(-r.y * 3.0, 0.0, 1.0));
+}
 float ggx(float ndh, float a) { float a2 = a * a, d = ndh * ndh * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
 `;
     const GLSL_PROBE = `
@@ -215,7 +221,7 @@ void main(){
 #ifdef SF_WET
   // Damp stone picks up the sky at a glancing angle.
   float gl = pow(1.0 - max(dot(V, Np), 0.0), 4.0) * (1.0 - rough) * 1.6;
-  c += skyColor(reflect(-V, Np)) * 0.4 * gl * (0.25 + 0.75 * mask);
+  c += envColor(reflect(-V, Np), rough * 0.7, mask) * gl * (uEnvOn > 0.5 ? 0.55 : 0.25 + 0.75 * mask);
 #endif
   c = applyFog(c, vWorld, cameraPosition);
 #ifdef SF_DEBUG
@@ -395,9 +401,14 @@ void main(){
   c += uSunE * ndl * sun3 * min(ggx(max(dot(N, H), 0.0), a), 30.0) * fres * 0.25;
   // What a shiny thing sees around it: sky above, the lit ground below, dimmed in the shade.
   vec3 R = reflect(-V, N);
-  vec3 env = R.y > 0.0 ? skyColor(R) * 0.4 : mix(uHorizon, vec3(0.5, 0.43, 0.33) * (0.5 + sun), clamp(-R.y * 3.0, 0.0, 1.0));
+  vec3 env = envColor(R, rough, sun);
   vec3 fe = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-  c += env * fe * (0.3 + 0.7 * (1.0 - rough)) * (0.3 + 0.7 * min(1.0, length(ind) * 1.1));
+#ifdef SF_VM
+  float seen = uEnvOn > 0.5 ? 1.0 : 0.3 + 0.7 * min(1.0, length(ind) * 1.1);          // the map was drawn from where you stand
+#else
+  float seen = 0.3 + 0.7 * min(1.0, length(ind) * 1.1);                               // elsewhere, shade dims what is mirrored
+#endif
+  c += env * fe * (0.3 + 0.7 * (1.0 - rough)) * seen;
   c += f0 * flash * 0.6;
 #ifdef SF_FILL
   c += (diff + 0.02) * vec3(0.55, 0.62, 0.75) * pow(1.0 - max(dot(N, V), 0.0), 3.0) * (0.25 + 0.75 * clamp(N.y + 0.6, 0.0, 1.0)) * 0.9;
@@ -432,6 +443,7 @@ void main(){
   vec2 p = vWorld.xz; float e = 0.09;
   float h0 = wave(p), hx = wave(p + vec2(e, 0.0)), hz = wave(p + vec2(0.0, e));
   vec3 N = normalize(vec3((h0 - hx) * 0.8, 1.0, (h0 - hz) * 0.8));
+  vec3 Nm = normalize(vec3((h0 - hx) * 0.22, 1.0, (h0 - hz) * 0.22));        // the mirror is calmer than the glints
   vec3 V = normalize(cameraPosition - vWorld);
   float r = length(vUv - 0.5) * 2.0;
   vec2 q = p + uSunDir.xz / uSunDir.y * uVat.w - uVat.xy;
@@ -446,10 +458,11 @@ void main(){
   body = mix(body, uDye * 0.4 + vec3(0.46, 0.44, 0.4), scum * 0.75) * (1.0 - wet * 0.5);
   vec3 c = body * (uSunE * max(uSunDir.y, 0.0) * sun3 * 0.8 + ind * 1.15);
   float fres = 0.05 + 0.95 * pow(1.0 - max(dot(V, N), 0.0), 4.0);
-  vec3 R = reflect(-V, N); R.y = abs(R.y);
+  vec3 R = reflect(-V, uEnvOn > 0.5 ? Nm : N); R.y = abs(R.y);
   vec3 sky = mix(vec3(0.78, 0.82, 0.8), vec3(0.08, 0.26, 0.7), smoothstep(0.0, 0.8, R.y)) * 2.4;
   vec3 walls = vec3(1.0, 0.95, 0.84) * (0.35 + 1.5 * dot(ind, vec3(0.333)));
-  c = mix(c, mix(walls, sky, smoothstep(0.03, 0.32, R.y)), fres * (1.0 - scum * 0.85));
+  vec3 mirrored = uEnvOn > 0.5 ? textureLod(uEnv, R, 1.7).rgb : mix(walls, sky, smoothstep(0.03, 0.32, R.y));
+  c = mix(c, mirrored, fres * (1.0 - scum * 0.85));
   float nh = max(dot(N, normalize(V + uSunDir)), 0.0);
   c += uSunE * sun3 * (pow(nh, 500.0) * 6.0 + pow(nh, 40.0) * 0.2) * (1.0 - scum);
   c = applyFog(c, vWorld, cameraPosition);

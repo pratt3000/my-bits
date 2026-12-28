@@ -339,7 +339,7 @@
         }
         if (p.type === "rack") veilBoxes.push(p);
       }
-      const add = (g, mat, name, o) => { if (!g.count()) return null; const mesh = new THREE.Mesh(g.build(), mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; scene.add(mesh); world.props[name] = mesh; if (o && o.veil) world.veils.push(mesh); else world.casters.push(mesh); return mesh; };
+      const add = (g, mat, name, o) => { if (!g.count()) return null; const mesh = new THREE.Mesh(g.build(), mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.layers.enable(1); scene.add(mesh); world.props[name] = mesh; if (o && o.veil) world.veils.push(mesh); else world.casters.push(mesh); return mesh; };
       add(wood, dynMaterial({ map: textures.wood.a, nmap: textures.wood.n, tile: 1.6, vcol: true, rough: 0.8 }), "wood");
       add(paint, dynMaterial({ vcol: true, rough: 0.62 }), "paint");
       add(metal, dynMaterial({ map: textures.metal.a, nmap: textures.metal.n, tile: 2, vcol: true, rough: 0.42, metal: 0.55 }), "metal");

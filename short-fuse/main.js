@@ -892,6 +892,7 @@ window.plethoraBit = {
       uDepthMap: { value: null }, uSunMat: { value: new THREE.Matrix4() }, uDepthTexel: { value: 1 / 2048 }, uVeilDepth: { value: null }, uVeilTint: { value: null },
       uCapA: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uCapB: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
       uFogLit: { value: 1 }, uFogDensity: { value: 0.0042 },
+      uEnv: { value: null }, uEnvOn: { value: 0 },
       uQ: { value: 2 }, uDrift: { value: null }, uDriftRect: { value: new THREE.Vector4(0, 0, 1, 1) },
       uVmProj: { value: new THREE.Matrix4() }, uFlashPos: { value: new THREE.Vector4(0, -99, 0, 0) }, uFlashCol: { value: V3(1.0, 0.62, 0.28) },
     };
@@ -940,13 +941,31 @@ void main(){
   gl_FragColor = vec4(s / 16.0 * uGain, 1.0);
 }`, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uGain: { value: 1 } });
       mUp.blending = THREE.AdditiveBlending; mUp.transparent = true;
+      // Shafts of light: from each pixel, walk towards where the sun stands on screen (or away from the point
+      // opposite it, when the sun is behind you) and gather whatever bright sky lies along the way.
+      const mRay = mat(`varying vec2 vUv; uniform sampler2D tSrc; uniform vec4 uSunS; uniform float uExposure;
+float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+void main(){
+  vec2 to = (uSunS.xy - vUv) * uSunS.w; float len = length(to);
+  vec2 d = to / max(len, 1e-4) * min(len, 0.7) * (0.92 / 16.0), p = vUv + d * h12(gl_FragCoord.xy);
+  vec3 c = vec3(0.0); float w = 1.0;
+  for (int i = 0; i < 16; i++) {
+    if (p.x > 0.0 && p.x < 1.0 && p.y > 0.0 && p.y < 1.0) { vec3 s = min(texture2D(tSrc, p).rgb, vec3(10.0)); c += s * smoothstep(0.6, 0.95, max(s.r, max(s.g, s.b)) * uExposure) * w; }
+    w *= 0.93; p += d;
+  }
+  gl_FragColor = vec4(c * (uSunS.z / 16.0), 1.0);
+}`, { tSrc: { value: null }, uSunS: { value: new THREE.Vector4(0.5, 0.5, 0, 1) }, uExposure: U.uExposure });
+      const mBlur = mat(`varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uDir;
+void main(){ vec3 c = texture2D(tSrc, vUv).rgb * 0.227; c += (texture2D(tSrc, vUv + uDir * 1.385).rgb + texture2D(tSrc, vUv - uDir * 1.385).rgb) * 0.316; c += (texture2D(tSrc, vUv + uDir * 3.23).rgb + texture2D(tSrc, vUv - uDir * 3.23).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }`, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
+      const rays = []; const sunP = V3(), fwd = V3();
       const mFinal = mat(GLSL_OUT + `
-varying vec2 vUv; uniform sampler2D tScene, tBloom; uniform float uBloom, uTime, uFlash, uSat; uniform vec2 uRes; uniform vec3 uTint;
+varying vec2 vUv; uniform sampler2D tScene, tBloom, tRays; uniform float uBloom, uTime, uFlash, uSat, uRays; uniform vec2 uRes; uniform vec3 uTint;
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 void main(){
   vec3 c = texture2D(tScene, vUv).rgb;
 #ifndef SF_LDR
   c += texture2D(tBloom, vUv).rgb * uBloom;
+  if (uRays > 0.0) c += texture2D(tRays, vUv).rgb * vec3(1.0, 0.88, 0.66) * uRays;
   c = sfTone(c * uExposure);
 #else
   c += texture2D(tBloom, vUv).rgb * uBloom * 0.5;
@@ -961,10 +980,12 @@ void main(){
   c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
   c += (hash12(vUv * uRes + fract(uTime) * 91.7) - 0.5) * 0.022;
   gl_FragColor = vec4(c, 1.0);
-}`, { tScene: { value: null }, tBloom: { value: null }, uExposure: U.uExposure, uBloom: { value: 0.055 }, uTime: U.uTime, uRes: { value: new THREE.Vector2(1, 1) }, uFlash: { value: 0 }, uTint: { value: V3(1, 1, 1) }, uSat: { value: 1.14 } });
+}`, { tScene: { value: null }, tBloom: { value: null }, tRays: { value: null }, uRays: { value: 0 }, uExposure: U.uExposure, uBloom: { value: 0.055 }, uTime: U.uTime, uRes: { value: new THREE.Vector2(1, 1) }, uFlash: { value: 0 }, uTint: { value: V3(1, 1, 1) }, uSat: { value: 1.14 } });
       function resizeTargets(w, h) {
         if (sceneRT) sceneRT.dispose();
         for (const l of levels) l.dispose(); levels.length = 0;
+        for (const l of rays) l.dispose(); rays.length = 0;
+        if (GLX.hdr && quality.tier >= 1) for (let i = 0; i < 2; i++) rays.push(new THREE.WebGLRenderTarget(Math.max(2, w >> 2), Math.max(2, h >> 2), { type, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }));
         let samples = quality.msaa;
         sceneRT = new THREE.WebGLRenderTarget(w, h, { type, format: THREE.RGBAFormat, depthBuffer: true, samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
         let lw = Math.max(2, w >> 1), lh = Math.max(2, h >> 1);
@@ -982,8 +1003,52 @@ void main(){
             for (let i = levels.length - 1; i > 0; i--) { mUp.uniforms.tSrc.value = levels[i].texture; mUp.uniforms.uTexel.value.set(1 / levels[i].width, 1 / levels[i].height); mUp.uniforms.uGain.value = 1; pass(mUp, levels[i - 1]); }
             mFinal.uniforms.tBloom.value = levels[0].texture;
           } else mFinal.uniforms.tBloom.value = null;
+          mFinal.uniforms.uRays.value = 0;
+          if (rays.length && !(TEST && TEST.noRays)) {
+            // Where the sun's rays vanish to on screen. Behind you, they fan out from the opposite point instead, and more faintly.
+            fwd.set(0, 0, -1).applyQuaternion(camera.quaternion); const f = fwd.dot(U.uSunDir.value), back = f < 0;
+            sunP.copy(U.uSunDir.value).multiplyScalar(back ? -500 : 500).add(camera.position).project(camera);
+            const k = back ? 0.3 * sstep(0.15, 0.7, -f) : sstep(0.05, 0.6, f);
+            if (k > 0.01) {
+              mRay.uniforms.tSrc.value = sceneRT.texture; mRay.uniforms.uSunS.value.set(sunP.x * 0.5 + 0.5, sunP.y * 0.5 + 0.5, k, back ? -1 : 1); pass(mRay, rays[0]);
+              mBlur.uniforms.tSrc.value = rays[0].texture; mBlur.uniforms.uDir.value.set(1.2 / rays[0].width, 0); pass(mBlur, rays[1]);
+              mBlur.uniforms.tSrc.value = rays[1].texture; mBlur.uniforms.uDir.value.set(0, 1.2 / rays[0].height); pass(mBlur, rays[0]);
+              mFinal.uniforms.tRays.value = rays[0].texture; mFinal.uniforms.uRays.value = 0.5;
+            }
+          }
           mFinal.uniforms.tScene.value = sceneRT.texture;
           pass(mFinal, null);
+        },
+      };
+    })();
+
+    /* ---- what shiny things see ----
+     * A small cube map of the world around the camera, redrawn one face a frame. Only the standing world and the
+     * sky are in it (layer 1). Two maps take turns: one is read while the other is drawn, so a surface that
+     * reflects can itself appear in reflections without a texture being read and written at once. */
+    const env = (() => {
+      const off = { on: false, update() {} };
+      if (!GLX.hdr || (TEST && TEST.noEnv)) return off;
+      let a, b;
+      try {
+        const mk = () => new THREE.WebGLCubeRenderTarget(64, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+        a = mk(); b = mk();
+      } catch (e) { return off; }
+      const cam = new THREE.CubeCamera(0.15, 420, b);
+      cam.coordinateSystem = renderer.coordinateSystem; cam.updateCoordinateSystem();
+      for (const c of cam.children) c.layers.set(1);
+      U.uEnv.value = a.texture;
+      let face = 0, have = false, tick = 0; const at = V3(0, -999, 0);
+      return {
+        on: true,
+        update(pos) {
+          if (quality.tier < 1) { U.uEnvOn.value = 0; return; }
+          const jump = !have || pos.distanceToSquared(at) > 16;          // first frame, a respawn: all six at once
+          if (!jump && quality.tier < 2 && (tick++ & 1)) return;
+          if (jump) face = 0;
+          if (face === 0) { cam.position.copy(pos); cam.updateMatrixWorld(true); at.copy(pos); }
+          for (let n = jump ? 6 : 1; n > 0; n--) { renderer.setRenderTarget(b, face); renderer.clear(); renderer.render(scene, cam.children[face]); face++; }
+          if (face >= 6) { face = 0; const t = a; a = b; b = t; U.uEnv.value = a.texture; have = true; U.uEnvOn.value = 1; }
         },
       };
     })();
@@ -1298,6 +1363,12 @@ vec3 applyFog(vec3 c, vec3 world, vec3 camPos) {
   air = mix(vec3(dot(air, vec3(0.3, 0.5, 0.2))), air, 0.6) * 0.62 * uFogLit;
   return c * T + air * (1.0 - T);
 }
+uniform samplerCube uEnv; uniform float uEnvOn;
+// What a surface of this roughness sees along r: the live cube map where there is one, else sky above and lit ground below.
+vec3 envColor(vec3 r, float rough, float lit) {
+  if (uEnvOn > 0.5) return textureLod(uEnv, r, rough * 5.0).rgb;
+  return r.y > 0.0 ? skyColor(r) * 0.4 : mix(uHorizon, vec3(0.5, 0.43, 0.33) * (0.5 + lit), clamp(-r.y * 3.0, 0.0, 1.0));
+}
 float ggx(float ndh, float a) { float a2 = a * a, d = ndh * ndh * (a2 - 1.0) + 1.0; return a2 / (3.14159 * d * d); }
 `;
     const GLSL_PROBE = `
@@ -1454,7 +1525,7 @@ void main(){
 #ifdef SF_WET
   // Damp stone picks up the sky at a glancing angle.
   float gl = pow(1.0 - max(dot(V, Np), 0.0), 4.0) * (1.0 - rough) * 1.6;
-  c += skyColor(reflect(-V, Np)) * 0.4 * gl * (0.25 + 0.75 * mask);
+  c += envColor(reflect(-V, Np), rough * 0.7, mask) * gl * (uEnvOn > 0.5 ? 0.55 : 0.25 + 0.75 * mask);
 #endif
   c = applyFog(c, vWorld, cameraPosition);
 #ifdef SF_DEBUG
@@ -1634,9 +1705,14 @@ void main(){
   c += uSunE * ndl * sun3 * min(ggx(max(dot(N, H), 0.0), a), 30.0) * fres * 0.25;
   // What a shiny thing sees around it: sky above, the lit ground below, dimmed in the shade.
   vec3 R = reflect(-V, N);
-  vec3 env = R.y > 0.0 ? skyColor(R) * 0.4 : mix(uHorizon, vec3(0.5, 0.43, 0.33) * (0.5 + sun), clamp(-R.y * 3.0, 0.0, 1.0));
+  vec3 env = envColor(R, rough, sun);
   vec3 fe = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-  c += env * fe * (0.3 + 0.7 * (1.0 - rough)) * (0.3 + 0.7 * min(1.0, length(ind) * 1.1));
+#ifdef SF_VM
+  float seen = uEnvOn > 0.5 ? 1.0 : 0.3 + 0.7 * min(1.0, length(ind) * 1.1);          // the map was drawn from where you stand
+#else
+  float seen = 0.3 + 0.7 * min(1.0, length(ind) * 1.1);                               // elsewhere, shade dims what is mirrored
+#endif
+  c += env * fe * (0.3 + 0.7 * (1.0 - rough)) * seen;
   c += f0 * flash * 0.6;
 #ifdef SF_FILL
   c += (diff + 0.02) * vec3(0.55, 0.62, 0.75) * pow(1.0 - max(dot(N, V), 0.0), 3.0) * (0.25 + 0.75 * clamp(N.y + 0.6, 0.0, 1.0)) * 0.9;
@@ -1671,6 +1747,7 @@ void main(){
   vec2 p = vWorld.xz; float e = 0.09;
   float h0 = wave(p), hx = wave(p + vec2(e, 0.0)), hz = wave(p + vec2(0.0, e));
   vec3 N = normalize(vec3((h0 - hx) * 0.8, 1.0, (h0 - hz) * 0.8));
+  vec3 Nm = normalize(vec3((h0 - hx) * 0.22, 1.0, (h0 - hz) * 0.22));        // the mirror is calmer than the glints
   vec3 V = normalize(cameraPosition - vWorld);
   float r = length(vUv - 0.5) * 2.0;
   vec2 q = p + uSunDir.xz / uSunDir.y * uVat.w - uVat.xy;
@@ -1685,10 +1762,11 @@ void main(){
   body = mix(body, uDye * 0.4 + vec3(0.46, 0.44, 0.4), scum * 0.75) * (1.0 - wet * 0.5);
   vec3 c = body * (uSunE * max(uSunDir.y, 0.0) * sun3 * 0.8 + ind * 1.15);
   float fres = 0.05 + 0.95 * pow(1.0 - max(dot(V, N), 0.0), 4.0);
-  vec3 R = reflect(-V, N); R.y = abs(R.y);
+  vec3 R = reflect(-V, uEnvOn > 0.5 ? Nm : N); R.y = abs(R.y);
   vec3 sky = mix(vec3(0.78, 0.82, 0.8), vec3(0.08, 0.26, 0.7), smoothstep(0.0, 0.8, R.y)) * 2.4;
   vec3 walls = vec3(1.0, 0.95, 0.84) * (0.35 + 1.5 * dot(ind, vec3(0.333)));
-  c = mix(c, mix(walls, sky, smoothstep(0.03, 0.32, R.y)), fres * (1.0 - scum * 0.85));
+  vec3 mirrored = uEnvOn > 0.5 ? textureLod(uEnv, R, 1.7).rgb : mix(walls, sky, smoothstep(0.03, 0.32, R.y));
+  c = mix(c, mirrored, fres * (1.0 - scum * 0.85));
   float nh = max(dot(N, normalize(V + uSunDir)), 0.0);
   c += uSunE * sun3 * (pow(nh, 500.0) * 6.0 + pow(nh, 40.0) * 0.2) * (1.0 - scum);
   c = applyFog(c, vWorld, cameraPosition);
@@ -1749,7 +1827,7 @@ float unpackDepth(vec4 v){ return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1
           : worldMaterial(name, OPT[name]);
         const mesh = new THREE.Mesh(geo, mat);
         mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
-        scene.add(mesh); world.meshes[name] = mesh; world.casters.push(mesh);
+        mesh.layers.enable(1); scene.add(mesh); world.meshes[name] = mesh; world.casters.push(mesh);
         if (!detail) world.lm.push(mesh);
       }
       buildProps();
@@ -1757,10 +1835,10 @@ float unpackDepth(vec4 v){ return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1
       const WATER = [0.05, 0.09, 0.1];
       for (const p of MAP.props) if (p.type === "dye") {
         const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 36), dyeMaterial(p.dye === 4 ? WATER : [DYES[p.dye][0] * 0.7, DYES[p.dye][1] * 0.7, DYES[p.dye][2] * 0.7], [p.x, p.z, p.r, p.dye === 4 ? 0.6 : 0.18]));
-        m.rotation.x = -PI / 2; m.position.set(p.x, p.y, p.z); scene.add(m); world.dyes.push(m);
+        m.rotation.x = -PI / 2; m.position.set(p.x, p.y, p.z); m.layers.enable(1); scene.add(m); world.dyes.push(m);
       }
       const under = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshBasicMaterial({ color: 0x070605 }));
-      under.rotation.x = -PI / 2; under.position.y = -0.51; scene.add(under);
+      under.rotation.x = -PI / 2; under.position.y = -0.51; under.layers.enable(1); scene.add(under);
       // The sky: the same gradient the baker lit the map with, plus the sun's disc and a little high cloud.
       const sky = new THREE.Mesh(new THREE.SphereGeometry(380, 24, 16), new THREE.ShaderMaterial({
         defines: DEFINES(), uniforms: U, side: THREE.BackSide, depthTest: false, depthWrite: false,
@@ -1786,16 +1864,16 @@ void main(){
     float f = n2(q) * 0.5 + n2(q * 2.1 + 5.0) * 0.26 + n2(q * 4.3 - 2.0) * 0.14 + n2(q * 8.7 + 9.0) * 0.07 + n2(q * 17.0) * 0.03;
     vec2 ts = normalize(uSunDir.xz + 1e-4) * 0.16;
     float f2 = n2(q + ts) * 0.5 + n2((q + ts) * 2.1 + 5.0) * 0.26 + n2((q + ts) * 4.3 - 2.0) * 0.14;
-    float cov = smoothstep(0.6, 0.84, f + 0.16 * n2(p * 0.19 + 1.7)) * smoothstep(0.02, 0.16, d.y);
+    float cov = smoothstep(0.64, 0.86, f + 0.2 * n2(p * 0.19 + 1.7)) * smoothstep(0.02, 0.16, d.y);
     float lit = clamp(0.62 + (f - f2 - 0.05) * 3.2, 0.25, 1.0);
-    vec3 cl = uSunE * 0.78 * lit * (1.0 + 0.9 * pow(s, 6.0)) + skyColor(vec3(0.0, 1.0, 0.0)) * 0.55;
-    c = mix(c, cl, cov * 0.7);
+    vec3 cl = uSunE * 0.78 * lit * (1.0 + 0.5 * pow(s, 6.0)) + skyColor(vec3(0.0, 1.0, 0.0)) * 0.55;
+    c = mix(c, cl, cov * 0.62);
   }
   if (d.y < 0.0) c = mix(c, vec3(1.3, 1.16, 0.92), min(1.0, -d.y * 5.0));
   gl_FragColor = vec4(sfOut(c), 1.0);
 }`,
       }));
-      sky.frustumCulled = false; sky.renderOrder = -1000; scene.add(sky); world.sky = sky;
+      sky.frustumCulled = false; sky.renderOrder = -1000; sky.layers.enable(1); scene.add(sky); world.sky = sky;
     }
 
     // The sun's view of the static world, as packed depth; then that shadow, filtered wide
@@ -2248,7 +2326,7 @@ void main(){
         }
         if (p.type === "rack") veilBoxes.push(p);
       }
-      const add = (g, mat, name, o) => { if (!g.count()) return null; const mesh = new THREE.Mesh(g.build(), mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; scene.add(mesh); world.props[name] = mesh; if (o && o.veil) world.veils.push(mesh); else world.casters.push(mesh); return mesh; };
+      const add = (g, mat, name, o) => { if (!g.count()) return null; const mesh = new THREE.Mesh(g.build(), mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.layers.enable(1); scene.add(mesh); world.props[name] = mesh; if (o && o.veil) world.veils.push(mesh); else world.casters.push(mesh); return mesh; };
       add(wood, dynMaterial({ map: textures.wood.a, nmap: textures.wood.n, tile: 1.6, vcol: true, rough: 0.8 }), "wood");
       add(paint, dynMaterial({ vcol: true, rough: 0.62 }), "paint");
       add(metal, dynMaterial({ map: textures.metal.a, nmap: textures.metal.n, tile: 2, vcol: true, rough: 0.42, metal: 0.55 }), "metal");
@@ -5392,7 +5470,9 @@ void main(){
       updateCapsules();
       vmCam.aspect = camera.aspect; vmCam.fov = TEST && TEST.vmFov ? TEST.vmFov : view.portrait ? 62 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
       renderer.info.reset();
-      renderer.setRenderTarget(post.target); renderer.setClearColor(0x000000, 1); renderer.clear();
+      renderer.setClearColor(0x000000, 1);
+      env.update(camera.position);
+      renderer.setRenderTarget(post.target); renderer.clear();
       renderer.render(scene, camera);
       post.finish();
     }

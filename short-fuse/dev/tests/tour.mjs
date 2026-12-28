@@ -6,6 +6,8 @@ export const VIEWS = {
   store: [5, 13.5, 0.05, 0.03], storeE: [12, 9, 0.35, 0.02], loading: [4, -3.2, 0.0, 0.0], yard: [6, -7, 0.1, -0.08], site: [9, -14, 0.25, -0.05], vats: [-5, -9, -0.9, -0.2],
   alley: [-16, 13, 0.0, 0.05], steps: [-16, 0, 0.0, 0.2], terrace: [-10, -15, -1.57, -0.2, 3], terrace2: [-20, -20, -1.9, -0.05, 3], lane: [-20, -28, -1.57, 0.02], backdoor: [-6, -25.5, -1.57, -0.02], well: [-8.5, 9.5, 2.3, 0.05], cut: [14.5, 4.8, -1.57, 0.02],
 };
+// Ad-hoc views: VIEW="name:x,z,yaw,pitch[,y];name2:..."
+for (const v of (process.env.VIEW || "").split(";")) if (v) { const [n, r] = v.split(":"); VIEWS[n] = r.split(",").map(Number); }
 if (process.argv[1] && process.argv[1].endsWith("tour.mjs")) await main();
 async function main() {
 const tag = process.argv[2] || "tour";

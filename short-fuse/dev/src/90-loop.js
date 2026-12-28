@@ -163,7 +163,9 @@
       updateCapsules();
       vmCam.aspect = camera.aspect; vmCam.fov = TEST && TEST.vmFov ? TEST.vmFov : view.portrait ? 62 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
       renderer.info.reset();
-      renderer.setRenderTarget(post.target); renderer.setClearColor(0x000000, 1); renderer.clear();
+      renderer.setClearColor(0x000000, 1);
+      env.update(camera.position);
+      renderer.setRenderTarget(post.target); renderer.clear();
       renderer.render(scene, camera);
       post.finish();
     }

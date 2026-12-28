@@ -51,7 +51,7 @@ float unpackDepth(vec4 v){ return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1
           : worldMaterial(name, OPT[name]);
         const mesh = new THREE.Mesh(geo, mat);
         mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
-        scene.add(mesh); world.meshes[name] = mesh; world.casters.push(mesh);
+        mesh.layers.enable(1); scene.add(mesh); world.meshes[name] = mesh; world.casters.push(mesh);
         if (!detail) world.lm.push(mesh);
       }
       buildProps();
@@ -59,10 +59,10 @@ float unpackDepth(vec4 v){ return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1
       const WATER = [0.05, 0.09, 0.1];
       for (const p of MAP.props) if (p.type === "dye") {
         const m = new THREE.Mesh(new THREE.CircleGeometry(p.r, 36), dyeMaterial(p.dye === 4 ? WATER : [DYES[p.dye][0] * 0.7, DYES[p.dye][1] * 0.7, DYES[p.dye][2] * 0.7], [p.x, p.z, p.r, p.dye === 4 ? 0.6 : 0.18]));
-        m.rotation.x = -PI / 2; m.position.set(p.x, p.y, p.z); scene.add(m); world.dyes.push(m);
+        m.rotation.x = -PI / 2; m.position.set(p.x, p.y, p.z); m.layers.enable(1); scene.add(m); world.dyes.push(m);
       }
       const under = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshBasicMaterial({ color: 0x070605 }));
-      under.rotation.x = -PI / 2; under.position.y = -0.51; scene.add(under);
+      under.rotation.x = -PI / 2; under.position.y = -0.51; under.layers.enable(1); scene.add(under);
       // The sky: the same gradient the baker lit the map with, plus the sun's disc and a little high cloud.
       const sky = new THREE.Mesh(new THREE.SphereGeometry(380, 24, 16), new THREE.ShaderMaterial({
         defines: DEFINES(), uniforms: U, side: THREE.BackSide, depthTest: false, depthWrite: false,
@@ -88,16 +88,16 @@ void main(){
     float f = n2(q) * 0.5 + n2(q * 2.1 + 5.0) * 0.26 + n2(q * 4.3 - 2.0) * 0.14 + n2(q * 8.7 + 9.0) * 0.07 + n2(q * 17.0) * 0.03;
     vec2 ts = normalize(uSunDir.xz + 1e-4) * 0.16;
     float f2 = n2(q + ts) * 0.5 + n2((q + ts) * 2.1 + 5.0) * 0.26 + n2((q + ts) * 4.3 - 2.0) * 0.14;
-    float cov = smoothstep(0.6, 0.84, f + 0.16 * n2(p * 0.19 + 1.7)) * smoothstep(0.02, 0.16, d.y);
+    float cov = smoothstep(0.64, 0.86, f + 0.2 * n2(p * 0.19 + 1.7)) * smoothstep(0.02, 0.16, d.y);
     float lit = clamp(0.62 + (f - f2 - 0.05) * 3.2, 0.25, 1.0);
-    vec3 cl = uSunE * 0.78 * lit * (1.0 + 0.9 * pow(s, 6.0)) + skyColor(vec3(0.0, 1.0, 0.0)) * 0.55;
-    c = mix(c, cl, cov * 0.7);
+    vec3 cl = uSunE * 0.78 * lit * (1.0 + 0.5 * pow(s, 6.0)) + skyColor(vec3(0.0, 1.0, 0.0)) * 0.55;
+    c = mix(c, cl, cov * 0.62);
   }
   if (d.y < 0.0) c = mix(c, vec3(1.3, 1.16, 0.92), min(1.0, -d.y * 5.0));
   gl_FragColor = vec4(sfOut(c), 1.0);
 }`,
       }));
-      sky.frustumCulled = false; sky.renderOrder = -1000; scene.add(sky); world.sky = sky;
+      sky.frustumCulled = false; sky.renderOrder = -1000; sky.layers.enable(1); scene.add(sky); world.sky = sky;
     }
 
     // The sun's view of the static world, as packed depth; then that shadow, filtered wide
