@@ -141,14 +141,15 @@
     const _t = Array.from({ length: 24 }, () => V3()), _mf = new THREE.Matrix4(), _mr = new THREE.Matrix4();
     function buildChars() {
       const geoSets = [[bodyGeometry(TEAM_R, false), bodyGeometry(TEAM_W, false)], [bodyGeometry(TEAM_R, true), bodyGeometry(TEAM_W, true)]];
+      geoSets.forEach((pair, alt) => pair.forEach((geo, k) => applyAo("char." + k + "." + alt, geo))); chars.geoSets = geoSets;
       const guns = {}; for (const id of WEAPON_IDS) guns[id] = vm.guns[id].d.world;
       for (const e of ents) {
         const geos = geoSets[e.slot & 1];       // the two on a side are not twins
         const bones = BIND.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; return b; });
         const skeleton = new THREE.Skeleton(bones, BIND.map(p => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2])));
-        const mat = dynMaterial({ vcol: true, vmat: true, fill: true }), mesh = new THREE.SkinnedMesh(geos[0], mat);
+        const mat = dynMaterial({ vcol: true, vmat: true, fill: true, ao: true }), mesh = new THREE.SkinnedMesh(geos[0], mat);
         mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.visible = false; mesh.matrixAutoUpdate = false; scene.add(mesh);
-        const gun = new THREE.Mesh(guns.pistol, dynMaterial({ vcol: true, vmat: true, fill: true })); gun.frustumCulled = false; gun.matrixAutoUpdate = false; gun.visible = false; scene.add(gun);
+        const gun = new THREE.Mesh(guns.pistol, dynMaterial({ vcol: true, vmat: true, fill: true, ao: true })); gun.frustumCulled = false; gun.matrixAutoUpdate = false; gun.visible = false; scene.add(gun);
         chars.push({ mesh, bones, skeleton, gun, geos, guns, team: -1, cur: "", phase: e.slot * 1.7, lx: 0, lz: 0, vx: 0, vz: 0, air: 0, kick: 0, twist: 0, flashT: 0,
           f: V3(), r: V3(), a: V3(), P: V3(), gunO: V3(), Xg: V3(), Yg: V3(), Zg: V3(), muzzle: V3() });
       }

@@ -163,3 +163,16 @@ kept out of the repo), edit the table at the top of `tools/texpack.py`, run `pyt
 normal y, height and roughness; `31-textures.js` turns them into the same two textures the painted
 surfaces use. If a device cannot decode them, the painted surfaces take over (`?flags=noPhotos` in the
 harness shows that path).
+
+## Finishes and baked occlusion on models
+
+Weapons, hands, people and props are still built in code, but take two things from files made offline:
+
+- **Finishes** (`dCloth`, `dLeather`, `dWood`, `dSteel` in `tools/texpack.py`; Poly Haven `denim_fabric_03`,
+  `fabric_leather_02`, `wood_table_001`, `green_metal_rust`): brightness, relief and roughness, wrapped on
+  from three sides in each part's own space. A part says which finish it wants with the second number of
+  `GB.mat(rough, kind)`: `-3` leather, `-2` cloth, `-1` wood, `> 0` metal, `0` plain.
+- **Occlusion** (`src/24-aodata.js`, generated): one value per vertex, traced by `node tools/aobake.mjs`,
+  which starts the game headless, lifts the finished geometry out of it and writes four bits a vertex.
+  Run it again after changing any model; until then a changed model simply goes without (its vertex count
+  no longer matches). The first-person weapon also has a soft light of its own from over the shoulder.

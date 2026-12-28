@@ -9,7 +9,7 @@
     const STEEL = [0.115, 0.116, 0.12], STEEL_L = [0.5, 0.5, 0.52], POLY = [0.06, 0.062, 0.067], POLY_L = [0.095, 0.097, 0.1], WOOD_R = [0.44, 0.18, 0.065], WOOD_D = [0.3, 0.17, 0.09], BRASS = [0.75, 0.55, 0.22];
     const rr = (x0, y0, x1, y1, r, n) => { const out = [], k = n || 3; const corner = (cx, cy, a0) => { for (let i = 0; i <= k; i++) { const a = a0 + (i / k) * PI / 2; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } }; corner(x1 - r, y0 + r, -PI / 2); corner(x1 - r, y1 - r, 0); corner(x0 + r, y1 - r, PI / 2); corner(x0 + r, y0 + r, PI); return out; };
     const scaleP = (p, sx, sy, ox, oy) => p.map(q => [q[0] * sx + (ox || 0), q[1] * sy + (oy || 0)]);
-    const vmMat = () => dynMaterial({ vcol: true, vmat: true, vm: true });
+    const vmMat = () => dynMaterial({ vcol: true, vmat: true, vm: true, ao: true });
     const LOOKS = [[[0.31, 0.235, 0.16], [0.33, 0.115, 0.075]], [[0.075, 0.078, 0.086], [0.1, 0.14, 0.26]]];     // glove and sleeve. Raiders: worn tan leather, khaki. Wardens: black, navy.
 
     // A right hand in a glove: wrist at the origin, fingers along -z, palm facing -y, thumb towards -x.
@@ -21,7 +21,7 @@
       const R = (x0, y0, x1, y1, r) => rr(x0, y0, x1, y1, r, 3);
       // Leather on the back, darker suede on the palm.
       const twoTone = (x, y) => { const k = clamp01((y + 0.006) / 0.012); return [lerp(palmC[0], glove[0], k), lerp(palmC[1], glove[1], k), lerp(palmC[2], glove[2], k)]; };
-      g.mat(0.6, 0).shade(twoTone);
+      g.mat(0.6, -3).shade(twoTone);
       g.loft([[0.01, R(-0.027, -0.021, 0.027, 0.019, 0.017)], [-0.02, R(-0.035, -0.02, 0.034, 0.016, 0.014)], [-0.05, R(-0.041, -0.018, 0.041, 0.014, 0.012)], [-0.08, R(-0.043, -0.015, 0.043, 0.013, 0.011)], [-0.098, R(-0.042, -0.011, 0.042, 0.011, 0.009)]], true);
       g.shade(null).color(palmC);
       // The ball of the thumb.
@@ -32,7 +32,7 @@
       g.cbox(-0.04, 0.0085, -0.103, 0.04, 0.0165, -0.086, 0.004);
       g.loft([[-0.003, R(-0.0305, -0.0228, 0.0305, 0.0208, 0.0175)], [-0.024, R(-0.0375, -0.0222, 0.0365, 0.0182, 0.0145)]], true);
       g.color(cuff[0] * 0.5, cuff[1] * 0.5, cuff[2] * 0.5).mat(0.4, 0.3).cbox(-0.009, 0.018, -0.023, 0.009, 0.021, -0.007, 0.0012);
-      g.color(glove).mat(0.6, 0);
+      g.color(glove).mat(0.6, -3);
       const F = [[-0.0315, 0.072, 0.0113], [-0.0105, 0.082, 0.0117], [0.0105, 0.077, 0.0111], [0.031, 0.06, 0.0099]];
       F.forEach(([bx, len, rad], fi) => {
         const k = per[fi], seg = [len * 0.45, len * 0.3, len * 0.25], bend = [curl[0] * k, curl[1] * k, curl[2] * k], pts = [], rs = [];
@@ -61,16 +61,29 @@
         x -= Math.sin(yaw) * 0.006; z -= Math.cos(yaw) * 0.006; pts.push([x, y, z]); rs.push(0.0045);
         g.tube(pts, rs, 8, [0, 1, 0]);
       }
-      if (o.noArm) { g.color(glove[0] * 0.9, glove[1] * 0.9, glove[2] * 0.9).mat(0.62, 0).at(0, 0, 0.004, 0, PI / 2, 0).lathe([[0.0, -0.03], [0.02, -0.024], [0.031, -0.008], [0.031, 0.008], [0.02, 0.024], [0.0, 0.03]], 10).at(0, 0, 0); return g.build(); }
+      if (o.noArm) { g.color(glove[0] * 0.9, glove[1] * 0.9, glove[2] * 0.9).mat(0.62, -3).at(0, 0, 0.004, 0, PI / 2, 0).lathe([[0.0, -0.03], [0.02, -0.024], [0.031, -0.008], [0.031, 0.008], [0.02, 0.024], [0.0, 0.03]], 10).at(0, 0, 0); return g.build(); }
       // Sleeve: it leaves the wrist the way the forearm goes, with a few folds where it bunches.
       const al = Math.hypot(o.arm[0], o.arm[1], o.arm[2]), ax = o.arm[0] / al, ay = o.arm[1] / al, az = o.arm[2] / al;
       const P = [[0, 0, -0.006]]; let px = 0, py = 0, pz = -0.006;
       const stepTo = (k, len) => { const dx = ax * k, dy = ay * k, dz = (1 - k) + az * k, dl = Math.hypot(dx, dy, dz); px += dx / dl * len; py += dy / dl * len; pz += dz / dl * len; P.push([px, py, pz]); };
       stepTo(0, 0.014); stepTo(0.2, 0.014); stepTo(0.55, 0.016); stepTo(0.85, 0.018); stepTo(1, 0.03); stepTo(1, 0.05); stepTo(1, 0.08); stepTo(1, 0.12); stepTo(1, 0.16);
       // The glove's cuff runs up under the sleeve; the sleeve ends in a hem that stands a little proud.
-      g.color(glove[0] * 0.9, glove[1] * 0.9, glove[2] * 0.9).mat(0.62, 0).tube(P.slice(0, 5), [0.0272, 0.0286, 0.0296, 0.03, 0.03], 12);
+      g.color(glove[0] * 0.9, glove[1] * 0.9, glove[2] * 0.9).mat(0.62, -3).tube(P.slice(0, 5), [0.0272, 0.0286, 0.0296, 0.03, 0.03], 12);
       g.color(cuff[0] * 0.78, cuff[1] * 0.78, cuff[2] * 0.78).mat(0.9, -2).tube([P[2], P[3]], [0.0343, 0.0352], 18);
-      g.color(cuff).mat(0.92, -2).tube(P.slice(2), [0.0335, 0.0344, 0.0338, 0.0352, 0.0366, 0.039, 0.043, 0.047], 18);
+      // The sleeve itself, ring by ring: cloth pushed up an arm bunches into uneven folds, deepest near the wrist.
+      const R0 = [0.0335, 0.0344, 0.0338, 0.0352, 0.0366, 0.039, 0.043, 0.047], Q = [], QR = [];
+      let acc = 0;
+      for (let i = 2; i < P.length - 1; i++) {
+        const a = P[i], b = P[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(1, Math.round(len / 0.0075));
+        for (let k = 0; k < n; k++) {
+          const t = k / n, d = acc + len * t, r = lerp(R0[i - 2], R0[i - 1], t);
+          const fold = Math.sin(d * 290 + 1.3 * Math.sin(d * 97)) * 0.6 + Math.sin(d * 173 + 2.1) * 0.4;
+          Q.push([lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]); QR.push(r + fold * 0.0021 * (0.45 + 0.55 * Math.exp(-d * 9)) * (d < 0.006 ? 0 : 1));
+        }
+        acc += len;
+      }
+      Q.push(P[P.length - 1]); QR.push(R0[R0.length - 1]);
+      g.color(cuff).mat(0.92, -2).tube(Q, QR, 18);
       return g.build();
     }
 
@@ -279,6 +292,7 @@
       for (const id of WEAPON_IDS) {
         const d = GUNS[id](), g = new THREE.Group();
         const body = mk(d.body), mag = mk(d.mag), bolt = mk(d.bolt);
+        applyAo("vm." + id + ".body", body.geometry); applyAo("vm." + id + ".mag", mag.geometry); applyAo("vm." + id + ".bolt", bolt.geometry);
         d.right = onGrip(d.grip[0], d.grip[1], d.grip[2], 1);
         const sp = d.support, two = sp[0] === "support";
         d.left = sp[0] === "guard" ? place([sp[1] - 0.006, sp[2], sp[3]], [0.8, 0.1, -0.59], [0.33, 0.9, 0.28])
@@ -288,6 +302,7 @@
         d.lhMag = home ? [d.left.pos[0] + d.magAt[0] - home[0], d.left.pos[1] + d.magAt[1] - home[1] - 0.012, d.left.pos[2] + d.magAt[2] - home[2]] : [d.left.pos[0] + 0.012, d.left.pos[1] - 0.085, d.left.pos[2] + 0.03];
         const armR = armFor(d.right, two ? [0.36, -0.82, 0.44] : [0.3, -0.72, 0.62], false), armL = armFor(d.left, two ? [-0.4, -0.82, 0.4] : [-0.24, -0.82, 0.52], true);
         d.hands = LOOKS.map(([glove, cuff]) => ({ r: handGeometry(glove, cuff, Object.assign({ arm: armR }, SHAPES.grip)), l: mirrorX(handGeometry(glove, cuff, Object.assign({ arm: armL }, SHAPES[sp[0]]))) }));
+        for (const h of d.hands) { applyAo("vm." + id + ".hr", h.r); applyAo("vm." + id + ".hl", h.l); }
         const hr = new THREE.Mesh(d.hands[0].r, mat), hl = new THREE.Mesh(d.hands[0].l, mat); hr.frustumCulled = false; hl.frustumCulled = false;
         g.add(body, mag, bolt, hr, hl); g.visible = false; vm.root.add(g);
         hr.position.set(d.right.pos[0], d.right.pos[1], d.right.pos[2]); orient(hr, d.right.fwd, d.right.palm);

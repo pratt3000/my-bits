@@ -127,6 +127,7 @@
           geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nrm), 3));
           geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2)); geo.setAttribute("aCol", new THREE.BufferAttribute(new Float32Array(col), 3)); geo.setAttribute("aWind", new THREE.BufferAttribute(new Float32Array(wind), 1));
           geo.setAttribute("aMat", new THREE.BufferAttribute(new Float32Array(matA), 4));
+          geo.setAttribute("aAo", new THREE.BufferAttribute(new Float32Array(pos.length / 3).fill(1), 1));         // open, until a bake says otherwise
           if (skI.length) { geo.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint16Array(skI), 4)); geo.setAttribute("skinWeight", new THREE.BufferAttribute(new Float32Array(skW), 4)); }
           geo.setIndex(new THREE.BufferAttribute(pos.length / 3 > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
           return geo;
@@ -144,7 +145,7 @@
     }
     // Several meshes as one. Each item: { geo, off: [x, y, z] to move it, bone: the bone that carries it when it has no skin of its own }.
     function mergeGeos(list) {
-      const size = { position: 3, normal: 3, uv: 2, aCol: 3, aWind: 1, aMat: 4 }, names = Object.keys(size);
+      const size = { position: 3, normal: 3, uv: 2, aCol: 3, aWind: 1, aMat: 4, aAo: 1 }, names = Object.keys(size);
       let nv = 0, ni = 0; for (const it of list) { nv += it.geo.attributes.position.count; ni += it.geo.index.count; }
       const out = new THREE.BufferGeometry(), arr = {}; for (const n of names) arr[n] = new Float32Array(nv * size[n]);
       const skin = list.some(it => it.geo.attributes.skinIndex || it.bone !== undefined), sI = skin ? new Uint16Array(nv * 4) : null, sW = skin ? new Float32Array(nv * 4) : null, idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
@@ -339,11 +340,11 @@
         }
         if (p.type === "rack") veilBoxes.push(p);
       }
-      const add = (g, mat, name, o) => { if (!g.count()) return null; const mesh = new THREE.Mesh(g.build(), mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.layers.enable(1); scene.add(mesh); world.props[name] = mesh; if (o && o.veil) world.veils.push(mesh); else world.casters.push(mesh); return mesh; };
-      add(wood, dynMaterial({ map: textures.wood.a, nmap: textures.wood.n, tile: 1.6, vcol: true, rough: 0.8 }), "wood");
-      add(paint, dynMaterial({ vcol: true, rough: 0.62 }), "paint");
-      add(metal, dynMaterial({ map: textures.metal.a, nmap: textures.metal.n, tile: 2, vcol: true, rough: 0.42, metal: 0.55 }), "metal");
-      add(burlap, dynMaterial({ map: textures.burlap.a, nmap: textures.burlap.n, tile: 3, vcol: true, rough: 0.95 }), "burlap");
+      const add = (g, mat, name, o) => { if (!g.count()) return null; const mesh = new THREE.Mesh(g.build(), mat); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.layers.enable(1); applyAo("prop." + name, mesh.geometry); scene.add(mesh); world.props[name] = mesh; if (o && o.veil) world.veils.push(mesh); else world.casters.push(mesh); return mesh; };
+      add(wood, dynMaterial({ map: textures.wood.a, nmap: textures.wood.n, tile: 1.6, vcol: true, rough: 0.8, ao: true }), "wood");
+      add(paint, dynMaterial({ vcol: true, rough: 0.62, ao: true }), "paint");
+      add(metal, dynMaterial({ map: textures.metal.a, nmap: textures.metal.n, tile: 2, vcol: true, rough: 0.42, metal: 0.55, ao: true }), "metal");
+      add(burlap, dynMaterial({ map: textures.burlap.a, nmap: textures.burlap.n, tile: 3, vcol: true, rough: 0.95, ao: true }), "burlap");
       add(cloth, dynMaterial({ map: textures.cloth.a, tile: 2.2, vcol: true, rough: 0.9, wind: true, double: true, thin: true }), "cloth", { veil: true });
       add(leaf, dynMaterial({ map: textures.leaf.a, vcol: true, rough: 0.6, wind: true, double: true, alphaTest: true, thin: true }), "leaf");
     }

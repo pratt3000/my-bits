@@ -185,6 +185,7 @@ float surf(vec2 uv, out vec3 alb, out float rough){
           const a = o, b = o + nc, c = b + nd; o = c;
           jobs.push(Promise.all([bmp(a, b), bmp(b, c)]).then(([ci, di]) => { got[name] = { S, Sn, ci, di }; }, () => {}));
         }
+        for (const [name, S, nd] of SF_TEX.det || []) { const a = o; o += nd; jobs.push(bmp(a, o).then((di) => { got[name] = { S, det: true, di }; }, () => {})); }
         await Promise.all(jobs);
       } catch (e) { /* painted surfaces everywhere */ }
       return got;
@@ -202,7 +203,21 @@ float surf(vec2 uv, out vec3 alb, out float rough){
       };
       // A photographed surface is laid out as the painted ones are: colour + roughness, and normal + height.
       // The images are sampled inside their wrapped margins, top row first (bitmaps are not flipped on upload).
+      // Finishes for what is held and worn: one sheet each, laid out as normal x | normal y over brightness | roughness.
       for (const name of Object.keys(photos)) {
+        const ph = photos[name]; if (!ph.det) continue;
+        const S = ph.S, g = SF_TEX.g, P = S + 2 * g, W = 2 * P;
+        try {
+          const td = new THREE.Texture(ph.di); td.flipY = false; td.generateMipmaps = false; td.minFilter = td.magFilter = THREE.LinearFilter; td.needsUpdate = true;
+          const V4 = (x, y) => ({ value: new THREE.Vector4(x / W, y / W, S / W, S / W) });
+          const d = make("precision highp float; varying vec2 vUv; uniform sampler2D tD; uniform vec4 rX, rY, rL, rR;\nfloat at(vec4 r){ return texture2D(tD, r.xy + vec2(vUv.x, 1.0 - vUv.y) * r.zw).r; }\nvoid main(){ gl_FragColor = vec4(at(rL), at(rX), at(rY), at(rR)); }", false, S, { tD: { value: td }, rX: V4(g, g), rY: V4(P + g, g), rL: V4(g, P + g), rR: V4(P + g, P + g) });
+          textures[name] = { d, det: true };
+          td.dispose();
+        } catch (e) { delete textures[name]; }
+        try { ph.di.close(); } catch (e) { /* older engines */ }
+      }
+      for (const name of Object.keys(photos)) {
+        if (photos[name].det) continue;
         const ph = photos[name], S = ph.S, Sn = ph.Sn, g = SF_TEX.g, C = S + 2 * g, P = Sn + 2 * g, Q = S / 2 + 2 * g, W = 2 * Math.max(P, Q), Ht = P + Q;
         try {
           const tc = new THREE.Texture(ph.ci), td = new THREE.Texture(ph.di);

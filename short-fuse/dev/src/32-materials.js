@@ -237,12 +237,14 @@ void main(){
     function dynMaterial(o) {
       o = o || {};
       const defines = Object.assign({}, DEFINES());
-      if (o.map) defines.SF_MAP = 1; if (o.nmap) defines.SF_NMAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1; if (o.vmat) defines.SF_VMAT = 1; if (o.fill) defines.SF_FILL = 1;
+      if (o.map) defines.SF_MAP = 1; if (o.nmap) defines.SF_NMAP = 1; if (o.vm) defines.SF_VM = 1; if (o.vcol) defines.SF_VCOL = 1; if (o.wind) defines.SF_WIND = 1; if (o.alphaTest) defines.SF_ATEST = 1; if (o.thin) defines.SF_THIN = 1; if (o.vmat) defines.SF_VMAT = 1;
+      const det = o.vmat && textures.dCloth && textures.dLeather && textures.dWood && textures.dSteel; if (det) defines.SF_DET = 1; if (o.fill) defines.SF_FILL = 1; if (o.ao) defines.SF_AO = 1;
       const m = new THREE.ShaderMaterial({
         defines,
         uniforms: Object.assign({
           uColor: { value: COL(o.color === undefined ? 0xffffff : o.color) }, uMap: { value: o.map || null }, uNMap: { value: o.nmap || null }, uBumpD: { value: o.bump === undefined ? 1 : o.bump }, uRough: { value: o.rough === undefined ? 0.7 : o.rough }, uMetal: { value: o.metal || 0 },
           uEmissive: { value: COL(o.emissive || 0x000000) }, uFade: { value: 1 }, uLit: { value: V3(1, 1, 1) }, uTileD: { value: o.tile || 1 },
+          uDtCloth: { value: det ? textures.dCloth.d : null }, uDtLeather: { value: det ? textures.dLeather.d : null }, uDtWood: { value: det ? textures.dWood.d : null }, uDtSteel: { value: det ? textures.dSteel.d : null },
         }, U),
         side: o.double ? THREE.DoubleSide : THREE.FrontSide,
         vertexShader: `
@@ -256,13 +258,19 @@ attribute vec3 aCol;
 attribute float aWind;
 #endif
 #ifdef SF_VMAT
-attribute vec4 aMat; varying vec4 vMat; varying vec3 vObj;
+attribute vec4 aMat; varying vec4 vMat; varying vec3 vObj, vObjN;
+#endif
+#ifdef SF_AO
+attribute float aAo; varying float vAo;
 #endif
 varying vec3 vWorld, vN, vCol; varying vec2 vUv;
 void main(){
   vUv = uv;
+#ifdef SF_AO
+  vAo = aAo;
+#endif
 #ifdef SF_VMAT
-  vMat = aMat; vObj = position;
+  vMat = aMat; vObj = position; vObjN = normal;
 #endif
 #ifdef SF_VCOL
   vCol = aCol;
@@ -294,10 +302,26 @@ void main(){
 #endif
 }`,
         fragmentShader: GLSL_OUT + GLSL_LIGHT + GLSL_PROBE + `
-uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD, uBumpD; uniform sampler2D uMap, uNMap; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
+uniform vec3 uColor, uEmissive, uLit; uniform float uRough, uMetal, uFade, uTileD, uBumpD, uDebug; uniform sampler2D uMap, uNMap; uniform vec4 uFlashPos; uniform vec3 uFlashCol;
 varying vec3 vWorld, vN, vCol; varying vec2 vUv;
+#ifdef SF_AO
+varying float vAo;
+#endif
+#ifdef SF_DET
+uniform sampler2D uDtCloth, uDtLeather, uDtWood, uDtSteel; uniform mat4 modelMatrix;
+// A photographed finish wrapped onto a part from three sides, in the part's own space so it stays put as the part moves.
+// Returns brightness (0.5 = unchanged) in r and roughness in a; bump is the relief as an offset to the part's normal.
+vec4 tri(sampler2D t, vec3 p, vec3 dx, vec3 dy, vec3 n, out vec3 bump) {
+  vec3 w = pow(abs(n), vec3(4.0)); w /= w.x + w.y + w.z + 1e-5;
+  vec4 s = vec4(0.0); bump = vec3(0.0);
+  if (w.x > 0.03) { vec4 q = textureGrad(t, p.zy, dx.zy, dy.zy); s += q * w.x; bump += vec3(0.0, q.b - 0.5, q.g - 0.5) * w.x; }
+  if (w.y > 0.03) { vec4 q = textureGrad(t, p.xz, dx.xz, dy.xz); s += q * w.y; bump += vec3(q.g - 0.5, 0.0, q.b - 0.5) * w.y; }
+  if (w.z > 0.03) { vec4 q = textureGrad(t, p.xy, dx.xy, dy.xy); s += q * w.z; bump += vec3(q.g - 0.5, q.b - 0.5, 0.0) * w.z; }
+  return s;
+}
+#endif
 #ifdef SF_VMAT
-varying vec4 vMat; varying vec3 vObj;
+varying vec4 vMat; varying vec3 vObj, vObjN;
 float gh(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float gn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(gh(i), gh(i + vec3(1,0,0)), f.x), mix(gh(i + vec3(0,1,0)), gh(i + vec3(1,1,0)), f.x), f.y), mix(mix(gh(i + vec3(0,0,1)), gh(i + vec3(1,0,1)), f.x), mix(gh(i + vec3(0,1,1)), gh(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -315,25 +339,55 @@ void main(){
   if (vMat.w > 0.0) ed = min(ed, min(vUv.y, vMat.w - vUv.y));
   float n1 = gn(vObj * 70.0), n2 = gn(vObj * 260.0), n3 = gn(vObj * 17.0);
   float wear = smoothstep(0.0028, 0.0003, ed) * smoothstep(0.3, 0.62, n1 * 0.6 + n2 * 0.4 + 0.12);
-  if (vMat.y < -1.5) {
+  vec4 dt = vec4(0.5, 0.5, 0.5, rough); vec3 bump = vec3(0.0);
+#ifdef SF_DET
+  {
+    vec3 ox = dFdx(vObj), oy = dFdy(vObj), on = normalize(vObjN);
+    if (vMat.y < -2.5) dt = tri(uDtLeather, vObj * 7.0, ox * 7.0, oy * 7.0, on, bump);
+    else if (vMat.y < -1.5) dt = tri(uDtCloth, vObj * 6.5, ox * 6.5, oy * 6.5, on, bump);
+    else if (vMat.y < -0.5) dt = tri(uDtWood, vObj * vec3(9.0, 9.0, 3.0), ox * vec3(9.0, 9.0, 3.0), oy * vec3(9.0, 9.0, 3.0), on, bump);
+    else if (metal > 0.01) dt = tri(uDtSteel, vObj * 5.0, ox * 5.0, oy * 5.0, on, bump);
+    bump = mat3(modelMatrix) * bump;
+  }
+#endif
+  if (vMat.y < -2.5) {
+    // Leather: creased and scuffed, a low sheen, paler where it folds and where it rubs.
+    N = normalize(N + bump * 2.2);
+    base.rgb *= (0.62 + 0.76 * dt.r) * (0.9 + 0.2 * n3);
+    rough = clamp(dt.a * 0.8 + 0.22 + (n3 - 0.5) * 0.1, 0.3, 0.9);
+    base.rgb = mix(base.rgb, base.rgb * 1.7 + 0.02, wear * 0.45);
+  } else if (vMat.y < -1.5) {
     // Cloth: soft folds that turn the light, and a weave you can just make out.
     vec3 q = vObj * vec3(26.0, 26.0, 9.0);
     float f0 = gn(q), fx = gn(q + vec3(0.35, 0.0, 0.0)), fy = gn(q + vec3(0.0, 0.35, 0.0)), fz = gn(q + vec3(0.0, 0.0, 0.35));
-    N = normalize(N + (vec3(fx, fy, fz) - f0) * 1.1);
+    N = normalize(N + (vec3(fx, fy, fz) - f0) * 1.1 + bump * 2.0);
+#ifdef SF_DET
+    base.rgb *= (0.92 + 0.1 * f0) * (0.6 + 0.8 * dt.r) * (0.95 + 0.07 * n3);
+    rough = clamp(dt.a + 0.2, 0.6, 0.98);
+#else
     float wv = sin(dot(vObj, vec3(2600.0, 900.0, 1700.0))) * sin(dot(vObj, vec3(-900.0, 2600.0, 1500.0))) * clamp(1.0 - length(fwidth(vObj)) * 1100.0, 0.0, 1.0);
     base.rgb *= (0.92 + 0.1 * f0) * (0.95 + 0.07 * wv) * (0.95 + 0.07 * n3);
     rough = 0.95;
+#endif
   } else if (vMat.y < -0.5) {
     // Wood laminate: long streaks of lighter and darker plies, fine pores, an oiled sheen.
     float ply = gn(vObj * vec3(210.0, 150.0, 5.0)), streak = gn(vObj * vec3(60.0, 40.0, 1.6) + 9.0), pore = gn(vObj * vec3(520.0, 520.0, 30.0));
     float band = smoothstep(0.35, 0.65, 0.5 + 0.5 * sin((vObj.x * 300.0 + vObj.y * 190.0) + streak * 9.0 + ply * 2.0));
+#ifdef SF_DET
+    // Oiled walnut, from a photograph: the figure of the grain, pores that catch the light across them.
+    N = normalize(N + bump * 1.6);
+    base.rgb *= mix(vec3(0.62, 0.5, 0.42), vec3(1.2, 1.04, 0.88), clamp(dt.r * 1.5 - 0.25 + (streak - 0.5) * 0.3, 0.0, 1.0)) * (0.9 + 0.16 * ply);
+    rough = clamp(dt.a + 0.18 + 0.15 * pore, 0.25, 0.7);
+#else
     base.rgb *= mix(vec3(0.5, 0.42, 0.36), vec3(1.12, 1.0, 0.86), band * 0.7 + streak * 0.3) * (0.82 + 0.3 * ply) * (1.0 - 0.3 * smoothstep(0.62, 0.9, pore));
     rough = mix(0.3, 0.55, pore);
+#endif
     base.rgb = mix(base.rgb, base.rgb * 1.5 + 0.04, wear * 0.55); rough = mix(rough, 0.7, wear);
   } else if (metal > 0.01) {
     // Coated steel: uneven sheen, bare bright metal where the coat has rubbed through, dust in the hollows.
-    base.rgb *= 0.82 + 0.24 * n3 + 0.1 * n2;
-    rough = clamp(rough + (n3 - 0.5) * 0.26 + (n2 - 0.5) * 0.1, 0.1, 1.0);
+    N = normalize(N + bump * 1.3);
+    base.rgb *= (0.82 + 0.24 * n3 + 0.1 * n2) * (0.7 + 0.6 * dt.r);
+    rough = clamp(rough + (n3 - 0.5) * 0.26 + (n2 - 0.5) * 0.1 + (dt.a - 0.5) * 0.3, 0.1, 1.0);
     float bare = max(wear, smoothstep(0.78, 0.9, n1 * 0.55 + n3 * 0.45) * 0.5);
     base.rgb = mix(base.rgb, vec3(0.56, 0.56, 0.58), bare * 0.85); metal = mix(metal, 1.0, bare); rough = mix(rough, 0.32, bare);
   } else {
@@ -386,6 +440,14 @@ void main(){
   // People keep their shape in the shade: a floor under the ambient light and a cool rim against the sky.
   ind = max(ind, vec3(0.14, 0.145, 0.16));
 #endif
+#ifdef SF_AO
+  // Baked occlusion: hollows and joins get less of the sky, and the sun does not reach into them at a glancing angle.
+  float ao = vAo;
+  ind *= 0.3 + 0.7 * ao;
+  sun3 *= clamp(ndl + 2.2 * ao * ao - 0.5, 0.0, 1.0);
+#else
+  float ao = 1.0;
+#endif
   vec3 diff = base.rgb * (1.0 - metal);
   // The muzzle flash is a small, short light of its own.
   vec3 fl = uFlashPos.xyz - vWorld; float fd = dot(fl, fl);
@@ -408,14 +470,29 @@ void main(){
 #else
   float seen = 0.3 + 0.7 * min(1.0, length(ind) * 1.1);                               // elsewhere, shade dims what is mirrored
 #endif
-  c += env * fe * (0.3 + 0.7 * (1.0 - rough)) * seen;
+  c += env * fe * (0.3 + 0.7 * (1.0 - rough)) * seen * ao;
   c += f0 * flash * 0.6;
+#ifdef SF_VM
+  {
+    // What you hold is lit as a subject, not as scenery: besides the sun, a soft light from over your shoulder,
+    // as bright as the place you are standing in, so that its shape and its finish read whichever way you face.
+    vec3 kd = normalize(vec3(-0.42, 0.6, 0.68) * mat3(viewMatrix));
+    vec3 kc = uSunE * 0.2 * sun + ind * 1.1;
+    float kl = clamp(dot(N, kd) * 0.62 + 0.38, 0.0, 1.0);
+    c += diff * kc * kl * kl * (0.5 + 0.5 * ao);
+    vec3 kh = normalize(V + kd);
+    c += kc * min(ggx(max(dot(N, kh), 0.0), a), 20.0) * (f0 + (1.0 - f0) * pow(1.0 - max(dot(V, kh), 0.0), 5.0)) * max(dot(N, kd), 0.0) * 0.25 * ao;
+  }
+#endif
 #ifdef SF_FILL
   c += (diff + 0.02) * vec3(0.55, 0.62, 0.75) * pow(1.0 - max(dot(N, V), 0.0), 3.0) * (0.25 + 0.75 * clamp(N.y + 0.6, 0.0, 1.0)) * 0.9;
 #endif
   c += uEmissive;
 #ifndef SF_VM
   c = applyFog(c, vWorld, cameraPosition);
+#endif
+#ifdef SF_DEBUG
+  if (uDebug > 5.5) c = uDebug < 6.5 ? vec3(ao) * 2.0 : uDebug < 7.5 ? (N * 0.5 + 0.5) * 2.0 : base.rgb * 2.0;
 #endif
   // Fading is done by leaving pixels out, so nothing needs sorting.
   if (uFade < 0.999 && fract(dot(floor(gl_FragCoord.xy), vec2(0.7548777, 0.5698403))) > uFade) discard;

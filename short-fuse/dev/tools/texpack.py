@@ -23,6 +23,15 @@ SURFACES = [
     dict(name="sand",      src="sand_01",                S=256, qc=68, qd=45, mean=[0.60, 0.52, 0.40], sat=0.8, con=0.8),
 ]
 
+# Finishes for things you hold and wear: brightness about a mean, relief and roughness, wrapped on from three sides
+# in the game, so one small sheet per finish is enough. (source, size, quality, relief strength, contrast)
+DETAILS = [
+    dict(name="dCloth",   src="denim_fabric_03",   S=256, q=60, ns=1.6, con=3.0),
+    dict(name="dLeather", src="fabric_leather_02", S=256, q=62, ns=1.6, con=2.4),
+    dict(name="dWood",    src="wood_table_001",    S=256, q=64, ns=1.2, con=1.2),
+    dict(name="dSteel",   src="green_metal_rust",  S=256, q=60, ns=1.5, con=1.5),
+]
+
 def lin(a):  return np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
 def srgb(a): return np.where(a <= 0.0031308, a * 12.92, 1.055 * np.clip(a, 0, None) ** (1 / 2.4) - 0.055)
 def load(dl, src, m, size, mode):
@@ -61,6 +70,18 @@ def pack(dl, s):
     at[P:, Q:2 * Q] = wrap((r * 255 + 0.5).astype(np.uint8))
     return webp(wrap(col), s["qc"]), webp(at, s["qd"]), col, c.reshape(-1, 3).mean(0), float(r.mean())
 
+def pack_detail(dl, s):
+    S = s["S"]
+    c = lin(load(dl, s["src"], "Diffuse", S, "RGB")) @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    lum = np.clip(0.5 + (c / max(float(c.mean()), 1e-4) - 1.0) * 0.5 * s.get("con", 1.0), 0, 1)      # 0.5 = unchanged
+    n = load(dl, s["src"], "nor_gl", S, "RGB") * 2 - 1
+    n[..., :2] *= s.get("ns", 1.0); n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
+    r = np.clip(load(dl, s["src"], "Rough", S, "L"), 0.02, 1)
+    P = S + 2 * G; at = np.full((2 * P, 2 * P), 128, dtype=np.uint8)
+    u8 = lambda a: wrap((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8))
+    at[:P, :P] = u8(n[..., 0] * 0.5 + 0.5); at[:P, P:] = u8(n[..., 1] * 0.5 + 0.5); at[P:, :P] = u8(lum); at[P:, P:] = u8(r)
+    return webp(at, s["q"]), float(r.mean())
+
 def main():
     dl = sys.argv[1]
     here = os.path.dirname(os.path.abspath(__file__))
@@ -69,11 +90,16 @@ def main():
         cb, db, col, mean, rm = pack(dl, s)
         blobs += [cb, db]; index.append([s["name"], s["S"], s.get("Sn", s["S"]), len(cb), len(db)]); thumbs.append(col)
         print(f'{s["name"]:10s} {s["src"]:26s} colour {len(cb):6d}  data {len(db):6d}  mean {np.round(mean, 3)}  rough {rm:.2f}')
+    det = []
+    for s in DETAILS:
+        db, rm = pack_detail(dl, s)
+        blobs.append(db); det.append([s["name"], s["S"], len(db)])
+        print(f'{s["name"]:10s} {s["src"]:26s} detail {len(db):6d}  rough {rm:.2f}')
     raw = b"".join(blobs); b64 = base64.b64encode(raw).decode()
     out = os.path.join(here, "..", "src", "23-texdata.js")
     with open(out, "w") as f:
         f.write("    // Photographic surfaces: CC0 textures from Poly Haven, graded and packed by tools/texpack.py. Generated; do not edit.\n")
-        f.write("    const SF_TEX = { g: %d, list: %s, b64: \"%s\" };\n" % (G, json.dumps(index, separators=(",", ":")), b64))
+        f.write("    const SF_TEX = { g: %d, list: %s, det: %s, b64: \"%s\" };\n" % (G, json.dumps(index, separators=(",", ":")), json.dumps(det, separators=(",", ":")), b64))
     print("total", len(raw), "bytes ->", len(b64), "base64 ->", os.path.normpath(out))
     if "--preview" in sys.argv:
         p = sys.argv[sys.argv.index("--preview") + 1]; T = 384

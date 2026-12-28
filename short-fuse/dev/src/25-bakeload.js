@@ -1,3 +1,15 @@
+    /* Baked occlusion for the built models (24-aodata.js): one value a vertex, handed back by name. A model whose
+     * vertex count no longer matches the bake goes without, everything open, until tools/aobake.mjs is run again. */
+    let aoBytes = null;
+    function applyAo(name, geo) {
+      const n = geo.attributes.position.count; let a = geo.attributes.aAo;
+      if (!a) { a = new THREE.BufferAttribute(new Float32Array(n).fill(1), 1); geo.setAttribute("aAo", a); }
+      if (typeof SF_AO === "undefined") return geo;
+      const at = SF_AO.at[name]; if (!at || at[1] !== n) return geo;
+      if (!aoBytes) { const bin = atob(SF_AO.b64); aoBytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) aoBytes[i] = bin.charCodeAt(i); }
+      const arr = a.array; for (let i = 0; i < n; i++) arr[i] = ((aoBytes[at[0] + (i >> 1)] >> ((i & 1) * 4)) & 15) / 15;
+      a.needsUpdate = true; return geo;
+    }
 
     /* ================================================================ *
      * UNPACKING THE BAKED LIGHT

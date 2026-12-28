@@ -11,6 +11,7 @@ try {
   await c.eval(() => { window.__ctx.__test.noRender = true; window.__ctx.__test.noBots = true; window.__ctx.__test.fastEye = true; });
   await c.page.touchscreen.tap(200, 300);
   await c.step(16.67, 4);
+  if (process.env.DEBUG) await c.eval((d) => { window.__ctx.__test.api.U.uDebug.value = d; }, Number(process.env.DEBUG));
   await c.eval(() => { const T = window.__ctx.__test, A = T.api; T.clean = true; A.openBuy(false); A.G.phase = "live"; A.G.phaseEnd = A.now() + 9999; A.G.liveAt = A.now() - 99; });
   for (const id of want) {
     await c.eval(([id, sp, team, rt]) => {

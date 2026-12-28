@@ -43,11 +43,11 @@ float unpackDepth(vec4 v){ return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1
         geo.setAttribute("normal", new THREE.BufferAttribute(g.nrm, 3));
         geo.setAttribute("uv", new THREE.BufferAttribute(g.uv, 2));
         geo.setAttribute("aCol", new THREE.BufferAttribute(g.col, 3));
-        if (!detail) { geo.setAttribute("aUv2", new THREE.BufferAttribute(g.uv2, 2)); geo.setAttribute("aAux", new THREE.BufferAttribute(g.aux, 2)); }
+        if (!detail) { geo.setAttribute("aUv2", new THREE.BufferAttribute(g.uv2, 2)); geo.setAttribute("aAux", new THREE.BufferAttribute(g.aux, 2)); } else applyAo("trim." + base, geo);
         geo.setIndex(new THREE.BufferAttribute(g.idx, 1));
         // Trims and small parts are lit like props (probes and the sun's depth map), not from the lightmap.
         const mat = detail
-          ? (textures[base] ? dynMaterial({ map: textures[base].a, nmap: textures[base].n, tile: textures[base].scale, vcol: true, rough: DROUGH[base] || 0.8, metal: base === "metal" ? 0.5 : 0 }) : dynMaterial({ color: 0x030303, rough: 1 }))
+          ? (textures[base] ? dynMaterial({ map: textures[base].a, nmap: textures[base].n, tile: textures[base].scale, vcol: true, rough: DROUGH[base] || 0.8, metal: base === "metal" ? 0.5 : 0, ao: true }) : dynMaterial({ color: 0x030303, rough: 1 }))
           : worldMaterial(name, OPT[name]);
         const mesh = new THREE.Mesh(geo, mat);
         mesh.matrixAutoUpdate = false; mesh.frustumCulled = false;
