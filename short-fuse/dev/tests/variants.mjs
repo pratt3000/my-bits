@@ -1,11 +1,13 @@
 // The same boot, start and ten seconds of play on every kind of phone and host the Bit may meet:
 // small and large screens, three-button Android, landscape, an old app without the content safe area,
-// storage switched off, a room object that says "solo", no floating-point render targets.
+// storage switched off, a room object that says "solo", no floating-point render targets, a WebView that
+// will not decode the packed photographs, and the two lower quality tiers.
 import { startServer, launch, openClient } from "./lib.mjs";
 const CASES = [
   ["iphone-17-pro", {}], ["iphone-17e", {}], ["android-3-button", {}], ["android-punch-hole", {}], ["landscape", {}],
   ["iphone-17-pro, old app frame", { legacy: "1" }], ["iphone-17-pro, storage off", { nostore: "1" }], ["iphone-17-pro, room says solo", { room: "solo" }],
   ["iphone-17-pro, no float targets", { ldr: "1" }],
+  ["iphone-17-pro, photo textures refused", { flags: "noPhotos" }], ["iphone-17-pro, lowest tier", { flags: "tier:0" }], ["iphone-17-pro, middle tier", { flags: "tier:1" }],
 ];
 const srv = await startServer(), browser = await launch();
 let fails = 0;

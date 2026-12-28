@@ -154,7 +154,7 @@
       // The eye adapts: step into the Store and it opens up, step out and it stops down.
       probeAt(camera.position.x, camera.position.y, camera.position.z, _pl);
       const lumHere = _pl[0] * 0.25 + _pl[1] * 0.6 + _pl[2] * 0.15;
-      const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.275 + 0.44 * (1 - sstep(0.04, 0.42, lumHere));
+      const wantExp = TEST && TEST.exposure ? TEST.exposure : 0.275 + 0.62 * (1 - sstep(0.03, 0.42, lumHere));
       U.uExposure.value = damp(U.uExposure.value, wantExp, TEST && TEST.fastEye ? 40 : 1.6, dt);
       // Haze is sunlit dust: under a roof there is no light in it to see.
       fogLit = damp(fogLit, 0.08 + 0.92 * sstep(0.06, 0.42, lumHere), TEST && TEST.fastEye ? 40 : 2.5, dt);

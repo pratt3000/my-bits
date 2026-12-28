@@ -88,7 +88,7 @@ void main(){
     float f = n2(q) * 0.5 + n2(q * 2.1 + 5.0) * 0.26 + n2(q * 4.3 - 2.0) * 0.14 + n2(q * 8.7 + 9.0) * 0.07 + n2(q * 17.0) * 0.03;
     vec2 ts = normalize(uSunDir.xz + 1e-4) * 0.16;
     float f2 = n2(q + ts) * 0.5 + n2((q + ts) * 2.1 + 5.0) * 0.26 + n2((q + ts) * 4.3 - 2.0) * 0.14;
-    float cov = smoothstep(0.64, 0.86, f + 0.2 * n2(p * 0.19 + 1.7)) * smoothstep(0.02, 0.16, d.y);
+    float cov = smoothstep(0.67, 0.88, f + 0.22 * n2(p * 0.19 + 1.7)) * smoothstep(0.02, 0.16, d.y);
     float lit = clamp(0.62 + (f - f2 - 0.05) * 3.2, 0.25, 1.0);
     vec3 cl = uSunE * 0.78 * lit * (1.0 + 0.5 * pow(s, 6.0)) + skyColor(vec3(0.0, 1.0, 0.0)) * 0.55;
     c = mix(c, cl, cov * 0.62);

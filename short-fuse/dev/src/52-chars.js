@@ -18,7 +18,7 @@
       // Raiders wear madder red, so they stand out against plaster as strongly as the Wardens' indigo does.
       const C = R ? { jacket: alt ? [0.3, 0.115, 0.075] : [0.37, 0.13, 0.08], pants: alt ? [0.2, 0.18, 0.14] : [0.16, 0.13, 0.1], gear: [0.11, 0.08, 0.055], accent: [0.8, 0.4, 0.035], boot: [0.2, 0.14, 0.09], skin: alt ? [0.42, 0.28, 0.2] : [0.5, 0.34, 0.24], wrap: [0.64, 0.56, 0.42] }
         : { jacket: alt ? [0.12, 0.17, 0.3] : [0.1, 0.14, 0.26], pants: [0.075, 0.095, 0.155], gear: [0.07, 0.075, 0.085], accent: [0.13, 0.27, 0.74], boot: [0.05, 0.05, 0.058], skin: alt ? [0.43, 0.3, 0.22] : [0.55, 0.4, 0.31], wrap: [0.14, 0.145, 0.16] };
-      const el = (rx, rf, rb, n) => { const o = [], N = n || 12; for (let i = 0; i < N; i++) { const a = i / N * TAU, s2 = Math.sin(a); o.push([Math.cos(a) * rx, s2 * (s2 > 0 ? rf : rb)]); } return o; };
+      const el = (rx, rf, rb, n) => { const o = [], N = n || 16; for (let i = 0; i < N; i++) { const a = i / N * TAU, s2 = Math.sin(a); o.push([Math.cos(a) * rx, s2 * (s2 > 0 ? rf : rb)]); } return o; };
       const up = (cx, cz) => g.at(cx || 0, 0, cz || 0, 0, -PI / 2, 0);        // lofts that rise instead of running along z; a profile's second number is "towards the front"
       const CLOTH = -2;
       // Hips and seat.
@@ -32,7 +32,7 @@
       up().loft([[1.2, el(0.173, 0.121, 0.115)], [1.3, el(0.192, 0.128, 0.118)], [1.4, el(0.208, 0.125, 0.12)], [1.455, el(0.2, 0.108, 0.114)], [1.492, el(0.11, 0.078, 0.092)], [1.515, el(0.062, 0.058, 0.062)]], true);
       // Belt and buckle.
       if (!R) {
-        g.color(C.gear).mat(0.5, 0).skin(B.pelvis);
+        g.color(C.gear).mat(0.5, -3).skin(B.pelvis);
         up().loft([[0.975, el(0.181, 0.124, 0.136)], [1.02, el(0.178, 0.122, 0.132)]], true);
         g.color(0.5, 0.46, 0.36).mat(0.35, 1).at(0, 0, 0).cbox(-0.022, 0.98, -0.134, 0.022, 1.016, -0.12, 0.004);
       }
@@ -41,12 +41,12 @@
         g.color(C.accent).mat(0.9, CLOTH).skin(B.pelvis, B.spine, (x, y) => (y - 1.0) / 0.1);
         up().loft([[1.0, el(0.18, 0.124, 0.134)], [1.03, el(0.188, 0.132, 0.138)], [1.09, el(0.186, 0.134, 0.134)], [1.13, el(0.178, 0.13, 0.124)]], true);
         g.skin(B.pelvis).at(-0.176, 0, 0.02).cbox(-0.012, 0.8, -0.03, 0.012, 1.03, 0.03, 0.006).at(0, 0, 0);   // the sash's tail
-        g.color(C.gear).mat(0.55, 0).skin(B.spine, B.chest, (x, y) => (y - 1.17) / 0.08);
+        g.color(C.gear).mat(0.55, -3).skin(B.spine, B.chest, (x, y) => (y - 1.17) / 0.08);
         up().loft([[1.12, el(0.178, 0.134, 0.13)], [1.24, el(0.188, 0.142, 0.134)], [1.36, el(0.2, 0.142, 0.136)], [1.4, el(0.192, 0.128, 0.13)]], true);
         g.skin(B.chest);
         for (const x of [-0.09, -0.028, 0.034, 0.096]) g.cbox(x - 0.027, 1.16, -0.178, x + 0.027, 1.262, -0.136, 0.006).cbox(x - 0.028, 1.25, -0.182, x + 0.028, 1.272, -0.136, 0.004);
         for (const sx of [-1, 1]) g.at(sx * 0.115, 0, 0, 0, 0, 0).cbox(-0.024, 1.38, -0.1, 0.024, 1.478, 0.1, 0.012).at(0, 0, 0);   // straps over the shoulders
-        if (!alt) g.skin(B.pelvis).color(C.gear[0] * 1.5, C.gear[1] * 1.5, C.gear[2] * 1.5).mat(0.7, 0).cbox(-0.235, 0.82, -0.02, -0.165, 0.97, 0.1, 0.014);
+        if (!alt) g.skin(B.pelvis).color(C.gear[0] * 1.5, C.gear[1] * 1.5, C.gear[2] * 1.5).mat(0.7, -3).cbox(-0.235, 0.82, -0.02, -0.165, 0.97, 0.1, 0.014);
         else { g.skin(B.chest).color(C.wrap).mat(0.9, CLOTH).cbox(-0.15, 1.16, 0.136, 0.15, 1.3, 0.2, 0.03); }     // a bedroll across the back
       } else {
         // A plate carrier with pouches and an indigo flash.
@@ -69,7 +69,7 @@
           R ? [0.06, 0.1, 0.103, 0.097, 0.085, 0.078, 0.074, 0.076, 0.076, 0.07, 0.062] : [0.06, 0.097, 0.098, 0.09, 0.078, 0.072, 0.068, 0.07, 0.069, 0.062, 0.056], 10, [1, 0, 0]);
         if (!R) { g.skin(S).color(C.gear).mat(0.6, 0).at(x, 0.505, 0).cbox(-0.044, -0.062, -0.1, 0.044, 0.058, -0.064, 0.013).at(0, 0, 0); }
         // Boot: a shaft that bends at the ankle, and a foot with a heel, an instep and a rounded toe.
-        g.color(C.boot).mat(0.5, 0).skin(S, F, (X, y) => (0.15 - y) / 0.07);
+        g.color(C.boot).mat(0.5, -3).skin(S, F, (X, y) => (0.15 - y) / 0.07);
         g.tube([[x, 0.285, 0.006], [x, 0.25, 0.006], [x, 0.17, 0.004], [x, 0.1, 0.002], [x, 0.06, 0]], [0.054, 0.062, 0.058, 0.056, 0.05], 10, [1, 0, 0]);
         const sole = [C.boot[0] * 0.45, C.boot[1] * 0.45, C.boot[2] * 0.45];
         g.skin(F).shade((px, py) => (py < 0.024 ? sole : C.boot)).at(x, 0, 0);

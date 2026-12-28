@@ -20,7 +20,7 @@
       quality.msaa = t >= 2 ? 4 : t === 1 ? 2 : 0; quality.maxDpr = t >= 2 ? 2 : t === 1 ? 1.6 : 1.25; quality.bloom = t >= 1;
       if (tierUniform) tierUniform.value = t;
     }
-    { const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4; setTier(cores <= 4 && mem <= 3 ? 1 : 2); }
+    { const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 4; setTier(TEST && TEST.tier !== undefined ? TEST.tier : cores <= 4 && mem <= 3 ? 1 : 2); }
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(82, 0.46, 0.06, 420);

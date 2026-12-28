@@ -145,7 +145,7 @@ void main(){
   vec4 al = texture2D(uAlbedo, uv), nm = texture2D(uNormal, uv);
   vec3 tint = vCol;
 #ifdef SF_LAYER
-  {
+  if (uQ > 0.5) {          // the lowest tier keeps to one surface a wall
     vec2 uv2 = vUv * uTile2; vec4 a2 = texture2D(uAlbedo2, uv2), n2 = texture2D(uNormal2, uv2);
 #if SF_LAYER == 1
     // Older render shows through the newer coat in patches, most of all low down, where walls are splashed and knocked.
@@ -165,7 +165,7 @@ void main(){
   vec3 nt = vec3((nm.xy * 2.0 - 1.0) * uBump, 1.0);
   vec3 albedo = al.rgb * tint; float rough = al.a;
   // Up close, a finer grain: something to look at when your nose is on the wall.
-  float dk = smoothstep(6.5, 1.2, dist);
+  float dk = smoothstep(6.5, 1.2, dist) * step(0.5, uQ);
   if (dk > 0.0) {
 #ifdef SF_GRAIN
     vec2 uvd = vUv * 2.3 + vec2(0.37, 0.11); vec4 a2 = texture2D(uDetA, uvd), n2 = texture2D(uDetN, uvd);

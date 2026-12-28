@@ -587,7 +587,7 @@
       // Light, in the units both the baker and the shaders use: sun irradiance at normal incidence
       // and sky radiance. skyRadiance() here and the sky shader are the same formula.
       const LIGHT = {
-        sun: [0.409, 0.669, 0.617], sunE: [3.2, 2.98, 2.6], zenith: [0.115, 0.18, 0.32], horizon: [0.37, 0.42, 0.49], glow: [0.5, 0.42, 0.3], ground: [0.27, 0.23, 0.18], skyK: 0.36,
+        sun: [0.409, 0.669, 0.617], sunE: [3.2, 2.98, 2.6], zenith: [0.115, 0.18, 0.32], horizon: [0.37, 0.42, 0.49], glow: [0.5, 0.42, 0.3], ground: [0.27, 0.23, 0.18], skyK: 0.48,
       };
       // The same scattering sky the shaders draw (GLSL skyColor in 32-materials.js), scaled to light the bake:
       // what the eye is shown is brighter than what the shade was balanced for.
@@ -603,7 +603,7 @@
         // The sun's own aureole is left to the sun: a bake sample that lands on it would be a firefly.
         const cap = 2.2 * L.skyK; for (let i = 0; i < 3; i++) out[i] = Math.min(out[i], cap * (i === 2 ? 1.4 : 1));
         // Shade under a clear sky is blue, but a camera balanced for the sun shows it less blue than a meter would.
-        const lum = out[0] * 0.3 + out[1] * 0.5 + out[2] * 0.2; for (let i = 0; i < 3; i++) out[i] = lum + (out[i] - lum) * 0.68;
+        const lum = out[0] * 0.3 + out[1] * 0.5 + out[2] * 0.2; for (let i = 0; i < 3; i++) out[i] = lum + (out[i] - lum) * 0.6;
         return out;
       }
       // What each material reflects on average (bounce light); the textures are tuned to match.

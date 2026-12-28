@@ -14,7 +14,7 @@ G = 8   # wrapped margin in pixels
 SURFACES = [
     # name, source, colour size S, normal size Sn (default S), qualities, target mean (linear), grade options
     dict(name="plaster",   src="painted_plaster_wall",   S=512, Sn=384, qc=74, qd=50, mean=[0.74, 0.71, 0.64], sat=0.55, con=1.25, ns=1.3),
-    dict(name="plasterB",  src="medieval_wall_01",       S=512, Sn=384, qc=70, qd=58, mean=[0.70, 0.645, 0.53], sat=0.85, con=0.95),
+    dict(name="plasterB",  src="medieval_wall_01",       S=512, Sn=384, qc=70, qd=58, mean=[0.71, 0.66, 0.555], sat=0.62, con=0.8),
     dict(name="sandstone", src="sandstone_blocks_05",    S=512, Sn=384, qc=68, qd=55, mean=[0.62, 0.53, 0.40], sat=0.9),
     dict(name="paving",    src="cobblestone_floor_13",   S=512, qc=70, qd=58, mean=[0.50, 0.45, 0.37], sat=0.85, con=0.88, degreen=0.97),
     dict(name="yardstone", src="mixed_rock_tiles",       S=512, Sn=384, qc=70, qd=58, mean=[0.55, 0.50, 0.42], sat=0.8, con=0.9),
