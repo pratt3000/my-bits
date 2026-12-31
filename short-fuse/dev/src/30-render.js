@@ -108,10 +108,21 @@ void main(){
 void main(){ vec3 c = texture2D(tSrc, vUv).rgb * 0.227; c += (texture2D(tSrc, vUv + uDir * 1.385).rgb + texture2D(tSrc, vUv - uDir * 1.385).rgb) * 0.316; c += (texture2D(tSrc, vUv + uDir * 3.23).rgb + texture2D(tSrc, vUv - uDir * 3.23).rgb) * 0.0703; gl_FragColor = vec4(c, 1.0); }`, { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } });
       const rays = []; const sunP = V3(), fwd = V3();
       const mFinal = mat(GLSL_OUT + `
-varying vec2 vUv; uniform sampler2D tScene, tBloom, tRays; uniform float uBloom, uTime, uFlash, uSat, uRays; uniform vec2 uRes; uniform vec3 uTint;
+varying vec2 vUv; uniform sampler2D tScene, tBloom, tRays; uniform float uBloom, uTime, uFlash, uSat, uRays, uSharp; uniform vec2 uRes; uniform vec3 uTint;
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+// Bright values folded into 0..1 and back, so that an edge against the sky is sharpened like any other.
+vec3 fold(vec3 x){ return x / (1.0 + max(x.r, max(x.g, x.b))); }
 void main(){
   vec3 c = texture2D(tScene, vUv).rgb;
+  if (uSharp > 0.0) {
+    // Sharpen by the contrast already there: most where the picture is soft, hardly at all across a hard edge.
+    vec2 px = 1.0 / uRes; c = fold(c);
+    vec3 a = fold(texture2D(tScene, vUv + vec2(0.0, px.y)).rgb), b = fold(texture2D(tScene, vUv - vec2(px.x, 0.0)).rgb), d = fold(texture2D(tScene, vUv + vec2(px.x, 0.0)).rgb), e = fold(texture2D(tScene, vUv - vec2(0.0, px.y)).rgb);
+    vec3 mn = min(c, min(min(a, b), min(d, e))), mx = max(c, max(max(a, b), max(d, e)));
+    vec3 w = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0)) * (-1.0 / mix(8.0, 5.0, uSharp));
+    c = clamp((c + (a + b + d + e) * w) / (1.0 + 4.0 * w), 0.0, 0.996);
+    c = c / (1.0 - max(c.r, max(c.g, c.b)));
+  }
 #ifndef SF_LDR
   c += texture2D(tBloom, vUv).rgb * uBloom;
   if (uRays > 0.0) c += texture2D(tRays, vUv).rgb * vec3(1.0, 0.88, 0.66) * uRays;
@@ -129,7 +140,7 @@ void main(){
   c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
   c += (hash12(vUv * uRes + fract(uTime) * 91.7) - 0.5) * 0.022;
   gl_FragColor = vec4(c, 1.0);
-}`, { tScene: { value: null }, tBloom: { value: null }, tRays: { value: null }, uRays: { value: 0 }, uExposure: U.uExposure, uBloom: { value: 0.055 }, uTime: U.uTime, uRes: { value: new THREE.Vector2(1, 1) }, uFlash: { value: 0 }, uTint: { value: V3(1, 1, 1) }, uSat: { value: 1.14 } });
+}`, { tScene: { value: null }, tBloom: { value: null }, tRays: { value: null }, uRays: { value: 0 }, uSharp: { value: 0 }, uExposure: U.uExposure, uBloom: { value: 0.055 }, uTime: U.uTime, uRes: { value: new THREE.Vector2(1, 1) }, uFlash: { value: 0 }, uTint: { value: V3(1, 1, 1) }, uSat: { value: 1.14 } });
       function resizeTargets(w, h) {
         if (sceneRT) sceneRT.dispose();
         for (const l of levels) l.dispose(); levels.length = 0;
@@ -139,7 +150,7 @@ void main(){
         sceneRT = new THREE.WebGLRenderTarget(w, h, { type, format: THREE.RGBAFormat, depthBuffer: true, samples, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
         let lw = Math.max(2, w >> 1), lh = Math.max(2, h >> 1);
         for (let i = 0; i < (quality.bloom ? 5 : 0); i++) { levels.push(new THREE.WebGLRenderTarget(lw, lh, { type, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false })); lw = Math.max(2, lw >> 1); lh = Math.max(2, lh >> 1); }
-        mFinal.uniforms.uRes.value.set(w, h);
+        mFinal.uniforms.uRes.value.set(w, h); mFinal.uniforms.uSharp.value = GLX.hdr && quality.tier >= 1 && !(TEST && TEST.noSharp) ? 0.55 : 0;
       }
       const pass = (material, target) => { tri.material = material; renderer.setRenderTarget(target); renderer.render(sc, cam); };
       return {
@@ -207,7 +218,8 @@ void main(){
 
     function resize() {
       view.w = Math.max(1, ctx.width); view.h = Math.max(1, ctx.height); view.portrait = view.h >= view.w;
-      const dpr = TEST && TEST.fixedRes ? (ctx.dpr || 1) : Math.min(ctx.dpr || 1, quality.maxDpr) * view.scale;
+      // (nativeDpr is the screen's own density; dpr may be a rounder figure the host prefers. The tier decides how much of it is drawn.)
+      const dpr = TEST && TEST.fixedRes ? (ctx.dpr || 1) : Math.min(ctx.nativeDpr || ctx.dpr || 1, quality.maxDpr) * view.scale;
       renderer.setPixelRatio(dpr);
       renderer.setSize(view.w, view.h, false);
       view.pw = Math.max(2, Math.round(view.w * dpr)); view.ph = Math.max(2, Math.round(view.h * dpr));

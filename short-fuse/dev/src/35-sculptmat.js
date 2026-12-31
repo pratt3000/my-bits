@@ -10,7 +10,7 @@
      * Lighting is the same as for everything else that moves: the probe grid, the sun past the
      * static world, the live reflection map, and baked occlusion a vertex.
      * o: { vm: first-person (own lens, a light of its own), skin: skinned, fill: people's shade fill,
-     *      tint: [cloth, cloth 2, leather, webbing] as [r, g, b] each }
+     *      tint: [cloth, cloth 2, leather, kit, the side's colour, head cloth] as [r, g, b] each }
      * ================================================================ */
     const GLSL_SCULPT = `
 float gh(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
@@ -30,7 +30,7 @@ vec4 tri(sampler2D t, vec3 p, vec3 dx, vec3 dy, vec3 n, out vec3 bump) {
       o = o || {};
       const defines = Object.assign({}, DEFINES()); if (o.vm) defines.SF_VM = 1; if (o.fill) defines.SF_FILL = 1;
       const det = !!(textures.dCloth && textures.dLeather && textures.dWood && textures.dSteel); if (det) defines.SF_DET = 1;
-      const tint = (o.tint || [[0.3, 0.28, 0.22], [0.2, 0.2, 0.2], [0.2, 0.15, 0.1], [0.1, 0.1, 0.09]]).map((c) => V3(c[0], c[1], c[2]));
+      const tint = (o.tint || [[0.3, 0.28, 0.22], [0.2, 0.2, 0.2], [0.2, 0.15, 0.1], [0.1, 0.1, 0.09], [0.5, 0.3, 0.1], [0.5, 0.45, 0.38]]).map((c) => V3(c[0], c[1], c[2]));
       return new THREE.ShaderMaterial({
         defines,
         uniforms: Object.assign({
@@ -59,7 +59,7 @@ void main(){
 #endif
 }`,
         fragmentShader: GLSL_OUT + GLSL_LIGHT + GLSL_PROBE + GLSL_SCULPT + `
-uniform vec3 uTint[4], uEmissive, uLit; uniform float uFade, uDebug; uniform vec4 uFlashPos; uniform vec3 uFlashCol; uniform mat4 modelMatrix;
+uniform vec3 uTint[6], uEmissive, uLit; uniform float uFade, uDebug; uniform vec4 uFlashPos; uniform vec3 uFlashCol; uniform mat4 modelMatrix;
 #ifdef SF_DET
 uniform sampler2D uDtCloth, uDtLeather, uDtWood, uDtSteel;
 #endif
@@ -106,20 +106,27 @@ void main(){
     D = vec3(0.0); F0 = vec3(0.86, 0.6, 0.26) * (0.85 + 0.2 * n3); R = 0.27 + (n1 - 0.5) * 0.1;
   } else if (id == 8) {             // coated glass
     D = vec3(0.004, 0.006, 0.012); F0 = vec3(0.16, 0.05, 0.22); R = 0.04; coat = 1.0; dirtK = 0.0;
+  } else if (id == 24) {            // a smoked lens
+    D = vec3(0.005, 0.006, 0.007); F0 = vec3(0.05, 0.055, 0.06); R = 0.07; coat = 1.0; dirtK = 0.0;
+  } else if (id == 25) {            // waxed paper round a blasting stick: dull red, a little sheen, the grain of the paper running round it
+    float fb = gn(vObj * vec3(900.0, 900.0, 60.0));
+    D = vec3(0.3, 0.036, 0.026) * (0.78 + 0.3 * n3 + 0.16 * fb); R = 0.5 + (n2 - 0.5) * 0.2; coat = 0.2; dirtK = 1.1;
   } else if (id == 9) {             // inside a hole
     D = vec3(0.004); F0 = vec3(0.004); R = 1.0; dirtK = 0.0;
-  } else if (id == 10 || id == 17 || id == 18) {   // paint: olive, red, sand
-    D = (id == 10 ? vec3(0.062, 0.078, 0.04) : id == 17 ? vec3(0.42, 0.035, 0.022) : vec3(0.36, 0.28, 0.17)) * (0.85 + 0.3 * n3); R = 0.52 + (n2 - 0.5) * 0.16; wearK = 0.8; wearC = vec3(0.02); wearF = vec3(0.45, 0.45, 0.47);
-  } else if (id == 11 || id == 12) { // glove leather, and the suede of its palm
+  } else if (id == 10 || (id >= 17 && id <= 19)) {   // paint: olive, red, sand, white
+    D = (id == 10 ? vec3(0.062, 0.078, 0.04) : id == 17 ? vec3(0.42, 0.035, 0.022) : id == 18 ? vec3(0.36, 0.28, 0.17) : vec3(0.6, 0.58, 0.5)) * (0.85 + 0.3 * n3); R = 0.52 + (n2 - 0.5) * 0.16; wearK = 0.8; wearC = vec3(0.02); wearF = vec3(0.45, 0.45, 0.47);
+  } else if (id == 23) {            // a hard shell in the kit's colour: helmet, plates, pads
+    D = uTint[3] * 1.5 * (0.85 + 0.3 * n3); R = 0.5 + (n2 - 0.5) * 0.14; wearK = 0.7; wearC = uTint[3] * 3.0 + 0.03; wearF = vec3(0.05); wearR = 0.42;
+  } else if (id == 11 || id == 12 || id == 21) { // glove leather, the suede of its palm; boot leather
 #ifdef SF_DET
     dt = tri(uDtLeather, vObj * 9.0, ox * 9.0, oy * 9.0, on, bump); bump *= 1.5;
 #endif
-    D = uTint[2] * (id == 12 ? 0.62 : 1.0) * (0.6 + 0.8 * dt.r) * (0.9 + 0.2 * n3); R = id == 12 ? 0.92 : clamp(dt.a * 0.8 + 0.2, 0.34, 0.9); wearK = id == 12 ? 0.0 : 0.6; wearC = D * 1.8 + 0.02; wearF = vec3(0.04); wearR = 0.6;
-  } else if (id == 13 || id == 14) { // cloth
+    D = (id == 21 ? uTint[3] * 1.6 : uTint[2]) * (id == 12 ? 0.62 : 1.0) * (0.6 + 0.8 * dt.r) * (0.9 + 0.2 * n3); R = id == 12 ? 0.92 : clamp(dt.a * 0.8 + 0.2, 0.34, 0.9); wearK = id == 12 ? 0.0 : 0.6; wearC = D * 1.8 + 0.02; wearF = vec3(0.04); wearR = 0.6;
+  } else if (id == 13 || id == 14 || id == 20 || id == 22) { // cloth: jacket, trousers, the side's colour, head cloth
 #ifdef SF_DET
     dt = tri(uDtCloth, vObj * 8.0, ox * 8.0, oy * 8.0, on, bump); bump *= 1.6;
 #endif
-    D = uTint[id == 13 ? 0 : 1] * (0.6 + 0.8 * dt.r) * (0.93 + 0.14 * n3); R = clamp(dt.a + 0.2, 0.62, 0.98); dirtK = 0.9;
+    D = uTint[id == 13 ? 0 : id == 14 ? 1 : id == 20 ? 4 : 5] * (0.6 + 0.8 * dt.r) * (0.93 + 0.14 * n3); R = clamp(dt.a + 0.2, 0.62, 0.98); dirtK = 0.9;
   } else if (id == 15) {            // webbing: a coarse woven strap
     float wv = sin(dot(vObj, vec3(1500.0, 2100.0, 900.0))) * sin(dot(vObj, vec3(-2100.0, 1500.0, 1300.0))) * clamp(1.0 - length(ox) * 900.0, 0.0, 1.0);
     D = uTint[3] * (0.88 + 0.2 * wv) * (0.9 + 0.2 * n3); R = 0.86; dirtK = 0.9;

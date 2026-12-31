@@ -35,9 +35,6 @@ try {
       return o;
     };
     const out = [];
-    for (const id of Object.keys(A.vm.guns)) { const G = A.vm.guns[id];
-      out.push({ name: "vm." + id, radius: 0.024, eps: 0.0006, tmin: 0.0012, parts: [part("vm." + id + ".body", G.body.geometry, null, true), part("vm." + id + ".mag", G.mag.geometry, null, true), part("vm." + id + ".bolt", G.bolt.geometry, null, true), part("vm." + id + ".hr", G.hr.geometry, G.hr, true), part("vm." + id + ".hl", G.hl.geometry, G.hl, true)] }); }
-    (A.chars.geoSets || []).forEach((pair, alt) => pair.forEach((geo, team) => out.push({ name: "char." + team + "." + alt, radius: 0.17, eps: 0.003, tmin: 0.016, parts: [part("char." + team + "." + alt, geo, null, true)] })));
     const st = { name: "static", radius: 0.9, eps: 0.012, parts: [] };
     for (const k of Object.keys(A.world.meshes)) st.parts.push(part("trim." + k.replace("#d", ""), A.world.meshes[k].geometry, null, k.endsWith("#d")));
     for (const k of ["wood", "paint", "metal", "burlap"]) if (A.world.props[k]) st.parts.push(part("prop." + k, A.world.props[k].geometry, null, true));

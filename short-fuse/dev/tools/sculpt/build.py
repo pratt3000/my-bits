@@ -17,7 +17,7 @@ def load(name):
 
 
 def skinner(name):
-    """A model file may define skin(P) -> (n, 4) bytes: two bones and the first one's weight for each point."""
+    """A model file may define skin(P, part) -> (n, 4) bytes: two bones and the first one's weight for each point."""
     return getattr(importlib.import_module(name), "skin", None)
 
 
@@ -33,7 +33,7 @@ def work(job):
     V.tofile(base + ".v.f32"); T.astype(np.uint32).tofile(base + ".t.u32"); N.tofile(base + ".n.f32"); M.tofile(base + ".m.u8")
     sk = skinner(name)
     if sk:
-        sk(V.astype(np.float64)).astype(np.uint8).tofile(base + ".s.u8")
+        sk(V.astype(np.float64), p["name"]).astype(np.uint8).tofile(base + ".s.u8")
     return dict(name=p["name"], nv=len(V), nt=len(T), h=h, secs=round(time.time() - t0, 1), evaluated=st["evaluated"], nodes=st["nodes"],
                 lo=[float(v) for v in V.min(0)], hi=[float(v) for v in V.max(0)])
 

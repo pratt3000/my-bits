@@ -11,9 +11,10 @@
     // Smooth, rounded parts (wood, hands, cloth) also carry the sculpt's own normal at each point; a corner uses it
     // wherever it agrees with the corner's face to within 60 degrees, which is everywhere but on a real edge.
     // m: { n, pos: Float32Array (mm), idx: Uint32Array, runs: [[material, triangles]...], ao: Uint8Array, half, nrm: Float32Array (3 a point, 0 = none)?, skin }
-    // -> { position, normal, aAo, aMat, index, src } with positions in metres; src[i] = the stored point a vertex came from.
+    // -> { position, normal, aAo, aMat, index, src, flip } with positions in metres; src[i] = the stored point a vertex
+    //    came from, flip[i] = 1 where it belongs to the mirrored copy.
     function sculptArrays(m, creaseDeg) {
-      let P = m.pos, I = m.idx, nv = m.n, nt = I.length / 3, from = null, TN = m.nrm || null;
+      let P = m.pos, I = m.idx, nv = m.n, nt = I.length / 3, from = null, TN = m.nrm || null; const nv0 = nv;
       let tm = new Uint8Array(nt); { let o = 0; for (const r of m.runs) { tm.fill(r[0], o, o + r[1]); o += r[1]; } }
       if (m.half) {                                  // mirror in x = 0; points on the plane are shared
         const mir = new Uint32Array(nv); let c = nv;
@@ -39,7 +40,7 @@
       const fill = start.slice(0, nv), adj = new Uint32Array(I.length); for (let i = 0; i < I.length; i++) adj[fill[I[i]]++] = (i / 3) | 0;
       const cosC = Math.cos((creaseDeg || 48) * Math.PI / 180);
       // one output vertex per distinct (point, normal, material)
-      const head = new Int32Array(nv).fill(-1), next = [], sig = [], oP = [], oN = [], oA = [], oM = [], oS = [], out = new Uint32Array(I.length);
+      const head = new Int32Array(nv).fill(-1), next = [], sig = [], oP = [], oN = [], oA = [], oM = [], oS = [], oF = [], out = new Uint32Array(I.length);
       for (let t = 0; t < nt; t++) for (let c = 0; c < 3; c++) {
         const v = I[t * 3 + c], ux = UN[t * 3], uy = UN[t * 3 + 1], uz = UN[t * 3 + 2]; let x = 0, y = 0, z = 0;
         if (TN && TN[v * 3] * ux + TN[v * 3 + 1] * uy + TN[v * 3 + 2] * uz > 0.5) { x = TN[v * 3]; y = TN[v * 3 + 1]; z = TN[v * 3 + 2]; }
@@ -47,10 +48,10 @@
         const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l;
         const s = (((x * 60 + 64) | 0) << 14 | ((y * 60 + 64) | 0) << 7 | ((z * 60 + 64) | 0)) * 32 + tm[t];
         let j = head[v]; while (j >= 0 && sig[j] !== s) j = next[j];
-        if (j < 0) { j = sig.length; sig.push(s); next.push(head[v]); head[v] = j; oP.push(P[v * 3] * 0.001, P[v * 3 + 1] * 0.001, P[v * 3 + 2] * 0.001); oN.push(x, y, z); const sv = from ? from[v] : v; oA.push(m.ao ? m.ao[sv] / 255 : 1); oM.push(tm[t]); oS.push(sv); }
+        if (j < 0) { j = sig.length; sig.push(s); next.push(head[v]); head[v] = j; oP.push(P[v * 3] * 0.001, P[v * 3 + 1] * 0.001, P[v * 3 + 2] * 0.001); oN.push(x, y, z); const sv = from ? from[v] : v; oA.push(m.ao ? m.ao[sv] / 255 : 1); oM.push(tm[t]); oS.push(sv); oF.push(v >= nv0 ? 1 : 0); }
         out[t * 3 + c] = j;
       }
-      return { position: new Float32Array(oP), normal: new Float32Array(oN), aAo: new Float32Array(oA), aMat: new Float32Array(oM), index: out, src: new Uint32Array(oS), count: sig.length };
+      return { position: new Float32Array(oP), normal: new Float32Array(oN), aAo: new Float32Array(oA), aMat: new Float32Array(oM), index: out, src: new Uint32Array(oS), flip: oF, count: sig.length };
     }
 
     // The packed models (27-meshdata.js), unpacked once: name -> { n, pos (mm), idx, runs, ao, skin, half }.
@@ -107,8 +108,11 @@
       A.forEach((a, k) => {
         P.set(a.position, v0 * 3); N.set(a.normal, v0 * 3); AO.set(a.aAo, v0); MT.set(a.aMat, v0);
         for (let i = 0; i < a.index.length; i++) I[i0 + i] = a.index[i] + v0;
-        const sk = parts[k].skin;
-        if (skinned) for (let i = 0; i < a.count; i++) { const s = a.src[i] * 3, w = sk ? sk[s + 2] / 255 : 1; SI[(v0 + i) * 4] = sk ? sk[s] : 0; SI[(v0 + i) * 4 + 1] = sk ? sk[s + 1] : 0; SW[(v0 + i) * 4] = w; SW[(v0 + i) * 4 + 1] = 1 - w; }
+        const sk = parts[k].skin, mir = info.mirror;        // mirror: which bone stands for each bone on the other side of the body
+        if (skinned) for (let i = 0; i < a.count; i++) {
+          const s = a.src[i] * 3, w = sk ? sk[s + 2] / 255 : 1, fl = mir && a.flip[i]; let b0 = sk ? sk[s] : 0, b1 = sk ? sk[s + 1] : 0; if (fl) { b0 = mir[b0]; b1 = mir[b1]; }
+          SI[(v0 + i) * 4] = b0; SI[(v0 + i) * 4 + 1] = b1; SW[(v0 + i) * 4] = w; SW[(v0 + i) * 4 + 1] = 1 - w;
+        }
         v0 += a.count; i0 += a.index.length;
       });
       const g = new THREE.BufferGeometry();

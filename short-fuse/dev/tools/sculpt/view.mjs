@@ -50,6 +50,17 @@ const mat = new THREE.ShaderMaterial({ extensions: { derivatives: true }, unifor
       else if (id == 11) { D = vec3(0.16, 0.11, 0.07); S = vec3(0.04); R = 0.55; wearK = 0.0; }
       else if (id == 12) { D = vec3(0.10, 0.075, 0.05); S = vec3(0.03); R = 0.85; wearK = 0.0; }
       else if (id == 13) { D = vec3(0.16, 0.14, 0.10); S = vec3(0.03); R = 0.9; wearK = 0.0; }
+      else if (id == 14) { D = vec3(0.12, 0.11, 0.09); S = vec3(0.03); R = 0.9; wearK = 0.0; }
+      else if (id == 15) { D = vec3(0.09, 0.085, 0.06); S = vec3(0.03); R = 0.86; wearK = 0.0; }
+      else if (id == 17) { D = vec3(0.42, 0.035, 0.022); S = vec3(0.04); R = 0.5; wearK = 0.3; }
+      else if (id == 18) { D = vec3(0.36, 0.28, 0.17); S = vec3(0.04); R = 0.55; wearK = 0.2; }
+      else if (id == 19) { D = vec3(0.6, 0.58, 0.5); S = vec3(0.04); R = 0.5; wearK = 0.1; }
+      else if (id == 20) { D = vec3(0.3, 0.17, 0.05); S = vec3(0.03); R = 0.9; wearK = 0.0; }
+      else if (id == 21) { D = vec3(0.14, 0.1, 0.07); S = vec3(0.04); R = 0.6; wearK = 0.0; }
+      else if (id == 22) { D = vec3(0.5, 0.44, 0.34); S = vec3(0.03); R = 0.9; wearK = 0.0; }
+      else if (id == 23) { D = vec3(0.07, 0.075, 0.085); S = vec3(0.04); R = 0.5; wearK = 0.3; }
+      else if (id == 24) { D = vec3(0.005); S = vec3(0.05); R = 0.07; wearK = 0.0; coat = 1.0; }
+      else if (id == 25) { D = vec3(0.3, 0.036, 0.026); S = vec3(0.04); R = 0.5; wearK = 0.0; coat = 0.2; }
       // true surface curvature (1/m) from how fast the normal turns across the pixel
       vec3 dpx = dFdx(vV), dpy = dFdy(vV), dnx = dFdx(N), dny = dFdy(N);
       float curv = 0.5 * (dot(dnx, dpx) / max(dot(dpx, dpx), 1e-12) + dot(dny, dpy) / max(dot(dpy, dpy), 1e-12));

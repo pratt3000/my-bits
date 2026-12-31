@@ -18,10 +18,12 @@ class Model:
         groups it closes onto; set: {pose index: angle} to fix by hand; elbow: where its elbow is, roughly."""
         s.grips.append(dict(name=name, hand=hand, at=list(at), fingers=list(fingers), palm=list(palm), **k))
 
-    def part(s, name, sdf, mat, tris, group="body", half=False, h=0.4, err=0.4, rules=None, smooth=False):
+    def part(s, name, sdf, mat, tris, group="body", half=False, h=0.4, err=0.4, rules=None, smooth=False, ao="", aoSolo=False, aoFrom=None):
         """smooth: a rounded part; the game shades it with the sculpt's own normals (and it may bend from its
-        true shape by more: err is doubled)."""
-        s.parts.append(dict(name=name, sdf=sdf, mat=mat, tris=tris, group=group, half=half, h=h, err=err * (1.5 if smooth else 1), rules=rules, smooth=smooth))
+        true shape by more). ao: parts shade one another only where this tag matches (aoFrom: the tags this part
+        takes shade from, when that is more than its own); aoSolo: a half part that is not shaded by its own
+        mirror image (an arm is not shaded by the other arm)."""
+        s.parts.append(dict(name=name, sdf=sdf, mat=mat, tris=tris, group=group, half=half, h=h, err=err * (1.5 if smooth else 1), rules=rules, smooth=smooth, ao=ao, aoSolo=aoSolo, aoFrom=aoFrom))
 
     def done(s, **info):
         info.setdefault("crease", 48)

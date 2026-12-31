@@ -68,7 +68,7 @@ def seg_dist(P, a, b):
     return np.linalg.norm(P - q, axis=1), t
 
 
-def skin(P):
+def skin(P, part=None):
     """Two bones and a weight (0..255 for the first) for each point."""
     n = len(P)
     b0 = np.full(n, 1, np.uint8)

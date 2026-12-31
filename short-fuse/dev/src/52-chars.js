@@ -1,271 +1,408 @@
-
     /* ================================================================ *
      * PEOPLE
-     * One skinned body per player, modelled standing with arms down and moved by seventeen
-     * bones. Nothing is keyframed: the pelvis rides the stride, feet are placed where steps
-     * land and the legs are solved to reach them, the weapon points where its owner looks
-     * and the arms are solved to hold it.
+     * One sculpted, skinned body per player (tools/sculpt/models/soldier.py), wearing its side's
+     * kit and moved by seventeen bones. Nothing is keyframed. A stride is worked out from how
+     * fast the body is really travelling, so a planted foot stays where it was put; standing
+     * still, the feet stay down and step only when the body has turned or drifted away from
+     * them. The weapon points where its owner looks, its butt in the shoulder, and both arms
+     * are solved to the grips the first-person hands use. A hit body buckles, goes down the
+     * way it was pushed and comes to rest.
      * ================================================================ */
     const BONE = { root: 0, pelvis: 1, spine: 2, chest: 3, head: 4, armL: 5, foreL: 6, handL: 7, armR: 8, foreR: 9, handR: 10, thighL: 11, shinL: 12, footL: 13, thighR: 14, shinR: 15, footR: 16 };
     const BIND = [[0, 0, 0], [0, 0.95, 0], [0, 1.03, 0], [0, 1.23, 0], [0, 1.51, 0], [-0.205, 1.43, 0], [-0.205, 1.14, 0], [-0.205, 0.87, 0], [0.205, 1.43, 0], [0.205, 1.14, 0], [0.205, 0.87, 0],
       [-0.095, 0.93, 0], [-0.095, 0.5, 0], [-0.095, 0.09, 0], [0.095, 0.93, 0], [0.095, 0.5, 0], [0.095, 0.09, 0]];
     const L_THIGH = 0.43, L_SHIN = 0.41, L_ARM = 0.29, L_FORE = 0.27;
-
-    // The body, facing -z. Raiders: desert irregulars in khaki with a saffron head wrap and sash.
-    // Wardens: the town guard in navy, a helmet with an indigo band, a black vest.
-    function bodyGeometry(team, alt) {
-      const g = GB(), R = team === TEAM_R, B = BONE;
-      // Raiders wear madder red, so they stand out against plaster as strongly as the Wardens' indigo does.
-      const C = R ? { jacket: alt ? [0.29, 0.125, 0.085] : [0.34, 0.135, 0.09], pants: alt ? [0.2, 0.18, 0.14] : [0.16, 0.13, 0.1], gear: [0.12, 0.09, 0.062], accent: [0.5, 0.3, 0.095], boot: [0.2, 0.14, 0.09], skin: alt ? [0.42, 0.28, 0.2] : [0.5, 0.34, 0.24], wrap: [0.6, 0.53, 0.41] }
-        : { jacket: alt ? [0.13, 0.18, 0.31] : [0.115, 0.16, 0.285], pants: [0.1, 0.12, 0.18], gear: [0.115, 0.12, 0.135], accent: [0.15, 0.27, 0.62], boot: [0.06, 0.06, 0.068], skin: alt ? [0.43, 0.3, 0.22] : [0.55, 0.4, 0.31], wrap: [0.15, 0.155, 0.17] };
-      const el = (rx, rf, rb, n) => { const o = [], N = n || 16; for (let i = 0; i < N; i++) { const a = i / N * TAU, s2 = Math.sin(a); o.push([Math.cos(a) * rx, s2 * (s2 > 0 ? rf : rb)]); } return o; };
-      const up = (cx, cz) => g.at(cx || 0, 0, cz || 0, 0, -PI / 2, 0);        // lofts that rise instead of running along z; a profile's second number is "towards the front"
-      const CLOTH = -2;
-      // Hips and seat.
-      g.mat(0.9, CLOTH).color(C.pants).skin(B.pelvis);
-      up().loft([[0.8, el(0.1, 0.07, 0.08)], [0.86, el(0.162, 0.106, 0.122)], [0.94, el(0.172, 0.115, 0.128)], [1.02, el(0.162, 0.108, 0.115)]], true);
-      // Jacket, in two lengths so it can bend at the waist and again under the ribs.
-      g.color(C.jacket).skin(B.pelvis, B.spine, (x, y) => (y - 0.99) / 0.1);
-      up().loft(R ? [[0.84, el(0.196, 0.135, 0.15)], [0.92, el(0.186, 0.127, 0.14)], [0.99, el(0.174, 0.118, 0.128)], [1.1, el(0.166, 0.113, 0.117)], [1.2, el(0.173, 0.121, 0.115)]]
-        : [[0.915, el(0.18, 0.122, 0.136)], [0.99, el(0.173, 0.117, 0.127)], [1.04, el(0.17, 0.115, 0.122)], [1.1, el(0.166, 0.113, 0.117)], [1.2, el(0.173, 0.121, 0.115)]], true);
-      g.skin(B.spine, B.chest, (x, y) => (y - 1.2) / 0.1);
-      up().loft([[1.2, el(0.173, 0.121, 0.115)], [1.3, el(0.192, 0.128, 0.118)], [1.4, el(0.208, 0.125, 0.12)], [1.455, el(0.2, 0.108, 0.114)], [1.492, el(0.11, 0.078, 0.092)], [1.515, el(0.062, 0.058, 0.062)]], true);
-      // Belt and buckle.
-      if (!R) {
-        g.color(C.gear).mat(0.5, -3).skin(B.pelvis);
-        up().loft([[0.975, el(0.181, 0.124, 0.136)], [1.02, el(0.178, 0.122, 0.132)]], true);
-        g.color(0.5, 0.46, 0.36).mat(0.35, 1).at(0, 0, 0).cbox(-0.022, 0.98, -0.134, 0.022, 1.016, -0.12, 0.004);
-      }
-      if (R) {
-        // A saffron sash over the belt, a leather rig with pouches, a satchel on the hip.
-        g.color(C.accent).mat(0.9, CLOTH).skin(B.pelvis, B.spine, (x, y) => (y - 1.0) / 0.1);
-        up().loft([[1.0, el(0.18, 0.124, 0.134)], [1.03, el(0.188, 0.132, 0.138)], [1.09, el(0.186, 0.134, 0.134)], [1.13, el(0.178, 0.13, 0.124)]], true);
-        g.skin(B.pelvis).at(-0.176, 0, 0.02).cbox(-0.012, 0.8, -0.03, 0.012, 1.03, 0.03, 0.006).at(0, 0, 0);   // the sash's tail
-        g.color(C.gear).mat(0.55, -3).skin(B.spine, B.chest, (x, y) => (y - 1.17) / 0.08);
-        up().loft([[1.12, el(0.178, 0.134, 0.13)], [1.24, el(0.188, 0.142, 0.134)], [1.36, el(0.2, 0.142, 0.136)], [1.4, el(0.192, 0.128, 0.13)]], true);
-        g.skin(B.chest);
-        for (const x of [-0.09, -0.028, 0.034, 0.096]) g.cbox(x - 0.027, 1.16, -0.178, x + 0.027, 1.262, -0.136, 0.006).cbox(x - 0.028, 1.25, -0.182, x + 0.028, 1.272, -0.136, 0.004);
-        for (const sx of [-1, 1]) g.at(sx * 0.115, 0, 0, 0, 0, 0).cbox(-0.024, 1.38, -0.1, 0.024, 1.478, 0.1, 0.012).at(0, 0, 0);   // straps over the shoulders
-        if (!alt) g.skin(B.pelvis).color(C.gear[0] * 1.5, C.gear[1] * 1.5, C.gear[2] * 1.5).mat(0.7, -3).cbox(-0.235, 0.82, -0.02, -0.165, 0.97, 0.1, 0.014);
-        else { g.skin(B.chest).color(C.wrap).mat(0.9, CLOTH).cbox(-0.15, 1.16, 0.136, 0.15, 1.3, 0.2, 0.03); }     // a bedroll across the back
-      } else {
-        // A plate carrier with pouches and an indigo flash.
-        g.color(C.gear).mat(0.72, 0).skin(B.spine, B.chest, (x, y) => (y - 1.14) / 0.08);
-        up().loft([[1.08, el(0.178, 0.14, 0.13)], [1.18, el(0.184, 0.152, 0.136)], [1.36, el(0.198, 0.152, 0.14)], [1.425, el(0.176, 0.128, 0.128)]], true);
-        g.skin(B.chest);
-        for (const x of [-0.07, 0, 0.07]) g.cbox(x - 0.03, 1.1, -0.2, x + 0.03, 1.215, -0.148, 0.006);
-        g.cbox(-0.085, 1.26, -0.165, 0.085, 1.345, -0.148, 0.004);
-        g.color(C.accent).mat(0.7, 0).cbox(-0.06, 1.285, -0.169, 0.06, 1.322, -0.164, 0.002);
-        g.color(C.gear).mat(0.72, 0);
-        for (const sx of [-1, 1]) g.at(sx * 0.118, 0, 0).cbox(-0.03, 1.39, -0.105, 0.03, 1.482, 0.105, 0.012).at(0, 0, 0);
-        g.cbox(-0.11, 1.12, 0.128, 0.11, 1.36, 0.165, 0.012);                                                             // the plate on the back
-        g.skin(B.pelvis).cbox(0.16, 0.8, -0.05, 0.215, 0.95, 0.04, 0.012);                                                // a holster
-      }
-      for (const sx of [-1, 1]) {
-        const T = sx < 0 ? B.thighL : B.thighR, S = T + 1, F = T + 2, x = sx * 0.095, A = sx < 0 ? B.armL : B.armR, ax = sx * 0.2;
-        // Leg: one sleeve of cloth from the hip to the boot, bending at the knee. Thigh, knee and calf each have their own swell.
-        g.mat(0.9, CLOTH).color(C.pants).skin(T, S, (X, y) => (0.54 - y) / 0.08);
-        g.tube([[x, 0.99, 0.004], [x, 0.93, 0.004], [x * 1.02, 0.84, 0], [x * 1.02, 0.72, -0.006], [x, 0.6, -0.01], [x, 0.52, -0.014], [x, 0.47, -0.008], [x, 0.4, 0.008], [x, 0.31, 0.014], [x, 0.24, 0.008], [x, 0.2, 0.004]],
-          R ? [0.06, 0.1, 0.103, 0.097, 0.085, 0.078, 0.074, 0.076, 0.076, 0.07, 0.062] : [0.06, 0.097, 0.098, 0.09, 0.078, 0.072, 0.068, 0.07, 0.069, 0.062, 0.056], 10, [1, 0, 0]);
-        if (!R) { g.skin(T, S, (X, y) => (0.54 - y) / 0.08).color(C.gear).mat(0.6, -3).tube([[x, 0.572, -0.011], [x, 0.55, -0.013], [x, 0.515, -0.015], [x, 0.48, -0.011], [x, 0.452, -0.005]], [0.079, 0.0865, 0.0855, 0.082, 0.074], 10, [1, 0, 0]); }
-        // Boot: a shaft that bends at the ankle, and a foot with a heel, an instep and a rounded toe.
-        g.color(C.boot).mat(0.5, -3).skin(S, F, (X, y) => (0.15 - y) / 0.07);
-        g.tube([[x, 0.285, 0.006], [x, 0.25, 0.006], [x, 0.17, 0.004], [x, 0.1, 0.002], [x, 0.06, 0]], [0.054, 0.062, 0.058, 0.056, 0.05], 10, [1, 0, 0]);
-        const sole = [C.boot[0] * 0.45, C.boot[1] * 0.45, C.boot[2] * 0.45];
-        g.skin(F).shade((px, py) => (py < 0.024 ? sole : C.boot)).at(x, 0, 0);
-        g.loft([[0.086, rr(-0.04, 0, 0.04, 0.075, 0.018, 3)], [0.06, rr(-0.047, 0, 0.047, 0.104, 0.024, 3)], [0.01, rr(-0.05, 0, 0.05, 0.122, 0.028, 3)], [-0.05, rr(-0.054, 0, 0.054, 0.108, 0.03, 3)],
-          [-0.11, rr(-0.057, 0, 0.057, 0.09, 0.03, 3)], [-0.165, rr(-0.056, 0, 0.056, 0.08, 0.03, 3)], [-0.2, rr(-0.05, 0, 0.05, 0.072, 0.03, 3)], [-0.218, rr(-0.036, 0.004, 0.036, 0.056, 0.022, 3)]], true);
-        g.shade(null).at(0, 0, 0);
-        // Arm, with a ball at the shoulder so no gap ever opens there.
-        g.mat(0.9, CLOTH).color(C.jacket).skin(B.chest).at(ax * 0.955, 1.428, 0).lathe([[0, -0.062], [0.036, -0.052], [0.056, -0.027], [0.061, 0], [0.056, 0.027], [0.036, 0.052], [0, 0.062]], 10).at(0, 0, 0);
-        g.skin(A, A + 1, (X, y) => (1.17 - y) / 0.06);
-        g.tube([[ax, 1.47, 0], [ax, 1.44, 0], [ax, 1.38, 0], [ax, 1.28, 0], [ax, 1.18, 0], [ax, 1.14, 0], [ax, 1.1, 0], [ax, 1.0, 0], [ax, 0.9, 0], [ax, 0.868, 0]], [0.03, 0.06, 0.063, 0.056, 0.05, 0.05, 0.047, 0.044, 0.04, 0.041], 10, [1, 0, 0]);
-        // The colours you tell a side by: an armband.
-        g.skin(A).color(C.accent).mat(0.85, CLOTH).tube([[ax, 1.345, 0], [ax, 1.33, 0], [ax, 1.29, 0], [ax, 1.275, 0]], [0.056, 0.0625, 0.0595, 0.053], 10, [1, 0, 0]);
-      }
-      // Neck and head.
-      g.skin(B.chest, B.head, (x, y) => (y - 1.47) / 0.06).mat(0.7, 0).color(C.skin);
-      g.tube([[0, 1.45, 0.006], [0, 1.5, 0.0], [0, 1.565, -0.006]], [0.056, 0.052, 0.055], 10, [1, 0, 0]);
-      g.skin(B.head);
-      const head = () => g.at(0, 0, -0.012, 0, 0, 0, [1, 1, 1.13]);
-      head().lathe([[0.0, 1.548], [0.05, 1.555], [0.074, 1.59], [0.088, 1.64], [0.093, 1.7], [0.088, 1.755], [0.066, 1.795], [0.03, 1.812], [0.0, 1.815]], 14);
-      // A brow that shades the eyes, the eyes themselves, the bridge of the nose: enough of a face to meet.
-      const dk = [C.skin[0] * 0.5, C.skin[1] * 0.46, C.skin[2] * 0.42];
-      g.color(dk).at(0, 1.713, -0.108).cbox(-0.062, -0.009, -0.014, 0.062, 0.008, 0.006, 0.004);
-      g.at(0, 1.684, -0.116).cbox(-0.0105, -0.02, -0.01, 0.0105, 0.02, 0.006, 0.005);
-      for (const sx of [-1, 1]) {
-        g.color(dk[0] * 0.6, dk[1] * 0.6, dk[2] * 0.6).at(sx * 0.036, 1.695, -0.1055, sx * -0.34, 0, 0).cbox(-0.02, -0.0095, -0.004, 0.02, 0.0095, 0.003, 0.003);
-        g.color(0.045, 0.032, 0.024).mat(0.22, 0).at(sx * 0.035, 1.6945, -0.1072, sx * -0.34, 0, 0).cbox(-0.0115, -0.0048, -0.004, 0.0115, 0.0048, 0.003, 0.0022);
-      }
-      g.mat(0.7, 0);
-      g.at(0, 0, 0);
-      if (R) {
-        // A scarf over the nose and mouth, bunched at the neck; a saffron wrap on the head with its tail down the back.
-        const scarf = alt ? C.accent : C.wrap, turban = alt ? C.wrap : C.accent, band = alt ? C.accent : [C.accent[0] * 0.8, C.accent[1] * 0.8, C.accent[2] * 0.8];
-        g.color(scarf).mat(0.9, CLOTH);
-        head().lathe([[0.066, 1.505], [0.072, 1.55], [0.084, 1.59], [0.097, 1.64], [0.1, 1.668], [0.095, 1.674]], 14);
-        g.skin(B.chest, B.head, (x, y) => (y - 1.47) / 0.08).at(0, 0, 0).lathe([[0.066, 1.462], [0.098, 1.478], [0.108, 1.51], [0.094, 1.545], [0.07, 1.552]], 14);
-        g.skin(B.head).color(turban);
-        head().lathe([[0.096, 1.714], [0.112, 1.714], [0.118, 1.745], [0.113, 1.78], [0.099, 1.806], [0.074, 1.83], [0.038, 1.845], [0.0, 1.848]], 14);
-        g.color(band).at(0, 1.75, -0.012, 0, 0.1, 0.3, [1, 1, 1.13]).lathe([[0.112, -0.016], [0.125, 0], [0.112, 0.016]], 14);
-        g.at(0, 1.765, -0.012, 0, -0.08, -0.22, [1, 1, 1.13]).lathe([[0.108, -0.014], [0.121, 0], [0.108, 0.014]], 14);
-        g.color(turban[0] * 0.9, turban[1] * 0.9, turban[2] * 0.9).skin(B.chest, B.head, (x, y) => (y - 1.5) / 0.14).at(-0.04, 1.49, 0.112, 0, -0.1, 0.05).cbox(-0.034, 0, -0.007, 0.034, 0.22, 0.007, 0.004);
-      } else {
-        // A balaclava with the eyes open, goggles pushed up or worn, a helmet or a soft cap, always the indigo band.
-        g.color(C.wrap).mat(0.85, CLOTH);
-        head().lathe([[0.062, 1.5], [0.07, 1.55], [0.082, 1.59], [0.095, 1.64], [0.098, 1.676], [0.094, 1.681]], 14);
-        head().lathe([[0.093, 1.716], [0.096, 1.72], [0.094, 1.76], [0.07, 1.8], [0.0, 1.82]], 14);
-        if (!alt) {
-          g.color(0.2, 0.21, 0.23).mat(0.5, 0).at(0, 1.696, -0.1).cbox(-0.07, -0.024, -0.03, 0.07, 0.024, 0.0, 0.009);              // frame
-          g.color(0.32, 0.42, 0.56).mat(0.06, 1).at(0, 1.696, -0.131).cbox(-0.06, -0.016, -0.004, -0.006, 0.016, 0.002, 0.005).cbox(0.006, -0.016, -0.004, 0.06, 0.016, 0.002, 0.005);   // lenses
-          g.color(0.05, 0.05, 0.056).mat(0.7, 0); head().lathe([[0.094, 1.684], [0.101, 1.69], [0.101, 1.706], [0.094, 1.712]], 14);
-          g.color(0.09, 0.11, 0.17).mat(0.45, 0);
-          head().lathe([[0.104, 1.694], [0.118, 1.698], [0.123, 1.737], [0.118, 1.787], [0.1, 1.828], [0.064, 1.857], [0.0, 1.868]], 14);
-          g.color(C.accent).mat(0.6, 0); head().lathe([[0.119, 1.704], [0.1255, 1.712], [0.1265, 1.744], [0.1225, 1.754]], 14);
-          g.color(0.09, 0.11, 0.17).mat(0.45, 0).at(0, 1.709, -0.13).cbox(-0.07, -0.006, -0.03, 0.07, 0.008, 0.01, 0.004);
-        } else {
-          g.color(C.accent).mat(0.9, CLOTH);
-          head().lathe([[0.097, 1.72], [0.108, 1.728], [0.112, 1.756], [0.1, 1.792], [0.06, 1.822], [0.0, 1.83]], 14);
-          g.color(C.accent[0] * 0.75, C.accent[1] * 0.75, C.accent[2] * 0.75).at(0, 1.724, -0.118).cbox(-0.066, -0.005, -0.05, 0.066, 0.006, 0.012, 0.004);         // the cap's peak
-          g.color(0.2, 0.21, 0.23).mat(0.5, 0).at(0, 1.775, -0.085, 0, -0.5, 0).cbox(-0.062, -0.018, -0.02, 0.062, 0.018, 0.0, 0.008);                              // goggles pushed up
-        }
-      }
-      g.at(0, 0, 0);
-      const look = LOOKS[team], shape = Object.assign({ noArm: true }, legacy.shapes.grip);
-      const hr = handGeometry(look[0], look[1], shape), hl = mirrorX(handGeometry(look[0], look[1], Object.assign({ noArm: true }, legacy.shapes.guard)));
-      return mergeGeos([{ geo: g.build() }, { geo: hr, off: BIND[B.handR], bone: B.handR }, { geo: hl, off: BIND[B.handL], bone: B.handL }]);
-    }
+    // jacket, trousers, gloves, kit, the side's colour, head cloth. The two on a side are not twins.
+    const TEAM_TINT = [
+      [[[0.25, 0.075, 0.05], [0.15, 0.125, 0.095], [0.27, 0.2, 0.13], [0.1, 0.075, 0.05], [0.3, 0.17, 0.05], [0.5, 0.44, 0.34]],
+        [[0.21, 0.085, 0.06], [0.185, 0.165, 0.125], [0.24, 0.18, 0.12], [0.115, 0.085, 0.055], [0.3, 0.17, 0.05], [0.44, 0.4, 0.32]]],
+      [[[0.062, 0.088, 0.165], [0.06, 0.07, 0.105], [0.06, 0.062, 0.068], [0.05, 0.053, 0.06], [0.1, 0.2, 0.5], [0.045, 0.047, 0.054]],
+        [[0.072, 0.1, 0.18], [0.065, 0.075, 0.11], [0.06, 0.062, 0.068], [0.058, 0.06, 0.068], [0.1, 0.2, 0.5], [0.052, 0.054, 0.06]]],
+    ];
+    // How each weapon is carried: [where its butt (or, for a pistol, its grip) sits on the chest: right, up, forward],
+    // how far the body is bladed away from the aim, and how far back along the weapon the support hand comes.
+    const TP_HOLD = {
+      kestrel: { butt: [0.12, 0.2, 0.1], twist: 0.48, slide: 0.06 }, halberd: { butt: [0.12, 0.2, 0.1], twist: 0.48, slide: 0.04 }, longbow: { butt: [0.12, 0.2, 0.1], twist: 0.5, slide: 0.1 },
+      wasp: { butt: [0.1, 0.24, 0.22], twist: 0.42, slide: 0 }, pistol: { butt: [0.02, 0.36, 0.46], twist: 0.14, slide: 0 }, hammer: { butt: [0.02, 0.36, 0.46], twist: 0.14, slide: 0 },
+    };
 
     const chars = [], UP = V3(0, 1, 0);
-    const _t = Array.from({ length: 24 }, () => V3()), _mf = new THREE.Matrix4(), _mr = new THREE.Matrix4();
+    const _t = Array.from({ length: 40 }, () => V3()), _cq = new THREE.Quaternion();
+    // Two skinned geometries as one.
+    function joinGeos(list) {
+      let nv = 0, ni = 0; for (const g of list) { nv += g.attributes.position.count; ni += g.index.count; }
+      const out = new THREE.BufferGeometry(), idx = new Uint32Array(ni);
+      for (const name of ["position", "normal", "aAo", "aMat", "skinIndex", "skinWeight"]) {
+        const a0 = list[0].attributes[name], arr = new a0.array.constructor(nv * a0.itemSize); let o = 0;
+        for (const g of list) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
+        out.setAttribute(name, new THREE.BufferAttribute(arr, a0.itemSize));
+      }
+      let v0 = 0, i0 = 0; for (const g of list) { const I = g.index.array; for (let i = 0; i < I.length; i++) idx[i0 + i] = I[i] + v0; v0 += g.attributes.position.count; i0 += I.length; }
+      out.setIndex(new THREE.BufferAttribute(idx, 1)); out.computeBoundingSphere();
+      return out;
+    }
     function buildChars() {
-      const geoSets = [[bodyGeometry(TEAM_R, false), bodyGeometry(TEAM_W, false)], [bodyGeometry(TEAM_R, true), bodyGeometry(TEAM_W, true)]];
-      geoSets.forEach((pair, alt) => pair.forEach((geo, k) => applyAo("char." + k + "." + alt, geo))); chars.geoSets = geoSets;
-      const guns = {}; for (const id of WEAPON_IDS) guns[id] = legacy.guns[id].d.world;
+      loadSculpts();
+      const body = sculptGeo("soldier.body"), geos = [joinGeos([body, sculptGeo("soldier.raider")]), joinGeos([body, sculptGeo("soldier.warden")])];
+      // each weapon as others see it: a lighter copy, and where its two hands go (the first-person grips, in the weapon's space)
+      const guns = {}, gmat = sculptMaterial({ fill: true });
+      for (const id of WEAPON_IDS) {
+        const info = sculptInfo(id), G = info.grips, hand = (s, left) => {
+          _cq.set(s.q[0], s.q[1], s.q[2], s.q[3]); const m = left ? -1 : 1;
+          const ax = (x, y, z) => { const v = V3(x, y, z).applyQuaternion(_cq); v.x *= m; return v; }, hx = ax(1, 0, 0), hy = ax(0, 1, 0), hz = ax(0, 0, 1);
+          // the first-person hand's axes (fingers -z, palm -y) -> this skeleton's hand bone (fingers -y, palm towards the body)
+          return { pos: V3(s.p[0] * 0.001 * m, s.p[1] * 0.001, s.p[2] * 0.001), X: left ? hy.multiplyScalar(-1) : hy, Y: hz, Z: hx };
+        };
+        // the butt: the rearmost point of the weapon and the middle of its height there (a pistol: its grip)
+        const geo = sculptGeo(id + ".lod") || sculptGeo(id + ".body"), P = geo.attributes.position.array; let zb = -9, y0 = 9, y1 = -9;
+        for (let i = 2; i < P.length; i += 3) zb = Math.max(zb, P[i]);
+        for (let i = 0; i < P.length; i += 3) if (P[i + 2] > zb - 0.012) { y0 = Math.min(y0, P[i + 1]); y1 = Math.max(y1, P[i + 1]); }
+        const long = WEAPONS[id].slot === 0, H = TP_HOLD[id], left = hand(G.lh, true); left.pos.z += H.slide;
+        guns[id] = { geo, right: hand(G.rh, false), left, mag: hand(G.lhMag || G.lh, true), muzzle: info.muzzle.map((v) => v * 0.001), hold: H, long, butt: long ? V3(0, (y0 + y1) / 2, zb) : V3(0, G.rh.p[1] * 0.001, G.rh.p[2] * 0.001) };
+      }
       for (const e of ents) {
-        const geos = geoSets[e.slot & 1];       // the two on a side are not twins
         const bones = BIND.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; return b; });
         const skeleton = new THREE.Skeleton(bones, BIND.map(p => new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2])));
-        const mat = dynMaterial({ vcol: true, vmat: true, fill: true, ao: true }), mesh = new THREE.SkinnedMesh(geos[0], mat);
+        const mat = sculptMaterial({ fill: true }), mesh = new THREE.SkinnedMesh(geos[0], mat);
         mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.visible = false; mesh.matrixAutoUpdate = false; scene.add(mesh);
-        const gun = new THREE.Mesh(guns.pistol, dynMaterial({ vcol: true, vmat: true, fill: true, ao: true })); gun.frustumCulled = false; gun.matrixAutoUpdate = false; gun.visible = false; scene.add(gun);
+        const gun = new THREE.Mesh(guns.pistol.geo, gmat.clone()); gun.frustumCulled = false; gun.matrixAutoUpdate = false; gun.visible = false; scene.add(gun);
         mesh.layers.enable(10 + e.slot); gun.layers.enable(10 + e.slot);
-        chars.push({ mesh, bones, skeleton, gun, geos, guns, team: -1, cur: "", phase: e.slot * 1.7, lx: 0, lz: 0, vx: 0, vz: 0, air: 0, kick: 0, twist: 0, flashT: 0,
+        const foot = () => ({ st: true, x: 0, z: 0, yaw: 0, t: 0, fx: 0, fz: 0, fyaw: 0, sx: 0, sz: 0, sh: 0.09, sth: 0, syaw: 0, tx: 0, tz: 0, tyaw: 0, cx: 0, cz: 0, ch: 0.09, cth: 0, cyaw: 0 });
+        chars.push({ mesh, bones, skeleton, gun, geos, guns, team: -1, cur: "", phase: e.slot * 1.7, lx: 0, lz: 0, vx: 0, vz: 0, air: 0, land: 0, kick: 0, flashT: 0, act: 0, ready: 0, lean: 0, moving: false, nudge: 0, rag: RAG.make(), hit: null,
+          feet: [foot(), foot()],
           f: V3(), r: V3(), a: V3(), P: V3(), gunO: V3(), Xg: V3(), Yg: V3(), Zg: V3(), muzzle: V3() });
       }
+      chars.geos = geos;
     }
     const setBone = (b, o, X, Y, Z) => { b.matrixWorld.makeBasis(X, Y, Z).setPosition(o); };
     // A frame for a limb that runs along dir, its back towards zRef.
     function limbFrame(dir, zRef, X, Y, Z) { Y.copy(dir).multiplyScalar(-1); Z.copy(zRef).addScaledVector(Y, -zRef.dot(Y)).normalize(); X.crossVectors(Y, Z); }
     // Two bones from A reaching for T (pulled in if it is too far), bending towards pole. K is where the joint ends up.
     function ik2(A, T, l1, l2, pole, K) {
-      const d = _t[20].subVectors(T, A); let dist = d.length(); const far = (l1 + l2) * 0.998;
+      const d = _t[36].subVectors(T, A); let dist = d.length(); const far = (l1 + l2) * 0.998;
       if (dist > far) { T.copy(A).addScaledVector(d, far / dist); dist = far; }
       dist = Math.max(dist, Math.abs(l1 - l2) + 0.01); d.normalize();
       const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-      const p = _t[21].copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+      const p = _t[37].copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
       K.copy(A).addScaledVector(d, a).addScaledVector(p, h);
     }
     // up leaned towards fwd by ang: fills Y (the new up) and Z (the new back).
     function leanFrame(up, fwd, ang, Y, Z) { const c = Math.cos(ang), s2 = Math.sin(ang); Y.copy(up).multiplyScalar(c).addScaledVector(fwd, s2); Z.copy(fwd).multiplyScalar(-c).addScaledVector(up, s2); }
+    const hermite = (v, m0, m1) => (v * v * v - 2 * v * v + v) * m0 + (-2 * v * v * v + 3 * v * v) + (v * v * v - v * v) * m1;
 
+    // working vectors for the posing, by name
+    const pv = {}; for (const k of "fh rh md upP tf Xp Yp Zp Xs Ys Zs rc fc Yc Zc Xh Yh Zh spineO chestO headO rootO back S W E rest pole X Y Z d ff fr ankle hip K tmp".split(" ")) pv[k] = V3();
+    // A foot tipped by th (toes down positive) about the ball of the foot, or about the heel when the toes are up:
+    // how far its ankle has come forward of where it stands flat, and how high the ankle is.
+    const footRock = (th, out) => { const c = Math.cos(th), s2 = Math.sin(th); if (th >= 0) { out[0] = 0.12 - 0.12 * c + 0.09 * s2; out[1] = 0.12 * s2 + 0.09 * c; } else { out[0] = 0.08 * c + 0.09 * s2 - 0.08; out[1] = -0.08 * s2 + 0.09 * c; } return out; };
+    const _rock = [0, 0];
     function poseChar(c, e, x, y, z, dt) {
-      const B = BONE, bn = c.bones, id = e.cur, gd = legacy.guns[id].d, w = WEAPONS[id], long = w.slot === 0;
-      const act = e.alive && (e.planting >= 0 || e.defusing >= 0) ? 1 : 0;
-      c.act = damp(c.act || 0, act, 9, dt);
-      // Bladed towards the weapon: the left shoulder leads.
-      const twist = (long ? 0.42 : 0.12) * (1 - c.act), yawB = e.yaw - twist * 0.45, yawC = e.yaw - twist;
-      const f = c.f.set(-Math.sin(yawB), 0, -Math.cos(yawB)), r = c.r.set(Math.cos(yawB), 0, -Math.sin(yawB));
-      const fc = _t[0].set(-Math.sin(yawC), 0, -Math.cos(yawC)), rc = _t[1].set(Math.cos(yawC), 0, -Math.sin(yawC));
-      const pitch = clamp(e.pitch + (e.slot === mySlot ? e.recY * DEG : 0), -1.35, 1.35);
-      // How it is moving, as the eye would judge it.
+      // Hit, it is no longer posed at all: it falls (see RAG below) from the pose it was caught in.
+      if (!e.alive) { if (!c.rag.on) { poseLive(c, e, x, y, z, 0); RAG.start(c, e); } RAG.step(c, dt); RAG.pose(c); return; }
+      c.rag.on = false; c.hit = null;
+      poseLive(c, e, x, y, z, dt);
+    }
+    function poseLive(c, e, x, y, z, dt) {
+      const B = BONE, bn = c.bones, gd = c.guns[e.cur], w = WEAPONS[e.cur], long = gd.long, v = pv;
+      const act = e.planting >= 0 || e.defusing >= 0 ? 1 : 0;
+      c.act = damp(c.act, act, 9, dt);
+      // ---- how it is moving, as the eye would judge it
       if (dt > 0) { const ivx = (x - c.lx) / dt, ivz = (z - c.lz) / dt; if (Math.hypot(ivx, ivz) < 12) { c.vx = damp(c.vx, ivx, 14, dt); c.vz = damp(c.vz, ivz, 14, dt); } else { c.vx = c.vz = 0; } c.lx = x; c.lz = z; }
       if (TEST && TEST.charVel) { c.vx = TEST.charVel[0]; c.vz = TEST.charVel[1]; }
-      const dead = !e.alive, sp = dead ? 0 : Math.hypot(c.vx, c.vz), mv = clamp01(sp / 1.1);
-      c.air = damp(c.air, e.ground || dead ? 0 : 1, 14, dt);
-      const half = 0.13 + 0.04 * sp;
-      c.phase += sp / (half * 1.3) * dt;
+      const sp = Math.hypot(c.vx, c.vz), mv = clamp01((sp - 0.15) / 0.5), idle = 1 - mv;
+      c.air = damp(c.air, e.ground ? 0 : 1, 14, dt); c.land = damp(c.land, 0, 8, dt);
+      const cr = Math.max(e.crouchAmt, c.act * 0.95);
+      // ---- which way it faces. Bladed towards the weapon: the left shoulder leads.
+      const twist = gd.hold.twist * (1 - c.act), yawB = e.yaw - twist * 0.45, yawC = e.yaw - twist;
+      const f = c.f.set(-Math.sin(yawB), 0, -Math.cos(yawB)), r = c.r.set(Math.cos(yawB), 0, -Math.sin(yawB));
+      const fh = v.fh.set(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)), rh = v.rh.set(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
+      const pitch = clamp(e.pitch + (e.slot === mySlot ? e.recY * DEG : 0), -1.35, 1.35);
+      const md = v.md; if (sp > 0.25) md.set(c.vx / sp, 0, c.vz / sp); else md.copy(f);
+      const vf = c.vx * f.x + c.vz * f.z, vs = c.vx * r.x + c.vz * r.z, sidey = sp > 0.25 ? Math.abs(vs) / sp : 0, backy = sp > 0.25 && vf < 0 ? -vf / sp : 0;
+      const run = clamp01((sp - 2.5) / 2.5) * (1 - 0.75 * sidey) * (1 - 0.6 * backy);            // a run is a forward thing: sideways and backwards the steps stay short and low
+      // ---- the stride. One step covers `step` metres; each foot is down for `duty` of the two-step cycle, and while it
+      //      is down the body passes over it by `reach` metres. A walk has both feet down in turn; a run has neither
+      //      down between steps (at full speed one step is 1.85 m, the distance between two footfall sounds).
+      const step = Math.max(0.12, (sp <= 2.5 ? 0.45 + 0.16 * sp : lerp(0.85, 1.85, run)) * Math.sqrt(Math.min(1, sp / 0.8)) * (1 - 0.4 * sidey) * (1 - 0.25 * backy) * (1 - 0.3 * cr));
+      const duty = Math.min(lerp(0.62, 0.3, run), lerp(0.86, 0.62, cr) * (1 - 0.4 * sidey) / (2 * step)), reach = 2 * step * duty, ahead = reach * lerp(0.42, 0.36, run);
+      const dph = PI * sp / step, moving = mv >= 0.05;
+      if (moving && !c.moving) {                 // setting off: the foot that is further behind goes first
+        const F0 = c.feet[0], F1 = c.feet[1], k = (F1.x - x) * md.x + (F1.z - z) * md.z < (F0.x - x) * md.x + (F0.z - z) * md.z ? 1 : 0;
+        c.phase = (duty - 0.5 * k) * TAU; c.nudge = 0;
+      }
+      c.moving = moving;
+      if (moving) { c.phase += dph * dt; if (c.nudge) { const q = c.nudge * (1 - Math.exp(-10 * dt)); c.phase += q; c.nudge -= q; } }
       if (TEST && TEST.charPhase !== undefined) c.phase = TEST.charPhase;
-      const md = _t[2]; if (sp > 0.25) md.set(c.vx / sp, 0, c.vz / sp); else md.copy(f);
-      const vf = c.vx * f.x + c.vz * f.z, cr = Math.max(e.crouchAmt, c.act * 0.95);
-      // A body that has been hit folds at the knees first, then goes over backwards.
-      const fall = dead ? clamp01(e.dieT / 0.75) : 0, fk = fall * fall * (3 - 2 * fall), buckle = dead ? Math.sin(Math.min(1, e.dieT / 0.5) * PI) * 0.3 : 0, dv = (e.slot + G.round) % 3;
+      let u0 = c.phase / TAU; u0 -= Math.floor(u0);                 // 0 = the left heel comes down, 0.5 = the right
+      // ---- pelvis. Walking it rides highest over the standing leg; running it is lowest there and thrown up between
+      //      steps. It shifts towards the standing foot, and turns to carry the swinging leg forward.
       c.kick = damp(c.kick, 0, 16, dt);
-      const bob = (1 - Math.abs(Math.cos(c.phase))) * 0.04 * mv * (1 - c.air);
-      const P = c.P.set(x, y + 0.885 - cr * 0.36 - bob - buckle + c.air * 0.03, z).addScaledVector(r, Math.sin(c.phase) * 0.02 * mv).addScaledVector(f, -0.02 - cr * 0.06 + c.act * 0.1);
-      setBone(bn[B.root], _t[3].set(x, y, z), r, UP, _t[4].copy(f).multiplyScalar(-1));
-      setBone(bn[B.pelvis], P, r, UP, _t[4]);
-      // Spine, chest and head lean with the stride, the crouch and the aim.
-      const lean = 0.08 + cr * 0.3 + clamp(vf, -3, 6) * 0.034 - pitch * 0.28 + c.act * 0.45, Ys = _t[5], Zs = _t[6];
-      leanFrame(UP, f, lean, Ys, Zs);
-      const spineO = _t[7].copy(P).addScaledVector(UP, 0.08); setBone(bn[B.spine], spineO, r, Ys, Zs);
-      const Yc = _t[8], Zc = _t[9]; leanFrame(UP, fc, lean + 0.06 + cr * 0.12 - pitch * 0.22, Yc, Zc);
-      const chestO = _t[10].copy(spineO).addScaledVector(Ys, 0.2); setBone(bn[B.chest], chestO, rc, Yc, Zc);
-      const fh = _t[11].set(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)), rh = _t[12].set(Math.cos(e.yaw), 0, -Math.sin(e.yaw)), Yh = _t[13], Zh = _t[14];
-      leanFrame(UP, fh, 0.05 - pitch * 0.85 + c.act * 0.4 + fk * 0.2 + Math.sin(c.phase * 2) * 0.03 * mv, Yh, Zh);
-      const headO = _t[15].copy(chestO).addScaledVector(Yc, 0.28); setBone(bn[B.head], headO, rh, Yh, Zh);
-      // The weapon points where its owner looks.
+      const over = Math.cos(2 * TAU * (u0 - duty / 2)), ground = 1 - c.air;                      // 1 = square over a standing foot
+      const bob = mv * ground * (lerp(0.018, -0.05, run) * over - lerp(0.02, 0.03, run)), sway = -Math.sin(TAU * u0) * 0.02 * mv * (1 - 0.6 * run);
+      const pYaw = -Math.cos(TAU * u0) * (0.07 + 0.06 * run) * mv * (1 - sidey), pRoll = Math.sin(TAU * u0) * 0.04 * mv * ground;
+      const breath = Math.sin(simTime * 1.6 + e.slot * 2.1) * 0.004, shift = Math.sin(simTime * 0.43 + e.slot) * 0.012 * idle * (1 - cr);
+      const standH = 0.875 - cr * 0.27 + bob + c.air * 0.03 - c.land * 0.13;
+      const P = c.P.set(x, y + standH, z).addScaledVector(r, sway + shift).addScaledVector(f, -0.06 - cr * 0.12 + c.act * 0.16);
+      // the torso leans into the weapon, further with the stride and the crouch, and back or forward with the aim
+      c.lean = damp(c.lean, clamp(vf, -3, 6) * 0.03, 8, dt);
+      const leanA = 0.19 + cr * 0.42 + c.lean - pitch * 0.28 + c.act * 0.3 + c.land * 0.2;
+      const tf = v.tf.copy(f).applyAxisAngle(UP, pYaw);
+      const Xp = v.Xp, Yp = v.Yp, Zp = v.Zp;
+      leanFrame(UP, tf, leanA * 0.3, Yp, Zp); Xp.crossVectors(Yp, Zp).addScaledVector(Yp, -pRoll).normalize(); Yp.crossVectors(Zp, Xp);
+      setBone(bn[B.root], v.rootO.set(x, y, z), r, UP, v.back.copy(f).multiplyScalar(-1));
+      setBone(bn[B.pelvis], P, Xp, Yp, Zp);
+      const Xs = v.Xs, Ys = v.Ys, Zs = v.Zs; leanFrame(UP, tf, leanA, Ys, Zs); Xs.crossVectors(Ys, Zs);
+      const spineO = v.spineO.copy(P).addScaledVector(Yp, 0.08); setBone(bn[B.spine], spineO, Xs, Ys, Zs);
+      // chest: turned against the hips as they swing, and away from the aim to bring the weapon's shoulder back
+      const fc = v.fc.copy(tf).applyAxisAngle(UP, (yawC - yawB) - pYaw * 1.6), rc = v.rc, Yc = v.Yc, Zc = v.Zc;
+      leanFrame(UP, fc, leanA + 0.1 + cr * 0.06 - pitch * 0.22, Yc, Zc); rc.crossVectors(Yc, Zc);
+      const chestO = v.chestO.copy(spineO).addScaledVector(Ys, 0.2 + breath); setBone(bn[B.chest], chestO, rc, Yc, Zc);
+      // head: level and on the aim whatever the body does; laid over towards the stock of a long weapon
+      const Xh = v.Xh, Yh = v.Yh, Zh = v.Zh, cheek = long ? 0.14 * (1 - c.act) * (1 - c.ready) : 0;
+      leanFrame(UP, fh, 0.05 - pitch * 0.85 + c.act * 0.4, Yh, Zh); Xh.crossVectors(Yh, Zh);
+      if (cheek) { Yh.addScaledVector(Xh, cheek).normalize(); Xh.crossVectors(Yh, Zh); }
+      const headO = v.headO.copy(chestO).addScaledVector(Yc, 0.28).addScaledVector(rc, cheek * 0.2); setBone(bn[B.head], headO, Xh, Yh, Zh);
+      // ---- the weapon: butt in the shoulder, muzzle where its owner looks; lowered on the run, tipped for a reload
       const rl = e.reloadT > 0 ? 1 - e.reloadT / w.reload : -1, tilt = rl >= 0 ? track([[0, 0], [0.12, 1], [0.75, 1], [0.9, 0]], rl) : 0;
-      c.ready = damp(c.ready || 0, sp > 3.4 && simTime - (c.shotAt || -9) > 0.8 && rl < 0 && !dead ? 1 : 0, 7, dt);
+      c.ready = damp(c.ready, sp > 3.4 && vf > 0.85 * sp && simTime - (c.shotAt || -9) > 0.8 && rl < 0 ? 1 : 0, 7, dt);      // lowered only in a flat run ahead
       const gp = pitch + tilt * 0.3 - c.kick * 0.02 - c.ready * 0.45, cp = Math.cos(gp), a = c.a.set(-Math.sin(e.yaw) * cp, Math.sin(gp), -Math.cos(e.yaw) * cp);
-      const Zg = c.Zg.copy(a).multiplyScalar(-1), Xg = c.Xg.copy(rh), Yg = c.Yg.crossVectors(Zg, Xg), gunO = c.gunO.copy(chestO);
-      if (long) gunO.addScaledVector(rc, 0.085).addScaledVector(Yc, 0.178 - tilt * 0.05 - c.ready * 0.1).addScaledVector(a, 0.2 - c.kick * 0.03 - c.ready * 0.02).addScaledVector(fc, c.ready * 0.06);
-      else gunO.addScaledVector(rc, 0.03).addScaledVector(Yc, 0.2 - tilt * 0.06 - c.ready * 0.16).addScaledVector(a, 0.5 - c.kick * 0.04 - tilt * 0.12 - c.ready * 0.14);
-      // Arms: wrists where the hands sit on the weapon, elbows down and out.
-      const gs = (p, out) => out.copy(gunO).addScaledVector(Xg, p[0]).addScaledVector(Yg, p[1]).addScaledVector(Zg, p[2]);
-      const hold = (1 - c.act) * (1 - fk);
+      const Zg = c.Zg.copy(a).multiplyScalar(-1), Xg = c.Xg.copy(rh).applyAxisAngle(a, -tilt * 0.5), Yg = c.Yg.crossVectors(Zg, Xg).normalize(); Xg.crossVectors(Yg, Zg);
+      // the butt keeps its place on the chest; the weapon swings about it
+      const H = gd.hold.butt, bt = gd.butt, gunO = c.gunO.copy(chestO).addScaledVector(rc, H[0]).addScaledVector(Yc, H[1] - tilt * 0.04 - c.ready * 0.06 + Math.sin(2 * TAU * u0 + 0.6) * 0.006 * mv)
+        .addScaledVector(fc, H[2] - c.kick * 0.02).addScaledVector(Zg, -bt.z).addScaledVector(Yg, -bt.y);
+      const gs = (q, out) => out.copy(gunO).addScaledVector(Xg, q.x).addScaledVector(Yg, q.y).addScaledVector(Zg, q.z);
+      const gv = (q, out) => out.set(0, 0, 0).addScaledVector(Xg, q.x).addScaledVector(Yg, q.y).addScaledVector(Zg, q.z);
+      const hold = 1 - c.act;
+      // ---- arms: wrists where the hands sit on the weapon, elbows down and out
       for (let k = 0; k < 2; k++) {
-        const sx = k ? 1 : -1, A = k ? B.armR : B.armL, hp = k ? gd.right : gd.left, hf = k ? gd.rightF : gd.leftF;
-        const S = _t[16].copy(chestO).addScaledVector(rc, sx * 0.205).addScaledVector(Yc, 0.2), W = gs(hp.pos, _t[17]);
-        if (!k && rl >= 0) { const tm = track([[0.06, 0], [0.22, 1], [0.7, 1], [0.86, 0]], rl), dip = track([[0.24, 0], [0.38, 1], [0.5, 1], [0.66, 0]], rl); W.lerp(gs(gd.lhMag, _t[18]), tm).addScaledVector(UP, -0.22 * dip); }
-        // Hands that are not on the weapon: down to the charge, or loose at the sides.
-        if (hold < 0.999) { const rest = _t[18]; if (c.act > 0.01 && !dead) rest.set(x, y + 0.2, z).addScaledVector(f, 0.42).addScaledVector(r, sx * 0.09);
-          else if (dv === 0) rest.copy(S).addScaledVector(UP, -0.22 - k * 0.2).addScaledVector(r, sx * (0.44 - k * 0.2)).addScaledVector(f, 0.12);
-          else if (dv === 1) rest.copy(S).addScaledVector(UP, k ? 0.3 : -0.1).addScaledVector(r, sx * 0.24).addScaledVector(f, 0.3);
-          else rest.copy(S).addScaledVector(UP, -0.4).addScaledVector(r, k ? -0.12 : -0.3).addScaledVector(f, k ? 0.3 : 0.1);
-          W.lerp(rest, 1 - hold); }
-        const pole = _t[19].set(0, -1, 0).addScaledVector(rc, sx * (k ? 0.75 : 0.35)).addScaledVector(fc, k ? -0.3 : 0.1), E = _t[22];
+        const sx = k ? 1 : -1, A = k ? B.armR : B.armL, hp = k ? gd.right : gd.left;
+        const S = v.S.copy(chestO).addScaledVector(rc, sx * 0.205).addScaledVector(Yc, 0.2).addScaledVector(fc, k || !long ? 0 : 0.03), W = gs(hp.pos, v.W);
+        if (!k && rl >= 0) { const tm = track([[0.06, 0], [0.2, 1], [0.7, 1], [0.86, 0]], rl), dip = track([[0.26, 0], [0.4, 1], [0.5, 1], [0.64, 0]], rl); W.lerp(gs(gd.mag.pos, v.tmp), tm).addScaledVector(UP, -0.24 * dip).addScaledVector(rc, -0.08 * dip); }
+        // Hands that are not on the weapon are down at the charge.
+        if (hold < 0.999) W.lerp(v.rest.set(x, y + 0.2, z).addScaledVector(f, 0.42).addScaledVector(r, sx * 0.09), 1 - hold);
+        const pole = v.pole.set(0, -1, 0).addScaledVector(rc, sx * (k ? 0.75 : 0.35)).addScaledVector(fc, k ? -0.3 : 0.1), E = v.E;
         ik2(S, W, L_ARM, L_FORE, pole, E);
-        const X = _t[23], Y = _t[18], Z = _t[19], d1 = _t[21].subVectors(E, S).normalize(); limbFrame(d1, Zg, X, Y, Z); setBone(bn[A], S, X, Y, Z);
-        const d2 = _t[21].subVectors(W, E).normalize(); limbFrame(d2, Zg, X, Y, Z); setBone(bn[A + 1], E, X, Y, Z);
+        const X = v.X, Y = v.Y, Z = v.Z, d = v.d;
+        limbFrame(d.subVectors(E, S).normalize(), Zg, X, Y, Z); setBone(bn[A], S, X, Y, Z);
+        limbFrame(d.subVectors(W, E).normalize(), Zg, X, Y, Z); setBone(bn[A + 1], E, X, Y, Z);
         // The hand keeps the weapon's grip; let go, it simply follows the forearm.
-        if (hold > 0.5) { X.set(0, 0, 0).addScaledVector(Xg, hf.x.x).addScaledVector(Yg, hf.x.y).addScaledVector(Zg, hf.x.z); Y.set(0, 0, 0).addScaledVector(Xg, hf.y.x).addScaledVector(Yg, hf.y.y).addScaledVector(Zg, hf.y.z); Z.crossVectors(X, Y); }
-        else { Z.copy(d2).multiplyScalar(-1); Y.copy(rc).multiplyScalar(-sx).addScaledVector(Z, sx * rc.dot(Z)).normalize(); X.crossVectors(Y, Z); }
+        if (hold > 0.5) { gv(hp.X, X); gv(hp.Y, Y); Z.crossVectors(X, Y).normalize(); X.crossVectors(Y, Z); }
         setBone(bn[A + 2], W, X, Y, Z);
       }
-      // Legs: each foot goes where its step lands; the knee points the way the body faces.
-      const back = _t[4].copy(f).multiplyScalar(-1);
+      // ---- legs. A foot that is down stays exactly where it was put until it is its turn to swing.
+      const back = v.back, cyc = dph > 0.01 ? TAU / dph : 9, liftOff = 0.75 + 0.3 * run, strike = -0.3 * (1 - run) * (1 - cr);
       for (let k = 0; k < 2; k++) {
-        const sx = k ? 1 : -1, T = k ? B.thighR : B.thighL, ph = c.phase + (k ? PI : 0), swing = Math.max(0, -Math.sin(ph)), idle = 1 - mv;
-        let along = half * Math.cos(ph) * mv, lift = swing * (0.07 + 0.035 * sp) * mv; const mvInv = 1 - mv * 0.5;
-        const tuck = c.air; along = lerp(along, k ? -0.16 : 0.14, tuck); lift = lerp(lift, k ? 0.2 : 0.12, tuck);
-        if (dead && k && dv !== 1) lift += 0.1 * fk;                                    // one knee stays up
-        const foot = _t[16].set(x, y + lift, z).addScaledVector(r, sx * (0.105 + 0.045 * idle)).addScaledVector(md, along).addScaledVector(f, (idle * (k ? -0.17 : 0.17) + cr * (k ? -0.14 : 0.14) * mvInv) * (1 - c.act * 0.6));
-        const ankle = _t[17].copy(foot).addScaledVector(UP, 0.09), hip = _t[22].copy(P).addScaledVector(r, sx * 0.095).addScaledVector(UP, -0.02), K = _t[5];
-        const pole = _t[6].copy(f).addScaledVector(r, sx * (0.28 - 0.2 * cr)).addScaledVector(UP, 0.15);
+        const sx = k ? 1 : -1, T = k ? B.thighR : B.thighL, F = c.feet[k];
+        const wide = sx * (lerp(0.1, 0.07, run) + 0.05 * cr + 0.05 * sidey), stag = ((k ? -0.17 : 0.17) * (long ? 1 : 0.6) + cr * (k ? -0.16 : 0.12)) * (1 - c.act * 0.6);
+        let u = u0 + 0.5 * k; u -= Math.floor(u);
+        let ax, az, ah, th = 0, fyaw = yawB;                          // the ankle on the ground plan, its height, the foot's tip and heading
+        if (!moving) {
+          // standing: a foot stays where it is until the body has turned or drifted away from it, then it steps
+          const wx = x + r.x * (wide + sx * 0.05) + f.x * stag, wz = z + r.z * (wide + sx * 0.05) + f.z * stag;
+          if (!F.st) { F.st = true; F.x = F.cx; F.z = F.cz; F.yaw = F.cyaw; F.t = 0; }                      // caught in the air or mid-stride: it comes down where it is
+          if (Math.hypot(wx - F.x, wz - F.z) > 0.9) { F.x = wx; F.z = wz; F.yaw = yawB; F.t = 0; }          // (the body was moved from over it)
+          const off = Math.hypot(wx - F.x, wz - F.z), other = c.feet[1 - k]; let lift = 0;
+          if (F.t <= 0 && other.t <= 0 && (off > 0.13 || Math.abs(dyawOf(yawB, F.yaw)) > 0.55)) { F.t = 1; F.fx = F.x; F.fz = F.z; F.fyaw = F.yaw; }
+          if (F.t > 0) { F.t = Math.max(0, F.t - dt / 0.26); const q = smooth(1 - F.t); F.x = lerp(F.fx, wx, q); F.z = lerp(F.fz, wz, q); F.yaw = F.fyaw + dyawOf(yawB, F.fyaw) * q; lift = Math.sin(q * PI) * 0.06; th = Math.sin(q * PI) * 0.25; }
+          ax = F.x; az = F.z; ah = 0.09 + lift; fyaw = F.yaw;
+        } else if (u < duty) {
+          if (!F.st) { F.st = true; F.x = F.tx; F.z = F.tz; F.yaw = F.tyaw; }                               // it comes down where it was reaching
+          const s = u / duty;
+          if (Math.hypot(F.x - x, F.z - z) > 1.3) { F.x = x + r.x * wide + md.x * (ahead - reach * s); F.z = z + r.z * wide + md.z * (ahead - reach * s); F.yaw = yawB; }
+          // heel first, then flat, then up onto the toes as the body passes over
+          th = s < 0.18 ? strike * (1 - s / 0.18) : liftOff * smooth(clamp01((s - 0.5) / 0.5));
+          const rk = footRock(th, _rock); fyaw = F.yaw;
+          ax = F.x - Math.sin(fyaw) * rk[0]; az = F.z - Math.cos(fyaw) * rk[0]; ah = rk[1];
+        } else {
+          if (F.st) { F.st = false; F.sx = F.cx; F.sz = F.cz; F.sh = F.ch; F.sth = F.cth; F.syaw = F.yaw; }  // it leaves the ground from where it stood
+          const q = (u - duty) / (1 - duty), left = (1 - q) * (1 - duty) * cyc, es = smooth(q);
+          // where it will come down: ahead of where the body will be by then
+          F.tx = x + c.vx * left + md.x * ahead + r.x * wide; F.tz = z + c.vz * left + md.z * ahead + r.z * wide; F.tyaw = yawB;
+          const rk = footRock(strike, _rock);
+          ax = lerp(F.sx, F.tx - Math.sin(yawB) * rk[0], es); az = lerp(F.sz, F.tz - Math.cos(yawB) * rk[0], es);
+          ah = lerp(F.sh, rk[1], q) + Math.pow(Math.sin(PI * Math.pow(q, 0.8)), 1.2) * (0.05 + 0.3 * run * (1 - cr));
+          th = lerp(F.sth, strike, smooth(clamp01(q * 1.3))) + Math.sin(PI * q) * 0.25 * run; fyaw = F.syaw + dyawOf(yawB, F.syaw) * es;
+        }
+        // off the ground the legs are drawn up, one ahead of the other
+        if (c.air > 0.01) {
+          const qa = c.air, bx = x + r.x * wide + md.x * (k ? -0.16 : 0.14), bz = z + r.z * wide + md.z * (k ? -0.16 : 0.14);
+          ax = lerp(ax, bx, qa); az = lerp(az, bz, qa); ah = lerp(ah, k ? 0.26 : 0.18, qa); th = lerp(th, 0.45, qa); fyaw = fyaw + dyawOf(yawB, fyaw) * qa;
+          if (qa > 0.5) { F.st = false; F.sx = ax; F.sz = az; F.sh = ah; F.sth = th; F.syaw = fyaw; F.tx = x + r.x * wide + md.x * (k ? -0.1 : 0.12); F.tz = z + r.z * wide + md.z * (k ? -0.1 : 0.12); F.tyaw = yawB; }
+        }
+        F.cx = ax; F.cz = az; F.ch = ah; F.cth = th; F.cyaw = fyaw;
+        const ff = v.ff.set(-Math.sin(fyaw), 0, -Math.cos(fyaw)), fr = v.fr.set(Math.cos(fyaw), 0, -Math.sin(fyaw));
+        const ankle = v.ankle.set(ax, y + ah, az), hip = v.hip.copy(P).addScaledVector(Xp, sx * 0.095).addScaledVector(Yp, -0.02), K = v.K;
+        const pole = v.pole.copy(f).addScaledVector(r, sx * lerp(0.26 - 0.18 * cr, 0.06, mv)).addScaledVector(UP, 0.15);      // knees a little out standing, straight ahead in a stride
         ik2(hip, ankle, L_THIGH, L_SHIN, pole, K);
-        const X = _t[23], Y = _t[18], Z = _t[19], d1 = _t[21].subVectors(K, hip).normalize(); limbFrame(d1, back, X, Y, Z); setBone(bn[T], hip, X, Y, Z);
-        const d2 = _t[21].subVectors(ankle, K).normalize(); limbFrame(d2, back, X, Y, Z); setBone(bn[T + 1], K, X, Y, Z);
-        // Toes down while the foot is in the air, flat when it is planted.
-        leanFrame(UP, f, Math.min(0.7, lift * 5) + tuck * 0.3, Y, Z); setBone(bn[T + 2], ankle, r, Y, Z);
-      }
-      // Going over: the whole pose turns about the heels and settles on its back.
-      if (fk > 0) {
-        const side = (e.slot & 1 ? 1 : -1) * 0.5;
-        // On the back, on the face, or onto one side.
-        _mf.makeTranslation(x, y + fk * (dv === 2 ? 0.2 : 0.125), z);
-        if (dv === 2) _mr.makeRotationAxis(f, fk * side * 2 * (PI / 2 - 0.08)); else _mr.makeRotationAxis(r, fk * (dv === 1 ? -1 : 1) * (PI / 2 - 0.05));
-        _mf.multiply(_mr); _mr.makeRotationY(fk * side); _mf.multiply(_mr); _mr.makeTranslation(-x, -y, -z); _mf.multiply(_mr);
-        for (let i = 0; i < bn.length; i++) bn[i].matrixWorld.premultiply(_mf);
+        const X = v.X, Y = v.Y, Z = v.Z, d = v.d;
+        limbFrame(d.subVectors(K, hip).normalize(), back, X, Y, Z); setBone(bn[T], hip, X, Y, Z);
+        limbFrame(d.subVectors(ankle, K).normalize(), back, X, Y, Z); setBone(bn[T + 1], K, X, Y, Z);
+        leanFrame(UP, ff, th, Y, Z); setBone(bn[T + 2], ankle, fr, Y, Z);
       }
       c.skeleton.update();
-      // The weapon itself, and where its muzzle is for the flash and the tracer.
-      c.gun.matrix.makeBasis(Xg, Yg, Zg).setPosition(gunO);
-      if (fk > 0) { _mr.makeRotationAxis(Zg, fk * 1.4); c.gun.matrix.multiply(_mr); c.gun.matrix.elements[13] = lerp(gunO.y, y + 0.05, fk); }
-      c.gun.matrixWorldNeedsUpdate = true;
-      gs(gd.muzzle, c.muzzle);
+      // ---- the weapon itself, and where its muzzle is for the flash and the tracer
+      c.gun.matrix.makeBasis(Xg, Yg, Zg).setPosition(gunO); c.gun.matrixWorldNeedsUpdate = true;
+      gs(v.tmp.set(gd.muzzle[0], gd.muzzle[1], gd.muzzle[2]), c.muzzle);
     }
+
+    /* ---- Going down. A body that is hit stops being posed and becomes eighteen points joined by rods: hips, the small
+     * of the back, shoulders, head, elbows, hands, knees, ankles and toes, and two for the weapon it lets go of. They
+     * start where the living pose had them, moving as the body was moving and shoved by whatever killed it, and
+     * then simply fall: the rods keep their lengths, the waist and the neck bend only so far, knees fold only
+     * forwards, nothing passes through the ground, a wall, or the body's own trunk. When it has come to rest it is left
+     * alone. The skeleton is read back off the points. ---- */
+    const RAG = (() => {
+      const N = 18, HIPL = 0, HIPR = 1, SPN = 2, SHL = 3, SHR = 4, HEAD = 5, ELL = 6, HNL = 7, ELR = 8, HNR = 9, KNL = 10, FTL = 11, KNR = 12, FTR = 13, TOL = 14, TOR = 15, GA = 16, GZ = 17, H = 1 / 120;
+      const bind = [[-0.095, 0.93, 0], [0.095, 0.93, 0], [0, 1.13, 0], [-0.205, 1.43, 0], [0.205, 1.43, 0], [0, 1.62, 0], [-0.205, 1.14, 0], [-0.205, 0.87, 0], [0.205, 1.14, 0], [0.205, 0.87, 0],
+        [-0.095, 0.5, 0], [-0.095, 0.09, 0], [0.095, 0.5, 0], [0.095, 0.09, 0], [-0.095, 0.02, -0.18], [0.095, 0.02, -0.18]];
+      const rad = [0.1, 0.1, 0.115, 0.09, 0.09, 0.11, 0.05, 0.045, 0.05, 0.045, 0.06, 0.075, 0.06, 0.075, 0.03, 0.03, 0.03, 0.02];
+      const inv = [0.5, 0.5, 0.4, 0.6, 0.6, 0.8, 1.2, 1.5, 1.2, 1.5, 1, 1.2, 1, 1.2, 1.5, 1.5, 1.4, 1.4];      // one over the weight each point carries
+      const bd = (i, j) => Math.hypot(bind[i][0] - bind[j][0], bind[i][1] - bind[j][1], bind[i][2] - bind[j][2]);
+      const rods = [], rod = (i, j, lo, hi) => rods.push([i, j, bd(i, j) * (lo || 1), bd(i, j) * (hi || 1)]);      // [i, j, shortest, longest]
+      rod(HIPL, HIPR); rod(HIPL, SPN); rod(HIPR, SPN); rod(SHL, SHR); rod(SHL, SPN); rod(SHR, SPN);
+      rod(HIPL, SHL, 0.74, 1.08); rod(HIPR, SHR, 0.74, 1.08); rod(HIPL, SHR, 0.8, 1.06); rod(HIPR, SHL, 0.8, 1.06);      // the waist bends and turns, so far
+      rod(SHL, HEAD); rod(SHR, HEAD); rod(SPN, HEAD, 0.9, 1);
+      rod(SHL, ELL); rod(ELL, HNL); rod(SHR, ELR); rod(ELR, HNR); rod(HIPL, KNL); rod(KNL, FTL); rod(HIPR, KNR); rod(KNR, FTR); rod(FTL, TOL); rod(FTR, TOR);
+      rod(KNL, TOL, 0.86, 1.2); rod(KNR, TOR, 0.86, 1.2);                                                                  // the ankle
+      // what may not pass through what: [i, j, nearest]
+      const apart = [[HNL, HIPL, 0.14], [HNL, HIPR, 0.14], [HNR, HIPL, 0.14], [HNR, HIPR, 0.14], [HNL, SPN, 0.17], [HNR, SPN, 0.17], [HNL, SHR, 0.2], [HNR, SHL, 0.2], [ELL, SPN, 0.17], [ELR, SPN, 0.17],
+        [ELL, HIPL, 0.13], [ELR, HIPR, 0.13], [KNL, KNR, 0.17], [FTL, FTR, 0.15], [KNL, FTR, 0.14], [KNR, FTL, 0.14], [HNL, HEAD, 0.17], [HNR, HEAD, 0.17], [KNL, SHL, 0.3], [KNR, SHR, 0.3],
+        [KNL, HEAD, 0.32], [KNR, HEAD, 0.32], [SHL, HNL, 0.16], [SHR, HNR, 0.16], [HIPL, FTL, 0.3], [HIPR, FTR, 0.3], [HNL, HNR, 0.09], [TOL, TOR, 0.08], [FTL, HIPR, 0.2], [FTR, HIPL, 0.2]];
+      const a = V3(), b = V3(), n = V3(), nf = V3(), q = V3(), m = V3();
+      const get = (P, i, out) => out.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+      const add = (P, i, d, k) => { P[i * 3] += d.x * k; P[i * 3 + 1] += d.y * k; P[i * 3 + 2] += d.z * k; };
+      const make = () => ({ on: false, sleep: false, quiet: 0, acc: 0, gunL: 0.5, P: new Float32Array(N * 3), Q: new Float32Array(N * 3) });
+
+      // The body is hit: take its points from the skeleton as it stands, and give them their first speeds.
+      function start(c, e) {
+        const R = c.rag, P = R.P, Q = R.Q, bn = c.bones, B = BONE;
+        const put = (i, mtx, lx, ly, lz) => { const el = mtx.elements; P[i * 3] = el[12] + el[0] * lx + el[4] * ly + el[8] * lz; P[i * 3 + 1] = el[13] + el[1] * lx + el[5] * ly + el[9] * lz; P[i * 3 + 2] = el[14] + el[2] * lx + el[6] * ly + el[10] * lz; };
+        put(HIPL, bn[B.thighL].matrixWorld, 0, 0, 0); put(HIPR, bn[B.thighR].matrixWorld, 0, 0, 0); put(SPN, bn[B.chest].matrixWorld, 0, -0.1, 0);
+        put(SHL, bn[B.armL].matrixWorld, 0, 0, 0); put(SHR, bn[B.armR].matrixWorld, 0, 0, 0); put(HEAD, bn[B.head].matrixWorld, 0, 0.11, 0);
+        put(ELL, bn[B.foreL].matrixWorld, 0, 0, 0); put(HNL, bn[B.handL].matrixWorld, 0, 0, 0); put(ELR, bn[B.foreR].matrixWorld, 0, 0, 0); put(HNR, bn[B.handR].matrixWorld, 0, 0, 0);
+        put(KNL, bn[B.shinL].matrixWorld, 0, 0, 0); put(FTL, bn[B.footL].matrixWorld, 0, 0, 0); put(TOL, bn[B.footL].matrixWorld, 0, -0.07, -0.18);
+        put(KNR, bn[B.shinR].matrixWorld, 0, 0, 0); put(FTR, bn[B.footR].matrixWorld, 0, 0, 0); put(TOR, bn[B.footR].matrixWorld, 0, -0.07, -0.18);
+        const gd = c.guns[e.cur]; put(GA, c.gun.matrix, 0, 0, gd.butt.z); put(GZ, c.gun.matrix, 0, 0, gd.muzzle[2]); R.gunL = gd.butt.z - gd.muzzle[2];
+        // which way it is thrown: away from whoever fired, or from the charge
+        const hit = c.hit || {}, k = hit.by >= 0 ? ents[hit.by] : null, bomb = !k && G.bomb && G.bomb.st !== "carried" && hit.by !== undefined;
+        let dx = -c.f.x, dz = -c.f.z, J = 2.2, up = 0.5;
+        if (k) { dx = e.x - k.x; dz = e.z - k.z; J = hit.w === "longbow" ? 4.6 : hit.w === "hammer" ? 3 : 2.2; }
+        else if (hit.from) { dx = e.x - hit.from[0]; dz = e.z - hit.from[1]; }                         // (look-dev: a shot from a given place)
+        else if (bomb) { dx = e.x - G.bomb.x; dz = e.z - G.bomb.z; J = 7.5; up = 4.5; }
+        const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+        const side = Math.random() < 0.5 ? -1 : 1, sw = 0.35 + Math.random() * 0.5;                  // it turns as it goes, one way or the other
+        const share = hit.hs ? [0.3, 0.3, 0.4, 0.7, 0.7, 1.7] : [0.45, 0.45, 1, 0.95, 0.95, 0.5];
+        for (let i = 0; i < N; i++) {
+          let vx = c.vx, vy = 0, vz = c.vz;
+          if (i < 6) { const s = share[i] * J * (bomb ? 1 : i === SHL ? 1 + side * sw : i === SHR ? 1 - side * sw : 1); vx += dx * s; vz += dz * s; vy += up * share[i]; }
+          else if (bomb) { vx += dx * J * 0.8; vz += dz * J * 0.8; vy += up * 0.8; }
+          if (i >= GA) { vx += dx * 0.6 + (Math.random() - 0.5); vz += dz * 0.6 + (Math.random() - 0.5); vy += 0.6; }
+          Q[i * 3] = P[i * 3] - vx * H; Q[i * 3 + 1] = P[i * 3 + 1] - vy * H; Q[i * 3 + 2] = P[i * 3 + 2] - vz * H;
+        }
+        R.on = true; R.sleep = false; R.quiet = 0; R.acc = 0;
+      }
+      // Keep two points between two distances, sharing the correction by their weights.
+      function hold(P, i, j, lo, hi) {
+        const o = i * 3, p = j * 3, x = P[p] - P[o], y = P[p + 1] - P[o + 1], z = P[p + 2] - P[o + 2], d = Math.hypot(x, y, z) || 1e-6, want = d < lo ? lo : d > hi ? hi : d;
+        if (want === d) return;
+        const k = (d - want) / d / (inv[i] + inv[j]), ki = k * inv[i], kj = k * inv[j];
+        P[o] += x * ki; P[o + 1] += y * ki; P[o + 2] += z * ki; P[p] -= x * kj; P[p + 1] -= y * kj; P[p + 2] -= z * kj;
+      }
+      // A joint at B between the bones B-A and B-C has turned too far: turn C back towards d by `far` metres and A the
+      // other way about the same axis, so that the pair of turns leaves the body as a whole neither pushed nor spun.
+      const uA = V3(), uC = V3(), tC = V3(), ax = V3(), tA = V3();
+      function hinge(P, iA, iB, iC, d, far) {
+        get(P, iB, m); get(P, iC, uC).sub(m); const lc = uC.length() || 1e-3; uC.multiplyScalar(1 / lc);
+        tC.copy(d).addScaledVector(uC, -d.dot(uC)); const tl = tC.length(); if (tl < 0.05) return; tC.multiplyScalar(1 / tl);
+        get(P, iA, uA).sub(m); const la = uA.length() || 1e-3; uA.multiplyScalar(1 / la);
+        ax.crossVectors(uC, tC); tA.crossVectors(ax, uA);
+        const F = far / (inv[iC] + inv[iB]), G = F * lc / la;
+        add(P, iC, tC, F * inv[iC]); add(P, iB, tC, -F * inv[iB]); add(P, iA, tA, -G * inv[iA]); add(P, iB, tA, G * inv[iB]);
+      }
+      // Ground and walls for one point. What touches the ground is held by it, and nothing rebounds.
+      function touch(P, Q, i) {
+        const o = i * 3, r = rad[i]; let px = P[o], py = P[o + 1], pz = P[o + 2];
+        const gy = floorAt(px, pz, py - r - STEP_H + 0.1, 0.02).y;
+        if (py < gy + r) { P[o + 1] = Q[o + 1] = py = gy + r; Q[o] += (px - Q[o]) * 0.3; Q[o + 2] += (pz - Q[o + 2]) * 0.3; }
+        const list = cgrid(px - r, pz - r, px + r, pz + r);
+        for (let k = 0; k < list.length; k++) {
+          const w = list[k]; if (w.y1 < py - r + 0.1 || w.y0 > py + r || px + r <= w.x0 || px - r >= w.x1 || pz + r <= w.z0 || pz - r >= w.z1) continue;
+          const x0 = px + r - w.x0, x1 = w.x1 - (px - r), z0 = pz + r - w.z0, z1 = w.z1 - (pz - r), least = Math.min(x0, x1, z0, z1);
+          if (least === x0) px -= x0; else if (least === x1) px += x1; else if (least === z0) pz -= z0; else pz += z1;
+          if (least === x0 || least === x1) P[o] = Q[o] = px; else P[o + 2] = Q[o + 2] = pz;
+        }
+      }
+      function sub(R) {
+        const P = R.P, Q = R.Q; let moved = 0;
+        for (let i = 0; i < N * 3; i += 3) {
+          const vx = (P[i] - Q[i]) * 0.996, vy = (P[i + 1] - Q[i + 1]) * 0.996 - 9.81 * H * H, vz = (P[i + 2] - Q[i + 2]) * 0.996;
+          Q[i] = P[i]; Q[i + 1] = P[i + 1]; Q[i + 2] = P[i + 2]; P[i] += vx; P[i + 1] += vy; P[i + 2] += vz; moved = Math.max(moved, vx * vx + vy * vy + vz * vz);
+        }
+        for (let it = 0; it < 6; it++) {
+          for (let k = 0; k < rods.length; k++) { const c = rods[k]; hold(P, c[0], c[1], c[2], c[3]); }
+          hold(P, GA, GZ, R.gunL, R.gunL);
+          for (let k = 0; k < apart.length; k++) { const c = apart[k]; hold(P, c[0], c[1], c[2], 99); }
+          // which way the trunk faces, from the triangle of the hips and the small of the back
+          get(P, HIPL, a); get(P, HIPR, b); get(P, SPN, q); m.addVectors(a, b).multiplyScalar(0.5); n.subVectors(b, a).cross(q.sub(m)).normalize();     // n = the trunk's back
+          // knees fold forwards only, a thigh goes back only a little way, toes do not point backwards
+          nf.copy(n).multiplyScalar(-1);
+          for (let s = 0; s < 2; s++) {
+            const hp = s ? HIPR : HIPL, kn = s ? KNR : KNL, ft = s ? FTR : FTL, to = s ? TOR : TOL;
+            get(P, hp, a); get(P, ft, b); get(P, kn, q); const bend = q.sub(a.add(b).multiplyScalar(0.5)).dot(n);
+            if (bend > -0.02) { const k = (bend + 0.02) * 0.5 / (inv[kn] + (inv[hp] + inv[ft]) * 0.5); add(P, kn, n, -k * inv[kn]); add(P, hp, n, k * inv[hp] * 0.5); add(P, ft, n, k * inv[ft] * 0.5); }
+            get(P, hp, a); get(P, kn, q); const behind = q.sub(a).dot(n); if (behind > 0.2) hinge(P, SPN, hp, kn, nf, (behind - 0.2) * 0.6);
+            get(P, ft, a); get(P, to, q); const toe = q.sub(a).dot(n); if (toe > 0.04) hinge(P, kn, ft, to, nf, (toe - 0.04) * 0.6);
+          }
+          // the back arches only a little, and the shoulders turn only so far against the hips
+          for (let s = 0; s < 2; s++) { const sh = s ? SHR : SHL; get(P, sh, a); get(P, SPN, q); const arch = a.sub(q).dot(n); if (arch > 0.09) hinge(P, s ? HIPR : HIPL, SPN, sh, nf, (arch - 0.09) * 0.6); }
+          get(P, HIPL, a); get(P, HIPR, b); b.sub(a).normalize(); get(P, SHL, a); get(P, SHR, q); q.sub(a).normalize();
+          const tw = b.dot(q); if (tw < 0.6) { const k = (0.6 - tw) * 0.06; add(P, SHR, b, k); add(P, SHL, b, -k); add(P, HIPR, q, k * 0.6); add(P, HIPL, q, -k * 0.6); }
+          if (it > 2) for (let i = 0; i < N; i++) touch(P, Q, i);
+        }
+        if (moved < 4e-7) { if (++R.quiet > 40) R.sleep = true; } else R.quiet = 0;
+      }
+      function step(c, dt) { const R = c.rag; if (R.sleep) return; R.acc = Math.min(R.acc + dt, 0.05); while (R.acc >= H) { R.acc -= H; sub(R); if (R.sleep) break; } }
+      // The skeleton, read back off the points.
+      function pose(c) {
+        const P = c.rag.P, bn = c.bones, B = BONE, v = pv, t = _t;
+        const hl = get(P, HIPL, t[0]), hr = get(P, HIPR, t[1]), sp = get(P, SPN, t[2]), sl = get(P, SHL, t[3]), sr = get(P, SHR, t[4]), hd = get(P, HEAD, t[5]);
+        const Xp = v.Xp.subVectors(hr, hl).normalize(), hm = t[6].addVectors(hl, hr).multiplyScalar(0.5), Yp = v.Yp.subVectors(sp, hm); Yp.addScaledVector(Xp, -Yp.dot(Xp)).normalize(); const Zp = v.Zp.crossVectors(Xp, Yp);
+        setBone(bn[B.root], t[7].copy(hm), Xp, Yp, Zp); setBone(bn[B.pelvis], t[7].copy(hm).addScaledVector(Yp, 0.02), Xp, Yp, Zp); setBone(bn[B.spine], t[7].copy(hm).addScaledVector(Yp, 0.1), Xp, Yp, Zp);
+        const Xc = v.rc.subVectors(sr, sl).normalize(), sm = t[8].addVectors(sl, sr).multiplyScalar(0.5), Yc = v.Yc.subVectors(sm, sp); Yc.addScaledVector(Xc, -Yc.dot(Xc)).normalize(); const Zc = v.Zc.crossVectors(Xc, Yc);
+        const chestO = v.chestO.copy(sp).addScaledVector(Yc, 0.1); setBone(bn[B.chest], chestO, Xc, Yc, Zc);
+        const headO = v.headO.copy(chestO).addScaledVector(Yc, 0.28), Yh = v.Yh.subVectors(hd, headO).normalize(), Xh = v.Xh.copy(Xc).addScaledVector(Yh, -Xc.dot(Yh)).normalize(), Zh = v.Zh.crossVectors(Xh, Yh);
+        setBone(bn[B.head], headO, Xh, Yh, Zh);
+        // a limb of two bones from A through J to E: its back is the way its joint sticks out (or `ref`, when it is straight)
+        const X = v.X, Y = v.Y, Z = v.Z, d = v.d, zr = v.pole;
+        const frame = (from, to, alt) => { Y.subVectors(from, to).normalize(); Z.copy(zr).addScaledVector(Y, -zr.dot(Y)); if (Z.lengthSq() < 0.01) Z.copy(alt).addScaledVector(Y, -alt.dot(Y)); Z.normalize(); X.crossVectors(Y, Z); };
+        const limb = (b0, iA, iJ, iE, ref, alt, sign) => {
+          const A = get(P, iA, t[9]), J = get(P, iJ, t[10]), E = get(P, iE, t[11]);
+          zr.copy(J).addScaledVector(A, -0.5).addScaledVector(E, -0.5).multiplyScalar(sign); if (zr.lengthSq() < 0.0009) zr.copy(ref); else zr.normalize();
+          frame(A, J, alt); setBone(bn[b0], A, X, Y, Z); frame(J, E, alt); setBone(bn[b0 + 1], J, X, Y, Z);
+          return E;
+        };
+        setBone(bn[B.handL], limb(B.armL, SHL, ELL, HNL, Zc, Yc, 1), X, Y, Z); setBone(bn[B.handR], limb(B.armR, SHR, ELR, HNR, Zc, Yc, 1), X, Y, Z);
+        for (let s = 0; s < 2; s++) {
+          const F = limb(s ? B.thighR : B.thighL, s ? HIPR : HIPL, s ? KNR : KNL, s ? FTR : FTL, Zp, Yp, -1), toe = get(P, s ? TOR : TOL, t[12]);
+          // the foot: along the line to its toes, its sole square to the shin as far as that allows
+          d.subVectors(toe, F).normalize(); Y.addScaledVector(d, -Y.dot(d)); if (Y.lengthSq() < 0.01) Y.copy(Yp).addScaledVector(d, -Yp.dot(d)); Y.normalize();
+          Z.copy(d).multiplyScalar(-0.934).addScaledVector(Y, -0.358).normalize(); Y.addScaledVector(Z, -Y.dot(Z)).normalize(); X.crossVectors(Y, Z);
+          setBone(bn[s ? B.footR : B.footL], F, X, Y, Z);
+        }
+        c.skeleton.update();
+        // the weapon lies where it fell, on its side
+        const ga = get(P, GA, t[13]), gz = get(P, GZ, t[14]), Zg = c.Zg.subVectors(ga, gz).normalize(), Xg = c.Xg.set(0, 1, 0).addScaledVector(Zg, -Zg.y); if (Xg.lengthSq() < 0.01) Xg.set(1, 0, 0); Xg.normalize();
+        const Yg = c.Yg.crossVectors(Zg, Xg), gd = c.guns[c.cur] || c.guns.pistol;
+        c.gun.matrix.makeBasis(Xg, Yg, Zg).setPosition(c.gunO.copy(ga).addScaledVector(Zg, -gd.butt.z)); c.gun.matrixWorldNeedsUpdate = true;
+      }
+      return { make, start, step, pose };
+    })();
+    const dyawOf = (a, b) => { let d = a - b; d -= Math.round(d / TAU) * TAU; return d; };
     bus.on("shot", (e) => { const c = chars[e.slot]; if (c) { c.kick = 1; c.flashT = 0.05; c.shotAt = simTime; } });
+    bus.on("kill", (d) => { const c = chars[d.v]; if (c) c.hit = { by: d.by, hs: d.hs, w: d.w >= 0 ? WEAPON_IDS[d.w] : "" }; });
+    bus.on("land", (e, fall) => { const c = chars[e.slot]; if (c) c.land = Math.min(1, 0.3 + (fall || 0) * 0.12); });
+    // A footfall is heard: bring the nearer footfall of the stride to this moment (only when the stride is the length the sound assumes).
+    bus.on("step", (e) => { const c = chars[e.slot]; if (c && c.moving && Math.hypot(c.vx, c.vz) > 4.6) { let d = -(c.phase % PI); if (d < -PI / 2) d += PI; c.nudge = d; } });
 
     // The title is a staged moment: a Raider crouched at a corner of Long, two Wardens coming down it under the cloth.
     function stageTitle() {
@@ -323,8 +460,8 @@
         // Your own shadow still falls, though your own body is never drawn.
         c.cast = show || (!stage && G.started && e.alive);
         if (!c.cast) continue;
-        if (c.team !== e.team) { c.team = e.team; c.mesh.geometry = c.geos[e.team]; }
-        if (c.cur !== e.cur) { c.cur = e.cur; c.gun.geometry = c.guns[e.cur]; }
+        if (c.team !== e.team) { c.team = e.team; c.mesh.geometry = c.geos[e.team]; const T = TEAM_TINT[e.team][e.slot >> 1 & 1]; for (const m of [c.mesh.material, c.gun.material]) T.forEach((q, i) => m.uniforms.uTint.value[i].set(q[0], q[1], q[2])); }
+        if (c.cur !== e.cur) { c.cur = e.cur; c.gun.geometry = c.guns[e.cur].geo; }
         const own = e.slot === mySlot || (isHost() && e.bot);
         const x = own ? lerp(e.px, e.x, alpha) : e.x, y = own ? lerp(e.py, e.y, alpha) : e.y, z = own ? lerp(e.pz, e.z, alpha) : e.z;
         poseChar(c, e, x, y, z, dt);

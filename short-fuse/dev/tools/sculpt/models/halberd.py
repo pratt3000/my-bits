@@ -107,6 +107,7 @@ def model():
     M.grip("lhMag", "l", at=(-10.8, -125, -160), fingers=(0.1, -0.15, -0.98), palm=(1, 0, 0), against=("mag",), on="mag")
     M.grip("lhCh", "l", at=(-8, 24, 0), fingers=(0.8, 0.05, -0.6), palm=(0, -1, 0.1), against=("chandle", "body"), on="chandle")
     return M.done(
+        lod=0.17,
         pose=dict(pos=[60, -118, -215], rot=[-0.06, 0.07, -0.10]),
         muzzle=[0, 0, -614], port=[14, 2, -130],
         bolt=dict(travel=[0, 0, 80], fire=62), chandle=dict(travel=[0, 0, 75]),

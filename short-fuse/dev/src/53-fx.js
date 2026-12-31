@@ -5,19 +5,6 @@
      * walls, brass on the ground, the charge itself, and what happens when it goes off:
      * in a dye works, that is a lot of colour.
      * ================================================================ */
-    function bombGeometry() {
-      const g = GB();
-      g.color(0.72, 0.06, 0.04).mat(0.7, 0);
-      for (const [x, y] of [[-0.043, 0.022], [0, 0.022], [0.043, 0.022], [-0.0215, 0.059], [0.0215, 0.059]]) { g.rod(x, y, -0.115, 0.115, 0.021, 8); }
-      g.color(0.75, 0.7, 0.6).mat(0.9, 0); for (const [x, y] of [[-0.043, 0.022], [0, 0.022], [0.043, 0.022], [-0.0215, 0.059], [0.0215, 0.059]]) for (const z of [-0.117, 0.117]) g.rod(x, y, z - 0.002, z + 0.002, 0.0195, 8);
-      g.color(0.95, 0.7, 0.06).mat(0.6, 0);
-      for (const z of [-0.07, 0.07]) g.loft([[z - 0.012, [[-0.066, 0], [0.066, 0], [0.068, 0.03], [0.045, 0.082], [-0.045, 0.082], [-0.068, 0.03]]], [z + 0.012, [[-0.066, 0], [0.066, 0], [0.068, 0.03], [0.045, 0.082], [-0.045, 0.082], [-0.068, 0.03]]]]);
-      g.color(0.2, 0.21, 0.23).mat(0.42, 0.3).cbox(-0.04, 0.078, -0.045, 0.04, 0.108, 0.045, 0.005);
-      g.color(0.02, 0.05, 0.03).mat(0.15, 0).cbox(-0.03, 0.108, -0.03, 0.012, 0.1095, 0.03, 0.0005);
-      g.color(0.09, 0.09, 0.1).mat(0.5, 0.3).rod(0.024, 0.118, -0.006, 0.006, 0.007, 8);
-      g.color(0.7, 0.5, 0.08).mat(0.5, 0).tube([[0.03, 0.1, 0.04], [0.055, 0.1, 0.07], [0.05, 0.07, 0.11], [0.03, 0.05, 0.118]], 0.0035, 6).tube([[-0.03, 0.1, 0.04], [-0.05, 0.11, 0.08], [-0.03, 0.075, 0.115]], 0.0035, 6);
-      return g.build();
-    }
     const fx = (() => {
       /* ---- particles: one pool, one draw ---- */
       const MAXP = 360;
@@ -196,7 +183,10 @@ void main(){
       }
 
       /* ---- the charge ---- */
-      const bomb = new THREE.Mesh(bombGeometry(), dynMaterial({ vcol: true, vmat: true })); bomb.visible = false; bomb.matrixAutoUpdate = false; bomb.frustumCulled = false; scene.add(bomb);
+      // The charge is a sculpt like the weapons (tools/sculpt/models/charge.py): five sticks, two straps, a clockwork timer with a lamp.
+      const bomb = new THREE.Mesh(sculptGeo("charge.body"), sculptMaterial({ fill: true, tint: [[0.3, 0.28, 0.22], [0.2, 0.2, 0.2], [0.2, 0.15, 0.1], [0.2, 0.185, 0.13], [0.5, 0.3, 0.1], [0.5, 0.45, 0.38]] }));
+      bomb.visible = false; bomb.matrixAutoUpdate = false; bomb.frustumCulled = false; scene.add(bomb);
+      const lampAt = (sculptInfo("charge").lamp || [0, 128, 0]).map((q) => q * 0.001), _lamp = V3();
       let beepAt = 0, shake = 0, flashLife = 0, smokeT = 0, glowAt = 0; const smokeAt = V3();
       const _bm = new THREE.Matrix4(), _bp = V3();
 
@@ -310,12 +300,13 @@ void main(){
             // Set down in a vat, it stands in the dye, not under it.
             let by = b.y; for (const p of MAP.props) if (p.type === "dye" && Math.hypot(b.x - p.x, b.z - p.z) < p.r) by = Math.max(by, p.y - 0.04);
             bomb.visible = true; bomb.matrix.makeRotationY(b.x * 3.1 + b.z); bomb.matrix.setPosition(b.x, by + 0.002, b.z);
+            const lp = _lamp.set(lampAt[0], lampAt[1] + 0.012, lampAt[2]).applyMatrix4(bomb.matrix);      // the lamp on the timer
             if (b.st === "planted") {
               // It beeps faster as the time runs out, and the lamp flashes with each beep.
               const left = Math.max(0, b.boomAt - t), every = left < 4 ? 0.13 : left < 10 ? 0.3 : left < 20 ? 0.55 : 0.95;
-              if (t >= beepAt) { beepAt = t + every; emit(2, b.x, by + 0.14, b.z, 0, 0, 0, 0.42, 0.12, 16, 1.4, 0.7, 1, { drag: 0 }); emit(2, b.x, by + 0.05, b.z, 0, 0, 0, 2.6, 0.16, 1.6, 0.14, 0.07, 1, { drag: 0 }); bus.emit("beep", b, left); }
-              if (t >= glowAt) { glowAt = t + 0.2; emit(2, b.x, b.y + 0.14, b.z, 0, 0, 0, 0.16, 0.24, 5, 0.5, 0.25, 1, { drag: 0 }); }
-            } else if (b.st === "dropped") { if (t >= beepAt) { beepAt = t + 1.1; emit(2, b.x, b.y + 0.14, b.z, 0, 0, 0, 0.5, 0.2, 9, 6, 1.2, 1, { drag: 0 }); } if (t >= glowAt) { glowAt = t + 0.2; emit(2, b.x, b.y + 0.14, b.z, 0, 0, 0, 0.16, 0.24, 4, 2.6, 0.5, 1, { drag: 0 }); } }
+              if (t >= beepAt) { beepAt = t + every; emit(2, lp.x, lp.y, lp.z, 0, 0, 0, 0.42, 0.12, 16, 1.4, 0.7, 1, { drag: 0 }); emit(2, b.x, by + 0.05, b.z, 0, 0, 0, 2.6, 0.16, 1.6, 0.14, 0.07, 1, { drag: 0 }); bus.emit("beep", b, left); }
+              if (t >= glowAt) { glowAt = t + 0.2; emit(2, lp.x, lp.y, lp.z, 0, 0, 0, 0.16, 0.24, 5, 0.5, 0.25, 1, { drag: 0 }); }
+            } else if (b.st === "dropped") { if (t >= beepAt) { beepAt = t + 1.1; emit(2, lp.x, lp.y, lp.z, 0, 0, 0, 0.5, 0.2, 9, 6, 1.2, 1, { drag: 0 }); } if (t >= glowAt) { glowAt = t + 0.2; emit(2, lp.x, lp.y, lp.z, 0, 0, 0, 0.16, 0.24, 4, 2.6, 0.5, 1, { drag: 0 }); } }
           }
           bomb.matrixWorldNeedsUpdate = true;
         },

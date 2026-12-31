@@ -11,9 +11,11 @@
      * of a turning weapon, the roll of a stride, a landing, breath.
      * Units here are metres; the muzzle points down -z, up is +y.
      * ================================================================ */
-    const HAND_TINT = [                                   // sleeve, second cloth, glove leather, webbing
-      [[0.34, 0.135, 0.09], [0.2, 0.18, 0.14], [0.31, 0.235, 0.16], [0.12, 0.09, 0.062]],        // Raiders: madder red, worn tan leather
-      [[0.115, 0.16, 0.285], [0.1, 0.12, 0.18], [0.085, 0.088, 0.096], [0.1, 0.1, 0.11]],        // Wardens: navy, black
+    // A value along a list of [time, value] keys, eased between them.
+    const track = (keys, t) => { if (t <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const a = keys[i - 1], b = keys[i], f = smooth((t - a[0]) / (b[0] - a[0])); return a[1] + (b[1] - a[1]) * f; } return keys[keys.length - 1][1]; };
+    const HAND_TINT = [                                   // sleeve, second cloth, glove leather, kit, the side's colour, head cloth
+      [[0.25, 0.075, 0.05], [0.15, 0.125, 0.095], [0.27, 0.2, 0.13], [0.1, 0.075, 0.05], [0.3, 0.17, 0.05], [0.5, 0.44, 0.34]],        // Raiders: madder red, worn tan leather
+      [[0.062, 0.088, 0.165], [0.06, 0.07, 0.105], [0.06, 0.062, 0.068], [0.05, 0.053, 0.06], [0.1, 0.2, 0.5], [0.045, 0.047, 0.054]],        // Wardens: navy, black
     ];
     // Where the elbows are, seen from the eye: the forearms leave the wrists towards them.
     const ELBOW = { r: [0.3, -0.3, 0.25], l: [-0.3, -0.42, -0.06] };

@@ -52,15 +52,23 @@ for (const name of man.order) {
 // ---- occlusion on the middle meshes: every part, whole, as it sits at rest ----
 const t0 = Date.now();
 {
-  const all = [];
-  for (const p of parts) for (const mirror of p.half ? [false, true] : [false]) for (let i = 0; i < p.idx.length; i += 3) {
-    const a = p.idx[i], b = p.idx[i + (mirror ? 2 : 1)], c = p.idx[i + (mirror ? 1 : 2)], s = mirror ? -1 : 1;
-    all.push(p.pos[a * 3] * s, p.pos[a * 3 + 1], p.pos[a * 3 + 2], p.pos[b * 3] * s, p.pos[b * 3 + 1], p.pos[b * 3 + 2], p.pos[c * 3] * s, p.pos[c * 3 + 1], p.pos[c * 3 + 2]);
+  // Parts shade one another only where they share an "ao" tag (limbs that move apart must not carry each other's shade).
+  // (aoFrom lists the tags a part takes shade from; by default only its own.)
+  const fromOf = (p) => (p.meta.aoFrom || [p.meta.ao || ""]), keyOf = (p) => fromOf(p).join("|") + (p.meta.aoSolo ? "!" + p.name : "");
+  const tags = [...new Set(parts.map(keyOf))], tracers = {}; let nAll = 0;
+  for (const tag of tags) {
+    const all = [], me = parts.find((p) => keyOf(p) === tag), from = fromOf(me);
+    for (const p of parts) if (from.includes(p.meta.ao || "") && !(me.meta.aoSolo && p !== me && p.meta.aoSolo)) for (const mirror of p.half && !(p.meta.aoSolo) ? [false, true] : [false]) for (let i = 0; i < p.idx.length; i += 3) {
+      const a = p.idx[i], b = p.idx[i + (mirror ? 2 : 1)], c = p.idx[i + (mirror ? 1 : 2)], s = mirror ? -1 : 1;
+      all.push(p.pos[a * 3] * s, p.pos[a * 3 + 1], p.pos[a * 3 + 2], p.pos[b * 3] * s, p.pos[b * 3 + 1], p.pos[b * 3 + 2], p.pos[c * 3] * s, p.pos[c * 3 + 1], p.pos[c * 3 + 2]);
+    }
+    nAll += all.length / 9; tracers[tag] = DO_AO ? makeTracer(new Float32Array(all)) : null;
   }
-  const trace = DO_AO ? makeTracer(new Float32Array(all)) : null, R = man.info.aoRadius || 45;
+  const all = { length: nAll * 9 }, R = man.info.aoRadius || 45;
   const DIRS = []; for (let i = 0; i < RAYS; i++) { const u = (i + 0.5) / RAYS, v = (i * 0.6180339887) % 1, r = Math.sqrt(u), a = 6.283185307 * v; DIRS.push([r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - u)]); }
   for (const m of parts) {
     m.ao = new Float32Array(m.n).fill(1); if (!DO_AO) continue;
+    const trace = tracers[keyOf(m)];
     // one normal a position: vertices that differ only in material share it
     const pk = new Map(), rep = new Uint32Array(m.n); for (let v = 0; v < m.n; v++) { const k = m.pos[v * 3] + "," + m.pos[v * 3 + 1] + "," + m.pos[v * 3 + 2]; let j = pk.get(k); if (j === undefined) { j = v; pk.set(k, j); } rep[v] = j; }
     const N = new Float32Array(m.n * 3);
@@ -93,23 +101,29 @@ const t0 = Date.now();
 }
 
 // ---- stage 2: down to the budget, keeping points where the occlusion changes ----
-for (const p of parts) {
-  const [I1, e1] = MS.simplifyWithAttributes(p.idx, p.pos, 3, p.ao, 1, [AOW], null, p.budget, (p.meta.err || 0.4) * ERRK, ["ErrorAbsolute"]);
+function finish(p, budget, errCap) {
+  const [I1, e1] = MS.simplifyWithAttributes(p.idx, p.pos, 3, p.ao, 1, [AOW], null, Math.max(12, budget), errCap, ["ErrorAbsolute"]);
   // weld across materials (one position, one point) and carry the material on the triangle
   const wkey = new Map(), wp = [], wa = [], wn = [], ws = [], wi = new Uint32Array(I1.length), tm = new Uint8Array(I1.length / 3), sm = p.meta.smooth ? 1 : 0;
   for (let i = 0; i < I1.length; i++) { const v = I1[i], k = p.pos[v * 3] + "," + p.pos[v * 3 + 1] + "," + p.pos[v * 3 + 2]; let j = wkey.get(k); if (j === undefined) { j = wp.length / 3; wkey.set(k, j); wp.push(p.pos[v * 3], p.pos[v * 3 + 1], p.pos[v * 3 + 2]); wa.push(p.ao[v]); wn.push(p.nrm[v * 3] * sm, p.nrm[v * 3 + 1] * sm, p.nrm[v * 3 + 2] * sm); if (p.skin) ws.push(p.skin[v * 4], p.skin[v * 4 + 1], p.skin[v * 4 + 2], 0); } wi[i] = j; if (i % 3 === 0) tm[i / 3] = p.vm[v]; }
   const keepI = [], keepM = [];
   for (let t = 0; t < tm.length; t++) { const a = wi[t * 3], b = wi[t * 3 + 1], c = wi[t * 3 + 2]; if (a === b || b === c || a === c) continue; keepI.push(a, b, c); keepM.push(tm[t]); }
-  p.out = { pos: wp, idx: keepI, tm: keepM, ao: wa, nrm: wn, skin: p.skin ? ws : null };
-  console.log(`${p.name.padEnd(12)} ${String(p.from).padStart(8)} -> ${String(p.idx.length / 3).padStart(6)} -> ${String(keepM.length).padStart(6)} tris  ${String(wp.length / 3).padStart(6)} points  err ${e1.toFixed(3)} mm${p.half ? "  (half)" : ""}`);
+  return { pos: wp, idx: keepI, tm: keepM, ao: wa, nrm: wn, skin: p.skin ? ws : null, err: e1 };
+}
+const LOD = man.info.lod || 0;          // a second, much lighter copy of the whole model (group "lod"), for when it is seen from across a street
+for (const p of parts) {
+  p.out = finish(p, p.budget, (p.meta.err || 0.4) * ERRK);
+  if (LOD) p.lod = finish(p, Math.round(p.budget * LOD / 3) * 3, (p.meta.err || 0.4) * 5);
+  console.log(`${p.name.padEnd(12)} ${String(p.from).padStart(8)} -> ${String(p.idx.length / 3).padStart(6)} -> ${String(p.out.tm.length).padStart(6)} tris  ${String(p.out.pos.length / 3).padStart(6)} points  err ${p.out.err.toFixed(3)} mm${p.half ? "  (half)" : ""}${LOD ? "   lod " + p.lod.tm.length : ""}`);
 }
 
 // ---- gather into groups ----
 const groups = {};
-for (const p of parts) {
-  const g = groups[p.group] || (groups[p.group] = {}), k = p.half ? "half" : "full", m = g[k] || (g[k] = { pos: [], idx: [], tm: [], ao: [], nrm: [], skin: [] });
-  const base = m.pos.length / 3; for (const v of p.out.pos) m.pos.push(v); for (const i of p.out.idx) m.idx.push(i + base); for (const t of p.out.tm) m.tm.push(t); for (const a of p.out.ao) m.ao.push(a); for (const v of p.out.nrm) m.nrm.push(v); if (p.out.skin) for (const v of p.out.skin) m.skin.push(v);
-}
+const put = (gname, half, o) => {
+  const g = groups[gname] || (groups[gname] = {}), k = half ? "half" : "full", m = g[k] || (g[k] = { pos: [], idx: [], tm: [], ao: [], nrm: [], skin: [] });
+  const base = m.pos.length / 3; for (const v of o.pos) m.pos.push(v); for (const i of o.idx) m.idx.push(i + base); for (const t of o.tm) m.tm.push(t); for (const a of o.ao) m.ao.push(a); for (const v of o.nrm) m.nrm.push(v); if (o.skin) for (const v of o.skin) m.skin.push(v);
+};
+for (const p of parts) { put(p.group, p.half, p.out); if (p.lod && p.lod.tm.length) put("lod", p.half, p.lod); }
 // order triangles by material, then triangles and points for locality
 for (const gn in groups) for (const k of ["full", "half"]) {
   const m = groups[gn][k]; if (!m) continue;
@@ -131,7 +145,9 @@ for (const gn in groups) for (const k of ["full", "half"]) {
 // ---- write ----
 const b64 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString("base64");
 const out = { model, info: man.info, groups: {} }; let tot = 0, totv = 0;
-for (const gn in groups) { out.groups[gn] = {}; for (const k of ["full", "half"]) { const m = groups[gn][k]; if (!m) continue; out.groups[gn][k] = { n: m.n, nt: m.idx.length / 3, runs: m.runs, pos: b64(m.pos), idx: b64(m.idx), ao: b64(m.ao), nrm: m.nrm ? b64(m.nrm) : undefined, skin: m.skin ? b64(m.skin) : undefined }; tot += m.idx.length / 3 * (k === "half" ? 2 : 1); totv += m.n; } }
+let lodT = 0;
+for (const gn in groups) { out.groups[gn] = {}; for (const k of ["full", "half"]) { const m = groups[gn][k]; if (!m) continue; out.groups[gn][k] = { n: m.n, nt: m.idx.length / 3, runs: m.runs, pos: b64(m.pos), idx: b64(m.idx), ao: b64(m.ao), nrm: m.nrm ? b64(m.nrm) : undefined, skin: m.skin ? b64(m.skin) : undefined }; if (gn === "lod") lodT += m.idx.length / 3 * (k === "half" ? 2 : 1); else tot += m.idx.length / 3 * (k === "half" ? 2 : 1); totv += m.n; } }
+if (lodT) console.log(`${model}: lod ${lodT} triangles`);
 fs.mkdirSync(path.join(SHOTS, "baked"), { recursive: true });
 fs.writeFileSync(path.join(SHOTS, "baked", model + ".json"), JSON.stringify(out));
 console.log(`${model}: ${tot} triangles on screen, ${totv} stored vertices, groups: ${Object.keys(groups).join(", ")}`);

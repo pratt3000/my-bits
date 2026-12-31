@@ -83,6 +83,7 @@ def model():
     M.grip("lhCock", "l", at=(-31, 19.5, -366), fingers=(0.3, 0.9, -0.3), palm=(1, 0, 0), against=("bolt",), on="bolt")
     M.grip("lhSlap", "l", at=(-40, 74, -350), fingers=(0.5, 0.8, -0.3), palm=(0.8, -0.6, 0), against=("bolt",), on="body", seat=False, set={0: 0.35, 1: 0.45, 2: 0.3, 3: 0.35, 4: 0.45, 5: 0.3, 6: 0.35, 7: 0.45, 8: 0.3, 9: 0.35, 10: 0.45, 11: 0.3, 12: 0.2, 13: 0.2, 14: 0.2})
     return M.done(
+        lod=0.17,
         pose=dict(pos=[58, -116, -200], rot=[-0.06, 0.07, -0.10]),
         muzzle=[0, 0, -432], port=[18, 4, -178],
         bolt=dict(travel=[0, 0, 96], fire=40),
