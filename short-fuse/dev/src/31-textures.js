@@ -177,8 +177,7 @@ float surf(vec2 uv, out vec3 alb, out float rough){
       const got = {};
       if (typeof SF_TEX === "undefined" || typeof createImageBitmap !== "function" || (TEST && TEST.noPhotos)) return got;
       try {
-        const bin = atob(SF_TEX.b64), bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const bytes = unb(SF_TEX.b64);
         const bmp = (a, b) => createImageBitmap(new Blob([bytes.subarray(a, b)], { type: "image/webp" }));
         const jobs = []; let o = 0;
         for (const [name, S, Sn, nc, nd] of SF_TEX.list) {

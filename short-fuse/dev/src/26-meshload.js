@@ -59,8 +59,7 @@
     function loadSculpts() {
       if (typeof SF_MESH === "undefined" || sculptRaw.$) return;
       sculptRaw.$ = true;
-      const bin = atob(SF_MESH.b64), src = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) src[i] = bin.charCodeAt(i);
-      const D = inflateRaw(src, SF_MESH.len); let o = 0;
+      const D = inflateRaw(unb(SF_MESH.b64), SF_MESH.len); let o = 0;
       const take = (n) => { const a = D.subarray(o, o + n); o += n; return a; };
       for (const name in SF_MESH.m) {
         const M = SF_MESH.m[name], n = M[0], nt = M[1], pos = new Float32Array(n * 3), ao = new Uint8Array(n), idx = new Uint32Array(nt * 3);

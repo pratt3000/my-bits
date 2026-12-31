@@ -6,7 +6,7 @@
       if (!a) { a = new THREE.BufferAttribute(new Float32Array(n).fill(1), 1); geo.setAttribute("aAo", a); }
       if (typeof SF_AO === "undefined") return geo;
       const at = SF_AO.at[name]; if (!at || at[1] !== n) return geo;
-      if (!aoBytes) { const bin = atob(SF_AO.b64); aoBytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) aoBytes[i] = bin.charCodeAt(i); }
+      if (!aoBytes) aoBytes = unb(SF_AO.b64);
       const arr = a.array; for (let i = 0; i < n; i++) arr[i] = ((aoBytes[at[0] + (i >> 1)] >> ((i & 1) * 4)) & 15) / 15;
       a.needsUpdate = true; return geo;
     }
@@ -57,9 +57,7 @@
       return out;
     }
     function unpackPlane(b64, len, stride, row) {
-      const bin = atob(b64), src = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) src[i] = bin.charCodeAt(i);
-      const f = inflateRaw(src, len);
+      const f = inflateRaw(unb(b64), len);
       for (let i = 0; i < len; i++) { const l = i % row >= stride ? f[i - stride] : 0, u = i >= row ? f[i - row] : 0, ul = i >= row && i % row >= stride ? f[i - row - stride] : 0; f[i] = (f[i] + l + u - ul) & 255; }
       return f;
     }

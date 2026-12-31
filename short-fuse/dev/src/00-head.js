@@ -14,6 +14,20 @@ window.plethoraBit = {
     /* ================================================================ *
      * SMALL THINGS EVERYTHING USES
      * ================================================================ */
+    // Bytes out of text. The tools write base64; the build (tools/repack.mjs) rewrites every long run of it five
+    // characters to four bytes in an 85-letter alphabet, marked by a leading "~" and a digit saying how far the
+    // alphabet is turned. Either is read here. (A repacked run may end in up to three bytes of padding.)
+    function unb(s) {
+      if (s.charCodeAt(0) !== 126) { const bin = atob(s), o = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
+      const T = new Uint8Array(128), k = s.charCodeAt(1) - 48; let n = 0;
+      for (let c = 33; c < 127; c++) if (c !== 34 && c !== 36 && c !== 39 && c !== 42 && c !== 47 && c !== 60 && c !== 62 && c !== 92 && c !== 96) T[c] = (n++ + k) % 85;
+      const groups = (s.length - 2) / 5 | 0, o = new Uint8Array(groups * 4);
+      for (let g = 0, i = 2, j = 0; g < groups; g++, i += 5) {
+        const v = (((T[s.charCodeAt(i)] * 85 + T[s.charCodeAt(i + 1)]) * 85 + T[s.charCodeAt(i + 2)]) * 85 + T[s.charCodeAt(i + 3)]) * 85 + T[s.charCodeAt(i + 4)];
+        o[j++] = v / 16777216; o[j++] = v >>> 16; o[j++] = v >>> 8; o[j++] = v;
+      }
+      return o;
+    }
     const PI = Math.PI, TAU = PI * 2, DEG = PI / 180;
     const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
     const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);

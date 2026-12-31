@@ -8,6 +8,7 @@ OUT="${1:-$D/../main.js}"
 TMP="$D/shots/.build-check.js"
 mkdir -p "$D/shots"
 cat "$D"/src/[0-9]*.js > "$TMP"
+[ -n "$NOREPACK" ] || node "$D/tools/repack.mjs" "$TMP"        # the packed data, more tightly (NOREPACK=1 leaves it as base64)
 node --check "$TMP" || { echo "syntax error (see above, line numbers are in $TMP); $OUT left untouched"; exit 1; }
 mv "$TMP" "$OUT"
 node "$D/lint.mjs" "$OUT" "$D/../plethora.json"
