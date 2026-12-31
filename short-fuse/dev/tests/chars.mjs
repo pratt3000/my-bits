@@ -37,7 +37,10 @@ try {
   if (process.env.DIE) {
     const names = [];
     // all of them are hit at once (from the front unless FROM=x,z says where the shot came from), then time runs
-    await c.eval((from) => { const T = window.__ctx.__test, A = T.api; A.ents.forEach((e) => { if (e.x < -15 && e.z < -20) return; e.alive = false; e.hp = 0; e.dieT = 0; if (from) A.chars[e.slot].hit = { by: -2, hs: from[2] | 0, w: "", from }; }); }, process.env.FROM ? process.env.FROM.split(",").map(Number) : null);
+    await c.eval(([from, bomb]) => { const T = window.__ctx.__test, A = T.api;
+      if (bomb) { A.G.bomb.st = "exploded"; A.G.bomb.x = bomb[0]; A.G.bomb.z = bomb[1]; }                      // BOMB=x,z: thrown by the charge instead
+      A.ents.forEach((e) => { if (e.x < -15 && e.z < -20) return; e.alive = false; e.hp = 0; e.dieT = 0; if (bomb) A.chars[e.slot].hit = { by: -1, hs: 0, w: "" }; else if (from) A.chars[e.slot].hit = { by: -2, hs: from[2] | 0, w: "", from }; });
+    }, [process.env.FROM ? process.env.FROM.split(",").map(Number) : null, process.env.BOMB ? process.env.BOMB.split(",").map(Number) : null]);
     let now = 0;
     for (const t of process.env.DIE.split(",").map(Number)) {
       const n = Math.max(1, Math.round((t - now) * 60)); await c.step(16.6667, n); now += n / 60;

@@ -57,8 +57,12 @@ def skin(P, part):
         k = (l[:, 0] == THIGH_R) & (l[:, 2] == 255) & (hip > 0)
         l[k, 1] = PELVIS; l[k, 2] = np.round((1 - hip[k]) * 255)
         return l
-    if part in ("belt", "satchel", "sashtail"):
+    if part == "sashtail":
+        return two(n, PELVIS, THIGH_L, ramp(y, 900, 990))
+    if part in ("belt", "satchel", "flask"):
         return two(n, PELVIS, PELVIS, np.ones(n))
+    if part == "radio":
+        return two(n, CHEST, CHEST, np.ones(n))
     return torso
 
 
@@ -91,7 +95,9 @@ def model():
     fore = rcone((AX, 1142, 6), (AX, 890, 0), 52, 39)
     crease = lambda X, Y, Z: F(4.5) * np.exp(-((Y - 1142) / F(46)) ** 2) * np.sin(Y * F(0.21) + F(1.4) * np.sin(X * F(0.05)))
     cap = ellipsoid((AX - 4, 1418, 2), (72, 80, 76))                                                     # the shoulder itself
-    arm = U(U(upper, fore, k=16), cap, k=30).warp(lambda X, Y, Z: folds(2.8)(X, Y, Z) + crease(X, Y, Z), 8)
+    lump = noise3(120.0, 7)
+    wind = lambda X, Y, Z: F(3.4) * np.sin(F(2.0) * np.arctan2(Z, X - F(AX)) + Y * F(0.028) + F(2.2) * lump(X, Y, Z)) * np.clip((F(1400) - Y) / F(120), 0, 1)
+    arm = U(U(upper, fore, k=16), cap, k=30).warp(lambda X, Y, Z: folds(2.0)(X, Y, Z) + crease(X, Y, Z) + wind(X, Y, Z), 10)
     cuff = I(rcone((AX, 908, 0), (AX, 882, 0), 43, 42), fbox(-80, 80, 880, 908, 100, 300))
     M.part("arm", U(arm, cuff, k=4), CLOTH, 700, half=True, h=1.5, err=1.1, smooth=True, ao="arm", aoSolo=True)
     palm = box((AX - 19, 770, -43), (AX + 19, 888, 43), r=14, rnd=True)
@@ -116,12 +122,13 @@ def model():
     shaft = rcone((LX, 285, 6), (LX, 96, 8), 53, 50)
     foot = box((LX - 46, 20, -186), (LX + 46, 90, 74), r=28, rnd=True)
     toe = ellipsoid((LX, 58, -146), (47, 44, 58))
-    upperb = U(U(shaft, foot, k=26), toe, k=18)
-    upperb = U(upperb, torus("y", (LX, 286, 6), 52, 5.5), k=3)
-    laces = U(*[capsule((LX - 15, yy, -45 - (250 - yy) * 0.06), (LX + 15, yy + 9, -45 - (250 - yy) * 0.06), 3.0) for yy in (130, 160, 190, 220, 250)])
-    sole = box((LX - 48, 0, -196), (LX + 48, 22, 78), r=14)
+    welt = top([(-76, LX - 40, 30), (-76, LX + 40, 30), (120, LX + 47, 60), (198, LX + 22, 30), (198, LX - 22, 30), (120, LX - 47, 60)], 14, 44, r=6)      # the upper comes down square onto the sole
+    upperb = U(U(U(shaft, foot, k=26), toe, k=18), welt, k=10)
+    laces = U(*[capsule((LX - 15, yy, -45 - (250 - yy) * 0.06), (LX + 15, yy + 9, -45 - (250 - yy) * 0.06), 3.0) for yy in (130, 160, 190, 220)])
+    # (the top of the boot is inside the trouser leg and is not made)
+    M.part("boot", I(U(upperb, laces, k=1.5), halfspace("y", 246)), BOOT, 600, half=True, h=1.2, err=0.9, smooth=True, ao="leg")
+    sole = top([(-80, LX - 42, 32), (-80, LX + 42, 32), (120, LX + 50, 62), (203, LX + 23, 32), (203, LX - 23, 32), (120, LX - 50, 62)], 0, 22, r=3)
     sole = D(sole, fbox(60, 68, -4, 7, LX - 62, LX + 62).rep("z", 24, 9), fbox(-16, 28, -4, 11, LX - 62, LX + 62))
-    M.part("boot", U(upperb, laces, k=1.5), BOOT, 620, half=True, h=1.2, err=0.9, smooth=True, ao="leg")
     M.part("sole", sole, RUBBER, 260, half=True, h=1.2, err=0.8, ao="leg")
 
     # ================= Raider: a wound head cloth, goggles, a leather chest rig, a sash =================
@@ -150,9 +157,12 @@ def model():
     M.part("rig", U(rigband, pouches, straps), WEB, 1100, group="raider", half=True, h=1.3, err=0.8, ao="r", aoFrom=["core", "r"])
     sash = band(torso0, (-300, 1014, -300), (300, 1096, 300), 4, 18).warp(folds(1.3), 3)
     M.part("sash", sash, ACCENT, 420, group="raider", half=True, h=1.5, err=1.1, smooth=True, ao="r", aoFrom=["core", "r"])
-    tail = box((-206, 800, -30), (-180, 1050, 34), r=10, rnd=True).warp(folds(2.4), 4)                   # the sash's end, hanging at the left hip
+    tail = box((-200, 850, -26), (-178, 1050, 30), r=10, rnd=True).warp(folds(2.4), 4)                   # the sash's end, hanging at the left hip
     satchel = U(box((160, 850, -40), (222, 990, 70), r=16, rnd=True), box((156, 950, -46), (226, 1000, 76), r=14, rnd=True))
     M.part("sashtail", tail, ACCENT, 120, group="raider", h=1.5, err=1.1, smooth=True, ao="r", aoFrom=["core", "r"])
+    flask = U(ellipsoid((96, 968, 138), (46, 62, 30)), cyl("y", (138, 96), 13, 1020, 1046, ch=2, n=10), cyl("y", (138, 96), 16, 1040, 1052, ch=2, n=10))
+    fstrap = band(ellipsoid((96, 968, 138), (46, 62, 30)), (84, 900, 100), (108, 1040, 180), 0.5, 4)
+    M.part("flask", U(flask, fstrap), HARD, 220, group="raider", h=1.2, err=0.8, smooth=True, ao="r", aoFrom=["core", "r"], rules=[(WEB, fstrap.grow(0.3), 0.6)])
     M.part("satchel", satchel, WEB, 220, group="raider", h=1.4, err=0.9, smooth=True, ao="r", aoFrom=["core", "r"])
 
     # ================= Warden: helmet, balaclava and goggles, a plate carrier, pads and a holster =================
@@ -180,6 +190,8 @@ def model():
            rules=[(WEB, rows, 0.8), (ACCENT, box((-62, 1196, -230), (62, 1232, -150)), 1.0)])
     brassard = I(D(rcone((-AX + 6, 1428, 2), (-AX, 1142, 6), 73, 61), rcone((-AX + 6, 1428, 2), (-AX, 1142, 6), 60, 48)), box((-400, 1262, -200), (0, 1330, 200)))
     M.part("brassard", brassard, ACCENT, 120, group="warden", h=1.3, err=0.9, smooth=True, ao="wa", aoFrom=["arm", "wa"])
+    radio = U(box((-104, 1296, 138), (-40, 1410, 178), r=6), box((-98, 1404, 144), (-46, 1420, 172), r=4), cyl("y", (158, -86), 5.5, 1410, 1440, ch=1.5, n=8), rcone((-86, 1440, 158), (-86, 1590, 164), 3.2, 2.2))
+    M.part("radio", radio, HARD, 260, group="warden", h=1.0, err=0.7, ao="w", aoFrom=["core", "w"], rules=[(RUBBER, rcone((-86, 1436, 158), (-86, 1592, 164), 4.5, 3.4), 0.5)])
     belt = band(torso0, (-300, 988, -300), (300, 1030, 300), 4, 13)
     M.part("belt", belt, WEB, 220, group="warden", half=True, h=1.4, err=0.9, ao="w", aoFrom=["core", "w"])
     pad = band(leg0, (LX - 70, 440, -200), (LX + 70, 580, -24), 3, 22)

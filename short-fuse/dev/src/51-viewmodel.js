@@ -149,6 +149,8 @@
         gun.d = { muzzle: gun.muzzle, port: gun.port };                 // what the effects ask for
         g.visible = false; vm.root.add(g); vm.guns[id] = gun;
       }
+      // (The hands start on the first weapon, unseen, so that they are in the scene when the shaders are warmed up.)
+      { const g0 = vm.guns[WEAPON_IDS[0]]; g0.g.add(vm.hands.r.obj); g0.mirror.add(vm.hands.l.obj); vm.hands.r.obj.visible = vm.hands.l.obj.visible = false; }
       // The muzzle flash: a burst seen from the side and one seen end-on, drawn bright enough to bloom.
       const fg = new THREE.BufferGeometry();
       const P = [], Uv = [], I = [];

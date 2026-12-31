@@ -106,7 +106,7 @@ void main(){
     vec2 p = d.xz / (d.y + 0.11) * 1.7 + vec2(uTime * 0.0045, uTime * 0.0016);
     vec2 wq = p + (vec2(n2(p * 1.4 + 7.0), n2(p * 1.4 - 3.0)) - 0.5) * 0.32, sd = normalize(uSunDir.xz + 1e-4) * 0.11;
     float dens = cloud(p, wq), dens2 = cloud(p + sd * 0.6, wq + sd);
-    float cov = smoothstep(0.585, 0.665, dens), thick = smoothstep(0.64, 0.86, dens), far = smoothstep(0.012, 0.16, d.y);
+    float cov = smoothstep(0.598, 0.678, dens), thick = smoothstep(0.65, 0.86, dens), far = smoothstep(0.012, 0.16, d.y);
     float lit = clamp(0.62 + (dens - dens2) * 5.5, 0.0, 1.0);
     vec3 cc = mix(vec3(0.55, 0.59, 0.68) * 1.65, vec3(1.0, 0.985, 0.955) * 3.05, lit * (1.0 - 0.4 * thick));
     cc += vec3(1.0, 0.9, 0.72) * pow(s, 12.0) * (1.0 - thick) * 2.2;                  // thin cloud near the sun shines through

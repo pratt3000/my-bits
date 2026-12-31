@@ -190,7 +190,8 @@
       if (c.air < 0.5) for (let k = 0; k < 2; k++) { const F = c.feet[k], sx = k ? 1 : -1, dh = Math.hypot(F.cx - P.x - r.x * sx * 0.095, F.cz - P.z - r.z * sx * 0.095); P.y = Math.min(P.y, y + F.ch + 0.02 + Math.sqrt(Math.max(0.69 - dh * dh, 0.04))); }
       // the torso leans into the weapon, further with the stride and the crouch, and back or forward with the aim
       c.lean = damp(c.lean, clamp(vf, -3, 6) * 0.03, 8, dt);
-      const leanA = (long ? 0.17 : 0.11) + cr * 0.42 + c.lean - pitch * 0.28 + c.act * 0.3 + c.land * 0.2;
+      const flinch = Math.exp(-e.hurtT * 11) * (1 - Math.exp(-e.hurtT * 60));            // hit: the trunk is knocked back for a moment and the head goes with it
+      const leanA = (long ? 0.17 : 0.11) + cr * 0.42 + c.lean - pitch * 0.28 + c.act * 0.3 + c.land * 0.2 - flinch * 0.42;
       const tf = v.tf.copy(f).applyAxisAngle(UP, pYaw);
       const Xp = v.Xp, Yp = v.Yp, Zp = v.Zp;
       leanFrame(UP, tf, leanA * 0.3, Yp, Zp); Xp.crossVectors(Yp, Zp).addScaledVector(Yp, -pRoll).normalize(); Yp.crossVectors(Zp, Xp);
@@ -204,13 +205,15 @@
       const chestO = v.chestO.copy(spineO).addScaledVector(Ys, 0.2 + breath); setBone(bn[B.chest], chestO, rc, Yc, Zc);
       // head: level and on the aim whatever the body does; laid over towards the stock of a long weapon
       const Xh = v.Xh, Yh = v.Yh, Zh = v.Zh, cheek = long ? 0.14 * (1 - c.act) * (1 - c.ready) : 0;
-      leanFrame(UP, fh, 0.05 - pitch * 0.85 + c.act * 0.4, Yh, Zh); Xh.crossVectors(Yh, Zh);
+      leanFrame(UP, fh, 0.05 - pitch * 0.85 + c.act * 0.4 - flinch * 0.5, Yh, Zh); Xh.crossVectors(Yh, Zh);
       if (cheek) { Yh.addScaledVector(Xh, cheek).normalize(); Xh.crossVectors(Yh, Zh); }
       const headO = v.headO.copy(chestO).addScaledVector(Yc, 0.28).addScaledVector(rc, cheek * 0.2); setBone(bn[B.head], headO, Xh, Yh, Zh);
       // ---- the weapon: butt in the shoulder, muzzle where its owner looks; lowered on the run, tipped for a reload
       const rl = e.reloadT > 0 ? 1 - e.reloadT / w.reload : -1, tilt = rl >= 0 ? track([[0, 0], [0.12, 1], [0.75, 1], [0.9, 0]], rl) : 0;
       c.ready = damp(c.ready, sp > 3.4 && vf > 0.85 * sp && simTime - (c.shotAt || -9) > 0.8 && rl < 0 ? 1 : 0, 7, dt);      // lowered only in a flat run ahead
-      const gp = pitch + tilt * 0.3 - c.kick * 0.02 - c.ready * 0.45, cp = Math.cos(gp), a = c.a.set(-Math.sin(e.yaw) * cp, Math.sin(gp), -Math.cos(e.yaw) * cp);
+      // (held still, the muzzle is never quite still: it drifts a little about the aim)
+      const drift = idle * 0.011, ga = e.yaw + Math.sin(simTime * 0.61 + e.slot * 2.3) * drift;
+      const gp = pitch + tilt * 0.3 - c.kick * 0.02 - c.ready * 0.45 + Math.sin(simTime * 0.83 + e.slot * 1.7) * drift, cp = Math.cos(gp), a = c.a.set(-Math.sin(ga) * cp, Math.sin(gp), -Math.cos(ga) * cp);
       const Zg = c.Zg.copy(a).multiplyScalar(-1), Xg = c.Xg.copy(rh).applyAxisAngle(a, -tilt * 0.5), Yg = c.Yg.crossVectors(Zg, Xg).normalize(); Xg.crossVectors(Yg, Zg);
       // the butt keeps its place on the chest; the weapon swings about it
       const H = gd.hold.butt, bt = gd.butt, gunO = c.gunO.copy(chestO).addScaledVector(rc, H[0]).addScaledVector(Yc, H[1] - tilt * 0.04 - c.ready * 0.06 + Math.sin(2 * TAU * u0 + 0.6) * 0.006 * mv)
@@ -295,9 +298,10 @@
         const hit = c.hit || {}, k = hit.by >= 0 ? ents[hit.by] : null, bomb = !k && G.bomb && G.bomb.st !== "carried" && hit.by !== undefined;
         let dx = -c.f.x, dz = -c.f.z, J = 2.2, up = 0.5;
         if (k) { dx = e.x - k.x; dz = e.z - k.z; J = hit.w === "longbow" ? 4.6 : hit.w === "hammer" ? 3 : 2.2; }
+        else if (bomb) { dx = e.x - G.bomb.x; dz = e.z - G.bomb.z; }
         else if (hit.from) { dx = e.x - hit.from[0]; dz = e.z - hit.from[1]; }                         // (look-dev: a shot from a given place)
-        else if (bomb) { dx = e.x - G.bomb.x; dz = e.z - G.bomb.z; J = 7.5; up = 4.5; }
         const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+        if (bomb) { J = 9 / (1 + dl * 0.45); up = J * 0.6; }                                              // the nearer the charge, the further it is thrown
         const side = Math.random() < 0.5 ? -1 : 1, sw = 0.35 + Math.random() * 0.5;                  // it turns as it goes, one way or the other
         const share = hit.hs ? [0.3, 0.3, 0.4, 0.7, 0.7, 1.7] : [0.45, 0.45, 1, 0.95, 0.95, 0.5];
         for (let i = 0; i < N; i++) {

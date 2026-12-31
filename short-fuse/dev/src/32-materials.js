@@ -107,29 +107,31 @@ vec3 probeLight(vec3 p, vec3 n) {
 }
 uniform sampler2D uDepthMap; uniform mat4 uSunMat; uniform float uDepthTexel;
 float unpackDepth(vec4 v) { return dot(v, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0)); }
-// Is this point in the static world's shadow? Four taps, bilinear.
 uniform sampler2D uVeilDepth, uVeilTint;
-// Sunlight past solid things only (walls, roofs): for what is itself thin and moving.
+// One look at the sun's depth map: four taps weighted by where the point falls between them, so the answer changes
+// smoothly from texel to texel instead of in squares.
+float sunTap(vec2 uv, float z) {
+  vec2 f = fract(uv / uDepthTexel - 0.5), b = uv - f * uDepthTexel;
+  float a0 = step(z, unpackDepth(texture2D(uDepthMap, b))), a1 = step(z, unpackDepth(texture2D(uDepthMap, b + vec2(uDepthTexel, 0.0))));
+  float a2 = step(z, unpackDepth(texture2D(uDepthMap, b + vec2(0.0, uDepthTexel)))), a3 = step(z, unpackDepth(texture2D(uDepthMap, b + uDepthTexel)));
+  return mix(mix(a0, a1, f.x), mix(a2, a3, f.x), f.y);
+}
+// Sunlight past solid things only (walls, roofs): for what is itself thin and moving. Four such looks on a turned
+// square, so a wall's shadow falls across hanging cloth as a soft edge three texels wide.
 float staticSunSolid(vec3 p, vec3 n) {
   vec4 l = uSunMat * vec4(p + n * 0.05, 1.0);
   vec2 uv = l.xy; float z = l.z - 0.0012;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 1.0;
-  // Nine taps on a rotated grid: a wall's shadow falls across hanging cloth as a soft edge, not as steps.
-  float s = 0.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x) * 0.92 - float(y) * 0.38, float(y) * 0.92 + float(x) * 0.38) * uDepthTexel * 2.6; s += step(z, unpackDepth(texture2D(uDepthMap, uv + o))); }
-  return s / 9.0;
+  vec2 o = vec2(1.38, 0.6) * uDepthTexel, q = vec2(-o.y, o.x);
+  return 0.25 * (sunTap(uv + o, z) + sunTap(uv - o, z) + sunTap(uv + q, z) + sunTap(uv - q, z));
 }
-// How much sun reaches this point past the static world: four taps, bilinear, then coloured by any cloth in the way.
+// How much sun reaches this point past the static world, then coloured by any cloth in the way.
 vec3 staticSun(vec3 p, vec3 n) {
   vec4 l = uSunMat * vec4(p + n * 0.05, 1.0);
   vec2 uv = l.xy; float z = l.z - 0.0012;
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(1.0);
-  vec2 f = fract(uv / uDepthTexel - 0.5), b = uv - f * uDepthTexel;
-  float a0 = step(z, unpackDepth(texture2D(uDepthMap, b))), a1 = step(z, unpackDepth(texture2D(uDepthMap, b + vec2(uDepthTexel, 0.0))));
-  float a2 = step(z, unpackDepth(texture2D(uDepthMap, b + vec2(0.0, uDepthTexel)))), a3 = step(z, unpackDepth(texture2D(uDepthMap, b + uDepthTexel)));
-  float s = mix(mix(a0, a1, f.x), mix(a2, a3, f.x), f.y);
   vec3 tint = z > unpackDepth(texture2D(uVeilDepth, uv)) + 0.002 ? texture2D(uVeilTint, uv).rgb : vec3(1.0);
-  return s * tint;
+  return sunTap(uv, z) * tint;
 }`;
     const DADO_COLORS = [COL(0x2f5f9e), COL(0x2b7a72), COL(0xa8482e), COL(0xb08a32)];
     // o: { wall, wet, spec, bump, grain: false to leave out the close-up mineral grain,
