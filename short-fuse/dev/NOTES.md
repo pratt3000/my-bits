@@ -113,12 +113,14 @@ the fonts. Pictures go to `dev/shots/` (ignored by git). `SCALE=2` gives sharp f
 |---|---|
 | `node tests/tour.mjs tag view,view` | first-person frames at named viewpoints (`HUD=1` keeps the HUD) |
 | `node tests/cam.mjs` | a free camera |
-| `node tests/vm.mjs tag weapon,...` | each first-person weapon (`T=0.5` a moment of the reload, `FIRE=1`) |
+| `node tests/vm.mjs tag weapon,...` | each first-person weapon (`T=0.5` a moment of the reload, `FIRE=1`, `HUD=1` with the controls, `VMVIEW=x,y,z,tx,ty,tz` the weapon and hands seen from somewhere other than the eye) |
 | `node tests/turn.mjs tag weapon` | a weapon or hand on a turntable |
 | `node tests/chars.mjs tag "cam;cam"` | the people, posed (`POSE`, `AT`, `YAW`, `SHOW=0,2`, `DIE=0.1,0.3,...` a strip of them falling, `FROM=x,z,headshot`) |
 | `node tests/soldier.mjs tag` | one person from all round (`SLOT`, `GUN`, `CROUCH`, `RELOAD`, `ACT`, `ZOOM`) |
 | `node tests/gait.mjs tag` | a person crossing the camera as a strip, and how far each planted foot slips (`SPEED`, `DIR`, `CROUCH`, `VIEW`, `FRAMES=0` to measure only) |
-| `node tests/reload.mjs tag weapon n` | a reload as a strip of first-person frames (`EMPTY`, `CYCLE`, `FROM`, `TO`) |
+| `node tests/reload.mjs tag weapon n` | a reload as a strip of first-person frames with the crosshair marked, and how near the weapon comes to it (`EMPTY`, `CYCLE`, `FROM`, `TO`) |
+| `node tests/rag.mjs` | bodies shot and thrown eight ways, followed until they lie still: nothing explodes, sinks, leaves through a wall or keeps twitching, and a shot body is down inside a second |
+| `node tests/hitpose.mjs` | what can be hit is what is drawn: the head's hit sphere against the drawn head in every stance |
 | `node tests/fxshot.mjs` | shots, impacts, the explosion, frame by frame |
 | `node tests/critset.mjs dir` | the whole set of frames used for a critique |
 | `node tests/flicker.mjs tag view` then `python3 tools/flicker.py shots/tag` | back-to-back frames: flicker and uneven motion |
@@ -283,3 +285,56 @@ tier's limit and sharpened by local contrast in the last pass.
 
 The old code-built weapons, hands and figures (`50-legacy.js`) and their occlusion data are gone; `24-aodata.js`
 now only covers the world's trims and props.
+
+## After the third critique (people, hands, handling)
+
+A fresh reviewer was given 53 frames of the third pass and asked to be hard on them. The verdict was no: the
+parts just re-made (hands, soldiers, their movement, reloads, falls, clouds) had become the weakest things on
+screen. Thirty problems came back, ranked. What was done, in that order:
+
+- **Stance** (1, 3, 6). Every pose leaned back with the rifle off the face. The pose is now built from the
+  weapon: the trunk is pitched towards the target with the weight forward, and the weapon is laid so that its
+  sights are at the sighting eye (the butt drawn back into the shoulder for a long weapon, a pistol held out).
+  Moving across its aim a body turns its hips into the run and winds its trunk back, instead of shuffling
+  sideways. Crouched and still it kneels; crouched and moving it goes in a half crouch. The trunk, the head and
+  the weapon all move with the stride now.
+- **Hit shapes** follow that stance. The drawn head had drifted about 20 cm from the head's hit sphere, so a shot
+  through the middle of a visible head could miss. `headAt()` in `61-weapons.js` puts the sphere where the head
+  is drawn for every weapon, stance, aim and speed, bots aim at it, and `tests/hitpose.mjs` holds the two
+  together (worst case 7 cm apart, against a sphere 15 cm in radius).
+- **Falls** (7, 13). The knee that kicked up as a body was hit was the first step of the simulation snapping the
+  live pose into the joints' limits; the points are now eased into those limits before they are given any speed.
+  A shot knocks the chest or the head back hard and the hips hardly at all, the legs give way at once and one
+  before the other, arms go with their shoulders and drop, the weapon is flung aside spinning. On the ground,
+  points slide against friction instead of being glued, a limb left propped in the air is tipped over, and a
+  body that only creeps is put to rest. Bodies are down in about half a second, and they now stay where they
+  fell until the round is over.
+- **Hands** (2, 11). The glove was re-sculpted: slimmer separate fingers with creased joints, knuckles, a moulded
+  guard and pads, a woven back panel, a long cuff with a strap, a thumb of true length, the sleeve narrowing into
+  the cuff. Thumbs wrap what they hold; on a pistol both lie forward along the frame; firing hands close on
+  their grips. The grip solver gained a `wrap` option, but the thumbs are mostly set by hand per weapon
+  (`set={12..14, 19}` in each model).
+- **Reloads** (4, 9, 16). The old reload raised the muzzle across the crosshair. Now the magazine is changed low
+  and to the right with the muzzle turned outwards; `tests/reload.mjs` measures the clearance (75 px or more of a
+  402 px picture on every weapon, where it had been 14 to 24). The weapon reacts to every beat, the hand goes to
+  the real control (the rifle's handle is hooked and hauled with the weapon laid right side up, the carbine's
+  catch is thumbed, the bolt rifle is brought across and its bolt worked in a fist), a rolled weapon turns in
+  the support hand rather than carrying it round, and a magazine that has run dry comes out empty.
+- **Models** (5, 8, 14, 15, 20, 21). The body has a collar, a lapped and buttoned front, shoulder straps, a
+  sleeve pocket and real folds; the Raider a pleated tunic skirt carried by his thighs and a face under the
+  cloth; the Warden a face under the balaclava and a helmet with rim, rails and chin strap. Wood is a worn
+  finish rather than lacquer, glass is dark, wear keeps to true edges, rails are parts of their own so their
+  teeth stay square, and people's weapons no longer mirror the sky. Team colours are deepened.
+- **HUD and screens** (10, 25, 26, 29, 30). Ring buttons with a light fill, bare numerals, announcements on a
+  dark band, an arc for the direction of a hit, a whole-circle scope with a proper reticle, a result screen that
+  explains the score, a title with its words at the top and two figures in the clear.
+- **World** (12, 17, 18, 24, 27, 28). Clouds built from rounded lumps; dye with depth, froth and a stronger
+  mirror; smoke that no longer shows the edge of its square; debris as small broken pieces; stains that are each
+  their own shape; dusty palms; the deepest shade indoors lifted.
+
+Not done from that list, or only in part: the scripted variety of falls the reviewer asked for (the simulation
+gives variety instead, but there is still no muscle tone in it); cloth that hangs and swings on its own (sash
+ends, the head cloth's tail are still rigid); irregular vat rims with drips; soft shadow edges on the player's
+own arm; the yard floor, parapet and tower brought up to the cobbles' standard; weapon silhouettes in the buy
+grid; a bullet's own mark for each surface beyond dust and a decal.
+
