@@ -17,33 +17,35 @@ const dir = path.join(SHOTS, "raw", model), man = JSON.parse(fs.readFileSync(pat
 const rd = (f, T) => { const b = fs.readFileSync(path.join(dir, f)); return new T(b.buffer, b.byteOffset, b.byteLength / T.BYTES_PER_ELEMENT); };
 
 // ---- stage 1: each part down to a middle density (several times its budget) ----
-const MID = opt("mid", 6), AOW = opt("aow", 0.3), REG = opt("reg", 1), TMIN = opt("tmin", 0.5);
+const MID = opt("mid", 6), AOW = opt("aow", 0.3), TMIN = opt("tmin", 0.5);
 const parts = [];
 for (const name of man.order) {
   const p = man.parts[name]; if (!p || p.skip) continue;
-  const V = rd(name + ".v.f32", Float32Array), T0 = rd(name + ".t.u32", Uint32Array), M = rd(name + ".m.u8", Uint8Array), NR = rd(name + ".n.f32", Float32Array);
+  const V = rd(name + ".v.f32", Float32Array), T0 = rd(name + ".t.u32", Uint32Array), M = rd(name + ".m.u8", Uint8Array), NR = rd(name + ".n.f32", Float32Array), SK = p.skinned ? rd(name + ".s.u8", Uint8Array) : null;
   // Marching cubes makes several points in one place wherever the surface passes exactly through a grid node; the
   // simplifier takes such points for seams and will not collapse them, leaving fans of slivers. So: one point a place.
   const place = new Map(), at = new Uint32Array(V.length / 3);
   for (let v = 0; v < at.length; v++) { const k = V[v * 3] + "," + V[v * 3 + 1] + "," + V[v * 3 + 2]; let j = place.get(k); if (j === undefined) { j = v; place.set(k, j); } at[v] = j; }
   // A vertex per (place, material): a seam between materials stays a seam.
-  const key = new Map(), pos = [], vm = [], nr = [], I0 = [];
+  const key = new Map(), pos = [], vm = [], nr = [], sk = [], I0 = [];
   for (let t = 0; t < M.length; t++) {
     const a = at[T0[t * 3]], b = at[T0[t * 3 + 1]], c = at[T0[t * 3 + 2]]; if (a === b || b === c || a === c) continue;
     for (const v of [a, b, c]) { const k = v * 32 + M[t]; let j = key.get(k);
-      if (j === undefined) { j = vm.length; key.set(k, j); pos.push(V[v * 3], V[v * 3 + 1], V[v * 3 + 2]); vm.push(M[t]); nr.push(NR[v * 3], NR[v * 3 + 1], NR[v * 3 + 2]); }
+      if (j === undefined) { j = vm.length; key.set(k, j); pos.push(V[v * 3], V[v * 3 + 1], V[v * 3 + 2]); vm.push(M[t]); nr.push(NR[v * 3], NR[v * 3 + 1], NR[v * 3 + 2]); if (SK) sk.push(SK[v * 4], SK[v * 4 + 1], SK[v * 4 + 2], 0); }
       I0.push(j); }
   }
   const I = new Uint32Array(I0);
-  const P = new Float32Array(pos), A = new Float32Array(vm.length); for (let i = 0; i < vm.length; i++) A[i] = vm[i];
+  const P = new Float32Array(pos);
+  // (Points that share a place but differ in material are a seam to the simplifier, and it keeps seams. The material
+  // is not handed over as a number: large constant attributes swamp the arithmetic and stop it simplifying at all.)
   // A half mesh has an open rim on x = 0. The simplifier only ever collapses a rim vertex along the rim, and
   // it never moves a vertex, so the rim thins out and stays exactly on the plane.
-  const budget = Math.max(12, (p.tris || 400) * 3), [I1] = MS.simplifyWithAttributes(I, P, 3, A, 1, [50], null, budget * MID, (p.err || 0.4) * ERRK, ["ErrorAbsolute"]);
-  const I2 = new Uint32Array(I1), [remap, nv] = MS.compactMesh(I2), P2 = new Float32Array(nv * 3), M2 = new Float32Array(nv), N2 = new Float32Array(nv * 3);      // I2 is renumbered in place; remap[old] = new
-  for (let a = 0; a < remap.length; a++) { const b = remap[a]; if (b === 0xffffffff) continue; for (let c = 0; c < 3; c++) { P2[b * 3 + c] = P[a * 3 + c]; N2[b * 3 + c] = nr[a * 3 + c]; } M2[b] = vm[a]; }
+  const budget = Math.max(12, (p.tris || 400) * 3), [I1] = MS.simplify(I, P, 3, budget * MID, (p.err || 0.4) * ERRK, ["ErrorAbsolute"]);
+  const I2 = new Uint32Array(I1), [remap, nv] = MS.compactMesh(I2), P2 = new Float32Array(nv * 3), M2 = new Float32Array(nv), N2 = new Float32Array(nv * 3), S2 = SK ? new Uint8Array(nv * 4) : null;      // I2 is renumbered in place; remap[old] = new
+  for (let a = 0; a < remap.length; a++) { const b = remap[a]; if (b === 0xffffffff) continue; for (let c = 0; c < 3; c++) { P2[b * 3 + c] = P[a * 3 + c]; N2[b * 3 + c] = nr[a * 3 + c]; } M2[b] = vm[a]; if (SK) for (let c = 0; c < 4; c++) S2[b * 4 + c] = sk[a * 4 + c]; }
   if (p.half) for (let i = 0; i < nv; i++) if (Math.abs(P2[i * 3]) < 1e-4) { P2[i * 3] = 0; N2[i * 3] = 0; }
   for (let i = 0; i < nv; i++) { const l = Math.hypot(N2[i * 3], N2[i * 3 + 1], N2[i * 3 + 2]) || 1; N2[i * 3] /= l; N2[i * 3 + 1] /= l; N2[i * 3 + 2] /= l; }
-  parts.push({ name, meta: p, group: p.group || "body", half: !!p.half, pos: P2, idx: I2, vm: M2, nrm: N2, n: nv, from: M.length, budget });
+  parts.push({ name, meta: p, group: p.group || "body", half: !!p.half, pos: P2, idx: I2, vm: M2, nrm: N2, skin: S2, n: nv, from: M.length, budget });
   
 }
 
@@ -92,22 +94,21 @@ const t0 = Date.now();
 
 // ---- stage 2: down to the budget, keeping points where the occlusion changes ----
 for (const p of parts) {
-  const A = new Float32Array(p.n * 2); for (let i = 0; i < p.n; i++) { A[i * 2] = p.vm[i]; A[i * 2 + 1] = p.ao[i]; }
-  const [I1, e1] = MS.simplifyWithAttributes(p.idx, p.pos, 3, A, 2, [50, AOW], null, p.budget, (p.meta.err || 0.4) * ERRK, p.meta.smooth && REG ? ["ErrorAbsolute", "Regularize"] : ["ErrorAbsolute"]);
+  const [I1, e1] = MS.simplifyWithAttributes(p.idx, p.pos, 3, p.ao, 1, [AOW], null, p.budget, (p.meta.err || 0.4) * ERRK, ["ErrorAbsolute"]);
   // weld across materials (one position, one point) and carry the material on the triangle
-  const wkey = new Map(), wp = [], wa = [], wn = [], wi = new Uint32Array(I1.length), tm = new Uint8Array(I1.length / 3), sm = p.meta.smooth ? 1 : 0;
-  for (let i = 0; i < I1.length; i++) { const v = I1[i], k = p.pos[v * 3] + "," + p.pos[v * 3 + 1] + "," + p.pos[v * 3 + 2]; let j = wkey.get(k); if (j === undefined) { j = wp.length / 3; wkey.set(k, j); wp.push(p.pos[v * 3], p.pos[v * 3 + 1], p.pos[v * 3 + 2]); wa.push(p.ao[v]); wn.push(p.nrm[v * 3] * sm, p.nrm[v * 3 + 1] * sm, p.nrm[v * 3 + 2] * sm); } wi[i] = j; if (i % 3 === 0) tm[i / 3] = p.vm[v]; }
+  const wkey = new Map(), wp = [], wa = [], wn = [], ws = [], wi = new Uint32Array(I1.length), tm = new Uint8Array(I1.length / 3), sm = p.meta.smooth ? 1 : 0;
+  for (let i = 0; i < I1.length; i++) { const v = I1[i], k = p.pos[v * 3] + "," + p.pos[v * 3 + 1] + "," + p.pos[v * 3 + 2]; let j = wkey.get(k); if (j === undefined) { j = wp.length / 3; wkey.set(k, j); wp.push(p.pos[v * 3], p.pos[v * 3 + 1], p.pos[v * 3 + 2]); wa.push(p.ao[v]); wn.push(p.nrm[v * 3] * sm, p.nrm[v * 3 + 1] * sm, p.nrm[v * 3 + 2] * sm); if (p.skin) ws.push(p.skin[v * 4], p.skin[v * 4 + 1], p.skin[v * 4 + 2], 0); } wi[i] = j; if (i % 3 === 0) tm[i / 3] = p.vm[v]; }
   const keepI = [], keepM = [];
   for (let t = 0; t < tm.length; t++) { const a = wi[t * 3], b = wi[t * 3 + 1], c = wi[t * 3 + 2]; if (a === b || b === c || a === c) continue; keepI.push(a, b, c); keepM.push(tm[t]); }
-  p.out = { pos: wp, idx: keepI, tm: keepM, ao: wa, nrm: wn };
+  p.out = { pos: wp, idx: keepI, tm: keepM, ao: wa, nrm: wn, skin: p.skin ? ws : null };
   console.log(`${p.name.padEnd(12)} ${String(p.from).padStart(8)} -> ${String(p.idx.length / 3).padStart(6)} -> ${String(keepM.length).padStart(6)} tris  ${String(wp.length / 3).padStart(6)} points  err ${e1.toFixed(3)} mm${p.half ? "  (half)" : ""}`);
 }
 
 // ---- gather into groups ----
 const groups = {};
 for (const p of parts) {
-  const g = groups[p.group] || (groups[p.group] = {}), k = p.half ? "half" : "full", m = g[k] || (g[k] = { pos: [], idx: [], tm: [], ao: [], nrm: [] });
-  const base = m.pos.length / 3; for (const v of p.out.pos) m.pos.push(v); for (const i of p.out.idx) m.idx.push(i + base); for (const t of p.out.tm) m.tm.push(t); for (const a of p.out.ao) m.ao.push(a); for (const v of p.out.nrm) m.nrm.push(v);
+  const g = groups[p.group] || (groups[p.group] = {}), k = p.half ? "half" : "full", m = g[k] || (g[k] = { pos: [], idx: [], tm: [], ao: [], nrm: [], skin: [] });
+  const base = m.pos.length / 3; for (const v of p.out.pos) m.pos.push(v); for (const i of p.out.idx) m.idx.push(i + base); for (const t of p.out.tm) m.tm.push(t); for (const a of p.out.ao) m.ao.push(a); for (const v of p.out.nrm) m.nrm.push(v); if (p.out.skin) for (const v of p.out.skin) m.skin.push(v);
 }
 // order triangles by material, then triangles and points for locality
 for (const gn in groups) for (const k of ["full", "half"]) {
@@ -122,15 +123,15 @@ for (const gn in groups) for (const k of ["full", "half"]) {
     for (let i = 0; i < sub.length; i++) sub[i] = inv[sub[i]];
     I.set(sub, o * 3); o += n; }
   // point order = first use
-  const nv = m.pos.length / 3, map = new Int32Array(nv).fill(-1), P = new Float32Array(nv * 3), AO = new Uint8Array(nv), NM = new Float32Array(nv * 3); let c = 0;
-  for (let i = 0; i < I.length; i++) { let j = map[I[i]]; if (j < 0) { j = map[I[i]] = c++; for (let q = 0; q < 3; q++) { P[j * 3 + q] = m.pos[I[i] * 3 + q]; NM[j * 3 + q] = m.nrm[I[i] * 3 + q]; } AO[j] = Math.round(255 * m.ao[I[i]]); } I[i] = j; }
-  groups[gn][k] = { n: c, pos: P.slice(0, c * 3), idx: I, runs, ao: AO.slice(0, c), nrm: NM.some((v) => v !== 0) ? NM.slice(0, c * 3) : null };
+  const nv = m.pos.length / 3, map = new Int32Array(nv).fill(-1), P = new Float32Array(nv * 3), AO = new Uint8Array(nv), NM = new Float32Array(nv * 3), SKN = m.skin.length ? new Uint8Array(nv * 4) : null; let c = 0;
+  for (let i = 0; i < I.length; i++) { let j = map[I[i]]; if (j < 0) { j = map[I[i]] = c++; for (let q = 0; q < 3; q++) { P[j * 3 + q] = m.pos[I[i] * 3 + q]; NM[j * 3 + q] = m.nrm[I[i] * 3 + q]; } AO[j] = Math.round(255 * m.ao[I[i]]); if (SKN) for (let q = 0; q < 4; q++) SKN[j * 4 + q] = m.skin[I[i] * 4 + q]; } I[i] = j; }
+  groups[gn][k] = { n: c, pos: P.slice(0, c * 3), idx: I, runs, ao: AO.slice(0, c), nrm: NM.some((v) => v !== 0) ? NM.slice(0, c * 3) : null, skin: SKN ? SKN.slice(0, c * 4) : null };
 }
 
 // ---- write ----
 const b64 = (a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString("base64");
 const out = { model, info: man.info, groups: {} }; let tot = 0, totv = 0;
-for (const gn in groups) { out.groups[gn] = {}; for (const k of ["full", "half"]) { const m = groups[gn][k]; if (!m) continue; out.groups[gn][k] = { n: m.n, nt: m.idx.length / 3, runs: m.runs, pos: b64(m.pos), idx: b64(m.idx), ao: b64(m.ao), nrm: m.nrm ? b64(m.nrm) : undefined }; tot += m.idx.length / 3 * (k === "half" ? 2 : 1); totv += m.n; } }
+for (const gn in groups) { out.groups[gn] = {}; for (const k of ["full", "half"]) { const m = groups[gn][k]; if (!m) continue; out.groups[gn][k] = { n: m.n, nt: m.idx.length / 3, runs: m.runs, pos: b64(m.pos), idx: b64(m.idx), ao: b64(m.ao), nrm: m.nrm ? b64(m.nrm) : undefined, skin: m.skin ? b64(m.skin) : undefined }; tot += m.idx.length / 3 * (k === "half" ? 2 : 1); totv += m.n; } }
 fs.mkdirSync(path.join(SHOTS, "baked"), { recursive: true });
 fs.writeFileSync(path.join(SHOTS, "baked", model + ".json"), JSON.stringify(out));
 console.log(`${model}: ${tot} triangles on screen, ${totv} stored vertices, groups: ${Object.keys(groups).join(", ")}`);

@@ -131,8 +131,8 @@
         }
       }
       g.at(0, 0, 0);
-      const look = LOOKS[team], shape = Object.assign({ noArm: true }, vm.shapes.grip);
-      const hr = handGeometry(look[0], look[1], shape), hl = mirrorX(handGeometry(look[0], look[1], Object.assign({ noArm: true }, vm.shapes.guard)));
+      const look = LOOKS[team], shape = Object.assign({ noArm: true }, legacy.shapes.grip);
+      const hr = handGeometry(look[0], look[1], shape), hl = mirrorX(handGeometry(look[0], look[1], Object.assign({ noArm: true }, legacy.shapes.guard)));
       return mergeGeos([{ geo: g.build() }, { geo: hr, off: BIND[B.handR], bone: B.handR }, { geo: hl, off: BIND[B.handL], bone: B.handL }]);
     }
 
@@ -141,7 +141,7 @@
     function buildChars() {
       const geoSets = [[bodyGeometry(TEAM_R, false), bodyGeometry(TEAM_W, false)], [bodyGeometry(TEAM_R, true), bodyGeometry(TEAM_W, true)]];
       geoSets.forEach((pair, alt) => pair.forEach((geo, k) => applyAo("char." + k + "." + alt, geo))); chars.geoSets = geoSets;
-      const guns = {}; for (const id of WEAPON_IDS) guns[id] = vm.guns[id].d.world;
+      const guns = {}; for (const id of WEAPON_IDS) guns[id] = legacy.guns[id].d.world;
       for (const e of ents) {
         const geos = geoSets[e.slot & 1];       // the two on a side are not twins
         const bones = BIND.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; return b; });
@@ -170,7 +170,7 @@
     function leanFrame(up, fwd, ang, Y, Z) { const c = Math.cos(ang), s2 = Math.sin(ang); Y.copy(up).multiplyScalar(c).addScaledVector(fwd, s2); Z.copy(fwd).multiplyScalar(-c).addScaledVector(up, s2); }
 
     function poseChar(c, e, x, y, z, dt) {
-      const B = BONE, bn = c.bones, id = e.cur, gd = vm.guns[id].d, w = WEAPONS[id], long = w.slot === 0;
+      const B = BONE, bn = c.bones, id = e.cur, gd = legacy.guns[id].d, w = WEAPONS[id], long = w.slot === 0;
       const act = e.alive && (e.planting >= 0 || e.defusing >= 0) ? 1 : 0;
       c.act = damp(c.act || 0, act, 9, dt);
       // Bladed towards the weapon: the left shoulder leads.

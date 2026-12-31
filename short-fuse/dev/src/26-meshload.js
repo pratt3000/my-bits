@@ -72,8 +72,25 @@
         }
         let skin = null;
         if (M[5] & 1) { skin = new Uint8Array(n * 3); const b0 = take(n), b1 = take(n), w = take(n); let prev = 0; for (let i = 0; i < n; i++) { prev = (prev + w[i]) & 255; skin[i * 3] = b0[i]; skin[i * 3 + 1] = b1[i]; skin[i * 3 + 2] = prev; } }
-        { const l = take(nt * 3), h = take(nt * 3); let hw = 0; for (let i = 0; i < nt * 3; i++) { const c = l[i] | h[i] << 8; idx[i] = hw - c; if (c === 0) hw++; } }
-        const runs = []; for (let i = 0; i < M[6].length; i += 2) runs.push([M[6][i], M[6][i + 1]]);
+        {
+          // A triangle is one byte: which of the last 15 open edges it sits on and which point completes it
+          // (0-14: the next new point; 16 + 15k + j: recent point j, or j = 14: read "how far back" from the
+          // second stream; 15: no shared edge, read all three).
+          const codes = take(nt), ex = take(M[6]), EF = [], VF = []; let next = 0, xp = 0;
+          const rv = () => { let v = 0, sh = 0, b; do { b = ex[xp++]; v |= (b & 127) << sh; sh += 7; } while (b > 127); return v; };
+          const pe = (a, b) => { EF.unshift(a * 65536 + b); if (EF.length > 15) EF.pop(); }, pv = (v) => { VF.unshift(v); if (VF.length > 14) VF.pop(); };
+          for (let t = 0; t < nt; t++) {
+            const code = codes[t]; let a, b, c;
+            if (code === 15) { const q = [0, 0, 0]; for (let k = 0; k < 3; k++) { const d = rv(); q[k] = next - d; if (d === 0) next++; pv(q[k]); } a = q[0]; b = q[1]; c = q[2]; pe(a, b); pe(b, c); pe(c, a); }
+            else {
+              const k = code < 15 ? code : ((code - 16) / 15) | 0, e = EF[k]; a = e & 65535; b = (e - a) / 65536;
+              if (code < 15) { c = next++; pv(c); } else { const j = (code - 16) % 15; if (j < 14) c = VF[j]; else { c = next - rv(); pv(c); } }
+              pe(b, c); pe(c, a);
+            }
+            idx[t * 3] = a; idx[t * 3 + 1] = b; idx[t * 3 + 2] = c;
+          }
+        }
+        const runs = []; for (let i = 0; i < M[7].length; i += 2) runs.push([M[7][i], M[7][i + 1]]);
         sculptRaw[name] = { n, pos, idx, runs, ao, nrm, skin, half: name.endsWith("~") };
       }
     }

@@ -181,6 +181,7 @@
 
     /* ---- start ---- */
     buildWorld(await loadPhotos());
+    buildLegacy();
     buildViewmodel();
     buildChars();
     ctx.onResize(resize, { immediate: true });

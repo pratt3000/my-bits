@@ -18,5 +18,6 @@ CLOTH2 = 14     # second cloth colour
 WEB = 15        # webbing, straps, pouches
 SKIN = 16
 RED = 17        # painted markings
-TAN = 18        # painted sand colour
+TAN = 18         # painted sand colour
+WHITE = 19       # painted white (markings)
 NAMES = {v: k for k, v in list(globals().items()) if isinstance(v, int)}
