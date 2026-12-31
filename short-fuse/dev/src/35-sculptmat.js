@@ -79,27 +79,30 @@ void main(){
   float R = 0.6, wearK = 0.0, wearR = 0.3, coat = 0.0, dirtK = 0.6;
   vec4 dt = vec4(0.5);
   if (id == 0) {                    // blued steel
-    D = vec3(0.016, 0.017, 0.02); F0 = vec3(0.115, 0.12, 0.135); R = 0.4; wearK = 1.0;
+    D = vec3(0.016, 0.017, 0.02); F0 = vec3(0.085, 0.088, 0.1); R = 0.54; wearK = 1.0;
 #ifdef SF_DET
     dt = tri(uDtSteel, vObj * 6.0, ox * 6.0, oy * 6.0, on, bump); bump *= 0.9;
 #endif
-    R = clamp(R + (dt.a - 0.5) * 0.3 + (n3 - 0.5) * 0.2 + (n2 - 0.5) * 0.08, 0.16, 0.8); F0 *= 0.75 + 0.5 * dt.r; D *= 0.7 + 0.6 * dt.r;
+    R = clamp(R + (dt.a - 0.5) * 0.3 + (n3 - 0.5) * 0.2 + (n2 - 0.5) * 0.08, 0.32, 0.85); F0 *= 0.75 + 0.5 * dt.r; D *= 0.7 + 0.6 * dt.r;
   } else if (id == 1) {             // bare steel, machined: fine lines along the bore
     float st = gn(vObj * vec3(2600.0, 2600.0, 40.0));
-    D = vec3(0.02); F0 = vec3(0.52, 0.52, 0.54) * (0.86 + 0.2 * st); R = 0.24 + 0.16 * st + (n3 - 0.5) * 0.12; wearK = 0.15; dirtK = 1.0;
+    D = vec3(0.02); F0 = vec3(0.34, 0.34, 0.36) * (0.84 + 0.24 * st); R = 0.42 + 0.2 * st + (n3 - 0.5) * 0.14; wearK = 0.15; dirtK = 1.0;
   } else if (id == 2) {             // polymer: a fine moulded grain
     D = vec3(0.021, 0.022, 0.024) * (0.9 + 0.2 * n3); F0 = vec3(0.04); R = 0.56 + (n2 - 0.5) * 0.14; wearK = 0.55; wearC = vec3(0.06, 0.062, 0.066); wearF = vec3(0.04); wearR = 0.42;
     vec3 g = vec3(gn(vObj * 2200.0), gn(vObj * 2200.0 + 7.3), gn(vObj * 2200.0 + 13.7)) - 0.5; bump = g * 0.35 * clamp(1.0 - length(ox) * 1400.0, 0.0, 1.0);
   } else if (id == 3 || id == 4) {  // wood under lacquer (3: red laminate, 4: oiled walnut)
 #ifdef SF_DET
-    dt = tri(uDtWood, vObj * vec3(11.0, 11.0, 3.6), ox * vec3(11.0, 11.0, 3.6), oy * vec3(11.0, 11.0, 3.6), on, bump);
+    // (the photograph's grain runs up the picture: the model is turned a quarter about its width before it is wrapped,
+    // so that on the long faces the grain runs along the weapon, and stretched so that it runs long)
+    const vec3 gs = vec3(11.0, 3.6, 11.0);
+    dt = tri(uDtWood, vec3(vObj.x, vObj.z, -vObj.y) * gs, vec3(ox.x, ox.z, -ox.y) * gs, vec3(oy.x, oy.z, -oy.y) * gs, vec3(on.x, on.z, -on.y), bump); bump = vec3(bump.x, -bump.z, bump.y);
 #endif
     float ply = gn(vObj * vec3(260.0, 180.0, 6.0)), streak = gn(vObj * vec3(70.0, 50.0, 1.8) + 9.0);
     float tone = clamp(dt.r * 1.5 - 0.25 + (streak - 0.5) * 0.5 + (ply - 0.5) * 0.3, 0.0, 1.0);
-    D = id == 3 ? mix(vec3(0.085, 0.022, 0.009), vec3(0.36, 0.115, 0.036), tone) : mix(vec3(0.05, 0.026, 0.013), vec3(0.2, 0.105, 0.05), tone);
-    R = clamp(dt.a * 0.7 + 0.25, 0.3, 0.8); coat = id == 3 ? 0.75 : 0.3; wearK = 0.5; wearC = D * 1.5 + 0.03; wearF = vec3(0.04); wearR = 0.7; bump *= id == 3 ? 0.5 : 1.3;
+    D = id == 3 ? mix(vec3(0.032, 0.012, 0.006), vec3(0.115, 0.046, 0.019), tone) : mix(vec3(0.05, 0.026, 0.013), vec3(0.2, 0.105, 0.05), tone);
+    R = clamp(dt.a * 0.7 + 0.25, 0.3, 0.8); coat = id == 3 ? 0.5 : 0.3; wearK = 0.5; wearC = D * 1.5 + 0.03; wearF = vec3(0.04); wearR = 0.7; bump *= id == 3 ? 0.5 : 1.3;
   } else if (id == 5) {             // dark anodised aluminium
-    D = vec3(0.028, 0.029, 0.032) * (0.9 + 0.2 * n3); F0 = vec3(0.14, 0.142, 0.15); R = 0.47 + (n3 - 0.5) * 0.14 + (n2 - 0.5) * 0.1; wearK = 0.9; wearF = vec3(0.78, 0.79, 0.8); wearR = 0.36;
+    D = vec3(0.028, 0.029, 0.032) * (0.9 + 0.2 * n3); F0 = vec3(0.085, 0.087, 0.092); R = 0.6 + (n3 - 0.5) * 0.14 + (n2 - 0.5) * 0.1; wearK = 0.9; wearF = vec3(0.78, 0.79, 0.8); wearR = 0.36;
   } else if (id == 6) {             // rubber
     D = vec3(0.016) * (0.9 + 0.2 * n3); R = 0.86; dirtK = 0.3;
   } else if (id == 7) {             // brass
@@ -134,7 +137,9 @@ void main(){
     D = vec3(0.42, 0.25, 0.17) * (0.92 + 0.14 * n3); R = 0.55; dirtK = 0.4;
   }
   // Wear and dirt, from the curvature: broken up by grain so no edge wears evenly.
-  float grit = n1 * 0.6 + n2 * 0.4;
+  // (Seen from across a street a pixel is wider than a bevel, and every edge would read as worn: there the wear and the dirt fade out.)
+  float grit = n1 * 0.6 + n2 * 0.4, fine = clamp(1.6 - length(dpx) * 700.0, 0.12, 1.0);
+  wearK *= fine; dirtK *= 0.4 + 0.6 * fine;
   float wear = smoothstep(240.0, 1000.0, curv + (grit - 0.5) * 620.0) * wearK;
   wear = max(wear, smoothstep(0.78, 0.92, grit * 0.55 + n3 * 0.45 + wearK * 0.08) * wearK * 0.5);      // the odd scuff on a flat
   float dirt = smoothstep(160.0, 900.0, -curv + (n3 - 0.5) * 200.0) * dirtK;

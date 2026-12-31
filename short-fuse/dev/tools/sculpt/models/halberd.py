@@ -106,6 +106,9 @@ def model():
     M.grip("lh", "l", at=(-3, -20.5, -330), fingers=(0.82, 0.12, -0.56), palm=(0.25, 1, 0), against=("body",))
     M.grip("lhMag", "l", at=(-10.8, -125, -160), fingers=(0.1, -0.15, -0.98), palm=(1, 0, 0), against=("mag",), on="mag")
     M.grip("lhCh", "l", at=(-8, 24, 0), fingers=(0.8, 0.05, -0.6), palm=(0, -1, 0.1), against=("chandle", "body"), on="chandle")
+    # the bolt catch: the left hand laid on the side of the receiver over the magazine well, its thumb on the paddle
+    M.grip("lhCatch", "l", at=(-27, -22, -146), fingers=(0.2, 0.42, -0.885), palm=(1, 0, 0), against=("body",), on="body", seat=False,
+           set={0: 0.25, 1: 0.5, 2: 0.4, 3: 0.3, 4: 0.55, 5: 0.4, 6: 0.35, 7: 0.6, 8: 0.4, 9: 0.4, 10: 0.6, 11: 0.4, 12: 0.5, 13: 0.45, 14: 0.5})
     return M.done(
         lod=0.17,
         pose=dict(pos=[60, -118, -215], rot=[-0.06, 0.07, -0.10]),

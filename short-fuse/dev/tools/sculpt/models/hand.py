@@ -144,11 +144,17 @@ def model():
     M.part("glove", U(glove, tab), LEATHER, 3000, group="hand", h=0.5, err=0.5, smooth=True,
            rules=[(SUEDE, U(halfspace("y", -4.0)), 0.0), (POLY, U(guard.grow(0.4), tab), 0.3), (WEB, I(strap.grow(0.5), halfspace("y", -4.0, keep="above")), 0.3)])
     M.part("guard", guard, POLY, 260, group="hand", h=0.4, err=0.4, smooth=True)
-    # sleeve: cloth pushed up the forearm, bunched into folds near the wrist
+    # sleeve: a jacket sleeve with a plain cuff. The cloth hangs in a few long folds that wind round the arm, deeper
+    # towards the elbow, over a finer crumple; nothing repeats along it.
     folds = noise3(9.0, 3)
-    arm = rcone((0, -1, 14), (0, -1, 240), 31.5, 41).stretch(1.0, 0.88, 1.0)
-    ring = lambda X, Y, Z: F(2.2) * np.sin(Z * F(0.62) + F(1.7) * np.sin(Z * F(0.21))) * np.exp(-np.maximum(Z - 14, 0) * F(0.012)) + F(1.3) * folds(X, Y, Z)
-    sleeve = I(arm.warp(ring, 3.5), fbox(-232, -15, -70, 70, -70, 70))
-    hem = I(rcone((0, -1, 14), (0, -1, 28), 33.4, 34.2).stretch(1.0, 0.88, 1.0), fbox(-27, -15, -70, 70, -70, 70))
-    M.part("sleeve", U(sleeve, hem, k=1.5), CLOTH, 900, group="hand", h=0.7, err=0.6, smooth=True)
+    lumps = noise3(55.0, 5)
+    arm = rcone((0, -1, 14), (0, -1, 240), 30.5, 38.5).stretch(1.0, 0.88, 1.0)
+    ang = lambda X, Y: np.arctan2(Y + F(1), X)
+    drape = lambda X, Y, Z: (F(1.9) * np.sin(F(2.0) * ang(X, Y) + Z * F(0.05) + F(2.4) * lumps(X, Y, Z)) * np.clip((Z - 34) / F(70), 0, 1)
+                             + F(1.2) * np.sin(F(3.0) * ang(X, Y) - Z * F(0.085) + F(1.0) + F(1.7) * lumps(Y, Z, X)) * np.clip((Z - 70) / F(90), 0, 1)
+                             + F(0.8) * folds(X, Y, Z))
+    sleeve = I(arm.warp(drape, 4.2), fbox(-232, -15, -70, 70, -70, 70))
+    hem = I(rcone((0, -1, 14), (0, -1, 36), 32.2, 33.0).stretch(1.0, 0.88, 1.0), fbox(-35, -15, -70, 70, -70, 70))
+    button = cyl("y", (26, 12), 4.2, 24, 30.5, ch=0.8, n=10)
+    M.part("sleeve", U(U(sleeve, hem, k=1.2), button), CLOTH, 900, group="hand", h=0.7, err=0.6, smooth=True, rules=[(POLY, button.grow(0.3), 0.4)])
     return M.done(bones=bone_table(), crease=60, aoRadius=30)

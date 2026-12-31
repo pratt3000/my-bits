@@ -80,8 +80,9 @@ def model():
     M.grip("rh", "r", at=(12.4, -85, -8), fingers=(0.1, -0.285, -0.95), palm=(-1, 0, -0.1), against=("body",), set={0: 0.45, 1: 0.7, 2: 0.3, 12: -0.42, 13: 0.25, 14: 0.3})
     M.grip("lh", "l", at=(-3, -25, -325), fingers=(0.82, 0.12, -0.56), palm=(0.25, 1, 0), against=("body",))
     M.grip("lhMag", "l", at=(-9.4, -117, -190), fingers=(0.1, -0.15, -0.98), palm=(1, 0, 0), against=("mag",), on="mag")
-    M.grip("lhCock", "l", at=(-31, 19.5, -366), fingers=(0.3, 0.9, -0.3), palm=(1, 0, 0), against=("bolt",), on="bolt")
-    M.grip("lhSlap", "l", at=(-40, 74, -350), fingers=(0.5, 0.8, -0.3), palm=(0.8, -0.6, 0), against=("bolt",), on="body", seat=False, set={0: 0.35, 1: 0.45, 2: 0.3, 3: 0.35, 4: 0.45, 5: 0.3, 6: 0.35, 7: 0.45, 8: 0.3, 9: 0.35, 10: 0.45, 11: 0.3, 12: 0.2, 13: 0.2, 14: 0.2})
+    # the cocking handle: a fist closed round the knob from its left; and the flat of the hand held over it, edge down, to knock it out of its notch
+    M.grip("lhCock", "l", at=(-41, 16, -356), fingers=(0.12, 0.3, -0.95), palm=(1, 0, 0), against=("bolt",), on="bolt", seat=False, set={0: 1.0, 1: 1.15, 2: 0.6, 3: 1.05, 4: 1.2, 5: 0.65, 6: 1.1, 7: 1.2, 8: 0.65, 9: 1.1, 10: 1.15, 11: 0.6, 12: 0.45, 13: 0.4, 14: 0.5})
+    M.grip("lhSlap", "l", at=(-33, 66, -344), fingers=(0.1, 0.38, -0.92), palm=(1, 0, 0), against=("bolt",), on="body", seat=False, set={0: 0.12, 1: 0.2, 2: 0.15, 3: 0.14, 4: 0.22, 5: 0.15, 6: 0.16, 7: 0.24, 8: 0.15, 9: 0.2, 10: 0.26, 11: 0.15, 12: 0.1, 13: 0.15, 14: 0.2})
     return M.done(
         lod=0.17,
         pose=dict(pos=[58, -116, -200], rot=[-0.06, 0.07, -0.10]),

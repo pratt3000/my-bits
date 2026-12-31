@@ -86,6 +86,12 @@ float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
 float h3(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h3(i), h3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 0.0)), h3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(h3(i + vec3(0.0, 0.0, 1.0)), h3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 1.0)), h3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }
+// How much cloud there is at a place on the layer: p for the broad shapes, w (p, swirled) for the finer ones.
+float cloud(vec2 p, vec2 w){
+  float big = n2(p * 0.5 + 11.0) * 0.58 + n2(w * 1.05) * 0.42;
+  float fine = n2(w * 2.3) * 0.46 + n2(w * 4.9 + 3.1) * 0.26 + n2(w * 10.3 - 1.7) * 0.15 + n2(w * 21.7 + 0.6) * 0.08 + n2(w * 45.1 - 4.0) * 0.05;
+  return big * 0.6 + fine * 0.5;
+}
 void main(){
   vec3 d = normalize(vDir);
   float s = max(dot(d, uSunDir), 0.0);
@@ -93,17 +99,19 @@ void main(){
   // The sun's disc, and the glare the eye adds around it.
   c += vec3(1.0, 0.93, 0.78) * (pow(s, 30.0) * 0.35 + pow(s, 400.0) * 4.0);
   c += vec3(1.0, 0.95, 0.85) * smoothstep(0.99955, 0.9998, s) * 60.0;
-  // Fair-weather cloud: small heaps drifting in loose fields, bright where they face the sun and the open sky,
-  // grey underneath. After the sun they are the brightest thing there is.
-  if (d.y > 0.015) {
-    vec3 q = d * vec3(6.5, 12.5, 6.5) + vec3(uTime * 0.004, 0.0, uTime * 0.0015);
-    float field = n3(d * vec3(2.1, 3.2, 2.1) + 4.1);
-    float f = n3(q) * 0.55 + n3(q * 2.2 + 5.0) * 0.28 + n3(q * 4.7 - 2.0) * 0.17;
-    float cov = smoothstep(0.585, 0.675, f * 0.72 + field * 0.37) * smoothstep(0.015, 0.1, d.y);
-    vec3 up = normalize(vec3(0.0, 1.0, 0.0) + uSunDir * 0.7) * 0.55;
-    float f2 = n3(q + up) * 0.55 + n3((q + up) * 2.2 + 5.0) * 0.28 + n3((q + up) * 4.7 - 2.0) * 0.17;
-    float top = clamp(0.55 + (f - f2) * 5.0, 0.0, 1.0);
-    c = mix(c, mix(vec3(0.62, 0.66, 0.74) * 1.75, vec3(1.0, 0.99, 0.965) * 3.05, top), cov * 0.97);
+  // Fair-weather cloud, as one flat layer seen from below, so that it crowds and flattens towards the horizon the way a
+  // real sky does. Broad shapes say where there is cloud; finer ones, dragged about by a slow swirl, fray its edges.
+  // Each heap is bright on the side towards the sun, grey where it is thick, and fades into the haze far away.
+  if (d.y > 0.012) {
+    vec2 p = d.xz / (d.y + 0.11) * 1.7 + vec2(uTime * 0.0045, uTime * 0.0016);
+    vec2 wq = p + (vec2(n2(p * 1.4 + 7.0), n2(p * 1.4 - 3.0)) - 0.5) * 0.32, sd = normalize(uSunDir.xz + 1e-4) * 0.11;
+    float dens = cloud(p, wq), dens2 = cloud(p + sd * 0.6, wq + sd);
+    float cov = smoothstep(0.585, 0.665, dens), thick = smoothstep(0.64, 0.86, dens), far = smoothstep(0.012, 0.16, d.y);
+    float lit = clamp(0.62 + (dens - dens2) * 5.5, 0.0, 1.0);
+    vec3 cc = mix(vec3(0.55, 0.59, 0.68) * 1.65, vec3(1.0, 0.985, 0.955) * 3.05, lit * (1.0 - 0.4 * thick));
+    cc += vec3(1.0, 0.9, 0.72) * pow(s, 12.0) * (1.0 - thick) * 2.2;                  // thin cloud near the sun shines through
+    cc = mix(c * 1.25 + vec3(0.25, 0.24, 0.22), cc, 0.3 + 0.7 * far);                  // lost in the haze low down
+    c = mix(c, cc, cov * (0.25 + 0.75 * far) * 0.97);
   }
   if (d.y < 0.0) c = mix(c, vec3(1.3, 1.16, 0.92), min(1.0, -d.y * 5.0));
   gl_FragColor = vec4(sfOut(c), 1.0);

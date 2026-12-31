@@ -16,8 +16,8 @@
     const TEAM_TINT = [
       [[[0.25, 0.075, 0.05], [0.15, 0.125, 0.095], [0.27, 0.2, 0.13], [0.1, 0.075, 0.05], [0.3, 0.17, 0.05], [0.5, 0.44, 0.34]],
         [[0.21, 0.085, 0.06], [0.185, 0.165, 0.125], [0.24, 0.18, 0.12], [0.115, 0.085, 0.055], [0.3, 0.17, 0.05], [0.44, 0.4, 0.32]]],
-      [[[0.062, 0.088, 0.165], [0.06, 0.07, 0.105], [0.06, 0.062, 0.068], [0.05, 0.053, 0.06], [0.1, 0.2, 0.5], [0.045, 0.047, 0.054]],
-        [[0.072, 0.1, 0.18], [0.065, 0.075, 0.11], [0.06, 0.062, 0.068], [0.058, 0.06, 0.068], [0.1, 0.2, 0.5], [0.052, 0.054, 0.06]]],
+      [[[0.08, 0.115, 0.215], [0.075, 0.088, 0.135], [0.07, 0.072, 0.08], [0.066, 0.07, 0.08], [0.1, 0.2, 0.5], [0.055, 0.058, 0.066]],
+        [[0.09, 0.125, 0.225], [0.08, 0.092, 0.14], [0.07, 0.072, 0.08], [0.074, 0.077, 0.088], [0.1, 0.2, 0.5], [0.062, 0.064, 0.072]]],
     ];
     // How each weapon is carried: [where its butt (or, for a pistol, its grip) sits on the chest: right, up, forward],
     // how far the body is bladed away from the aim, and how far back along the weapon the support hand comes.
@@ -104,7 +104,7 @@
     }
     function poseLive(c, e, x, y, z, dt) {
       const B = BONE, bn = c.bones, gd = c.guns[e.cur], w = WEAPONS[e.cur], long = gd.long, v = pv;
-      const act = e.planting >= 0 || e.defusing >= 0 ? 1 : 0;
+      const act = e.planting >= 0 || e.defusing >= 0 || (TEST && TEST.charAct) ? 1 : 0;
       c.act = damp(c.act, act, 9, dt);
       // ---- how it is moving, as the eye would judge it
       if (dt > 0) { const ivx = (x - c.lx) / dt, ivz = (z - c.lz) / dt; if (Math.hypot(ivx, ivz) < 12) { c.vx = damp(c.vx, ivx, 14, dt); c.vz = damp(c.vz, ivz, 14, dt); } else { c.vx = c.vz = 0; } c.lx = x; c.lz = z; }
@@ -124,7 +124,7 @@
       //      is down the body passes over it by `reach` metres. A walk has both feet down in turn; a run has neither
       //      down between steps (at full speed one step is 1.85 m, the distance between two footfall sounds).
       const step = Math.max(0.12, (sp <= 2.5 ? 0.45 + 0.16 * sp : lerp(0.85, 1.85, run)) * Math.sqrt(Math.min(1, sp / 0.8)) * (1 - 0.4 * sidey) * (1 - 0.25 * backy) * (1 - 0.3 * cr));
-      const duty = Math.min(lerp(0.62, 0.3, run), lerp(0.86, 0.62, cr) * (1 - 0.4 * sidey) / (2 * step)), reach = 2 * step * duty, ahead = reach * lerp(0.42, 0.36, run);
+      const duty = Math.min(lerp(0.62, 0.3, run), lerp(0.86, 0.62, cr) * (1 - 0.4 * sidey) * (1 - 0.2 * backy) / (2 * step)), reach = 2 * step * duty, ahead = reach * lerp(lerp(0.42, 0.36, run), 0.6, backy);
       const dph = PI * sp / step, moving = mv >= 0.05;
       if (moving && !c.moving) {                 // setting off: the foot that is further behind goes first
         const F0 = c.feet[0], F1 = c.feet[1], k = (F1.x - x) * md.x + (F1.z - z) * md.z < (F0.x - x) * md.x + (F0.z - z) * md.z ? 1 : 0;
@@ -134,6 +134,49 @@
       if (moving) { c.phase += dph * dt; if (c.nudge) { const q = c.nudge * (1 - Math.exp(-10 * dt)); c.phase += q; c.nudge -= q; } }
       if (TEST && TEST.charPhase !== undefined) c.phase = TEST.charPhase;
       let u0 = c.phase / TAU; u0 -= Math.floor(u0);                 // 0 = the left heel comes down, 0.5 = the right
+      // ---- feet. A foot that is down stays exactly where it was put until it is its turn to swing. Going backwards the
+      //      whole thing runs the other way round: toes down first, behind, and off the heel in front.
+      const cyc = dph > 0.01 ? TAU / dph : 9, bw = backy > 0.5, liftOff = bw ? -0.2 : 0.75 + 0.3 * run, strike = bw ? 0.45 : -0.3 * (1 - run) * (1 - cr) * (1 - sidey);
+      for (let k = 0; k < 2; k++) {
+        const sx = k ? 1 : -1, F = c.feet[k];
+        const wide = sx * (lerp(0.1, 0.07, run) + 0.05 * cr + 0.05 * sidey), stag = ((k ? -0.17 : 0.17) * (long ? 1 : 0.6) + cr * (k ? -0.16 : 0.12)) * (1 - c.act * 0.6);
+        let u = u0 + 0.5 * k; u -= Math.floor(u);
+        let ax, az, ah, th = 0, fyaw = yawB;                          // the ankle on the ground plan, its height, the foot's tip and heading
+        if (!moving) {
+          // standing: a foot stays where it is until the body has turned or drifted away from it, then it steps
+          const wx = x + r.x * (wide + sx * 0.05) + f.x * stag, wz = z + r.z * (wide + sx * 0.05) + f.z * stag;
+          if (!F.st) { F.st = true; F.x = F.cx; F.z = F.cz; F.yaw = F.cyaw; F.t = 0; }                      // caught in the air or mid-stride: it comes down where it is
+          if (Math.hypot(wx - F.x, wz - F.z) > 0.9) { F.x = wx; F.z = wz; F.yaw = yawB; F.t = 0; }          // (the body was moved from over it)
+          const off = Math.hypot(wx - F.x, wz - F.z), other = c.feet[1 - k]; let lift = 0;
+          if (F.t <= 0 && other.t <= 0 && (off > 0.13 || Math.abs(dyawOf(yawB, F.yaw)) > 0.55)) { F.t = 1; F.fx = F.x; F.fz = F.z; F.fyaw = F.yaw; }
+          if (F.t > 0) { F.t = Math.max(0, F.t - dt / 0.26); const q = smooth(1 - F.t); F.x = lerp(F.fx, wx, q); F.z = lerp(F.fz, wz, q); F.yaw = F.fyaw + dyawOf(yawB, F.fyaw) * q; lift = Math.sin(q * PI) * 0.06; th = Math.sin(q * PI) * 0.25; }
+          ax = F.x; az = F.z; ah = 0.09 + lift; fyaw = F.yaw;
+        } else if (u < duty) {
+          if (!F.st) { F.st = true; F.x = F.tx; F.z = F.tz; F.yaw = F.tyaw; }                               // it comes down where it was reaching
+          const s = u / duty;
+          if (Math.hypot(F.x - x, F.z - z) > 1.3) { F.x = x + r.x * wide + md.x * (ahead - reach * s); F.z = z + r.z * wide + md.z * (ahead - reach * s); F.yaw = yawB; }
+          // heel first, then flat, then up onto the toes as the body passes over
+          th = bw ? (s < 0.35 ? strike * (1 - smooth(s / 0.35)) : liftOff * smooth(clamp01((s - 0.7) / 0.3))) : s < 0.18 ? strike * (1 - s / 0.18) : liftOff * smooth(clamp01((s - 0.5) / 0.5));
+          const rk = footRock(th, _rock); fyaw = F.yaw;
+          ax = F.x - Math.sin(fyaw) * rk[0]; az = F.z - Math.cos(fyaw) * rk[0]; ah = rk[1];
+        } else {
+          if (F.st) { F.st = false; F.sx = F.cx; F.sz = F.cz; F.sh = F.ch; F.sth = F.cth; F.syaw = F.yaw; }  // it leaves the ground from where it stood
+          const q = (u - duty) / (1 - duty), left = (1 - q) * (1 - duty) * cyc, es = smooth(q);
+          // where it will come down: ahead of where the body will be by then
+          F.tx = x + c.vx * left + md.x * ahead + r.x * wide; F.tz = z + c.vz * left + md.z * ahead + r.z * wide; F.tyaw = yawB;
+          const rk = footRock(strike, _rock);
+          ax = lerp(F.sx, F.tx - Math.sin(yawB) * rk[0], es); az = lerp(F.sz, F.tz - Math.cos(yawB) * rk[0], es);
+          ah = lerp(F.sh, rk[1], q) + Math.pow(Math.sin(PI * Math.pow(q, 0.8)), 1.2) * (0.05 + 0.3 * run * (1 - cr));
+          th = lerp(F.sth, strike, smooth(clamp01(q * 1.3))) + Math.sin(PI * q) * 0.25 * run; fyaw = F.syaw + dyawOf(yawB, F.syaw) * es;
+        }
+        // off the ground the legs are drawn up, one ahead of the other
+        if (c.air > 0.01) {
+          const qa = c.air, bx = x + r.x * wide + md.x * (k ? -0.16 : 0.14), bz = z + r.z * wide + md.z * (k ? -0.16 : 0.14);
+          ax = lerp(ax, bx, qa); az = lerp(az, bz, qa); ah = lerp(ah, k ? 0.26 : 0.18, qa); th = lerp(th, 0.45, qa); fyaw = fyaw + dyawOf(yawB, fyaw) * qa;
+          if (qa > 0.5) { F.st = false; F.sx = ax; F.sz = az; F.sh = ah; F.sth = th; F.syaw = fyaw; F.tx = x + r.x * wide + md.x * (k ? -0.1 : 0.12); F.tz = z + r.z * wide + md.z * (k ? -0.1 : 0.12); F.tyaw = yawB; }
+        }
+        F.cx = ax; F.cz = az; F.ch = ah; F.cth = th; F.cyaw = fyaw;
+      }
       // ---- pelvis. Walking it rides highest over the standing leg; running it is lowest there and thrown up between
       //      steps. It shifts towards the standing foot, and turns to carry the swinging leg forward.
       c.kick = damp(c.kick, 0, 16, dt);
@@ -142,10 +185,12 @@
       const pYaw = -Math.cos(TAU * u0) * (0.07 + 0.06 * run) * mv * (1 - sidey), pRoll = Math.sin(TAU * u0) * 0.04 * mv * ground;
       const breath = Math.sin(simTime * 1.6 + e.slot * 2.1) * 0.004, shift = Math.sin(simTime * 0.43 + e.slot) * 0.012 * idle * (1 - cr);
       const standH = 0.875 - cr * 0.27 + bob + c.air * 0.03 - c.land * 0.13;
-      const P = c.P.set(x, y + standH, z).addScaledVector(r, sway + shift).addScaledVector(f, -0.06 - cr * 0.12 + c.act * 0.16);
+      const P = c.P.set(x, y + standH, z).addScaledVector(r, sway + shift).addScaledVector(f, -0.03 - cr * 0.14 + c.act * 0.16);
+      // (and never further from a foot than a leg is long: it sinks rather than drag a planted foot)
+      if (c.air < 0.5) for (let k = 0; k < 2; k++) { const F = c.feet[k], sx = k ? 1 : -1, dh = Math.hypot(F.cx - P.x - r.x * sx * 0.095, F.cz - P.z - r.z * sx * 0.095); P.y = Math.min(P.y, y + F.ch + 0.02 + Math.sqrt(Math.max(0.69 - dh * dh, 0.04))); }
       // the torso leans into the weapon, further with the stride and the crouch, and back or forward with the aim
       c.lean = damp(c.lean, clamp(vf, -3, 6) * 0.03, 8, dt);
-      const leanA = 0.19 + cr * 0.42 + c.lean - pitch * 0.28 + c.act * 0.3 + c.land * 0.2;
+      const leanA = (long ? 0.17 : 0.11) + cr * 0.42 + c.lean - pitch * 0.28 + c.act * 0.3 + c.land * 0.2;
       const tf = v.tf.copy(f).applyAxisAngle(UP, pYaw);
       const Xp = v.Xp, Yp = v.Yp, Zp = v.Zp;
       leanFrame(UP, tf, leanA * 0.3, Yp, Zp); Xp.crossVectors(Yp, Zp).addScaledVector(Yp, -pRoll).normalize(); Yp.crossVectors(Zp, Xp);
@@ -189,55 +234,18 @@
         if (hold > 0.5) { gv(hp.X, X); gv(hp.Y, Y); Z.crossVectors(X, Y).normalize(); X.crossVectors(Y, Z); }
         setBone(bn[A + 2], W, X, Y, Z);
       }
-      // ---- legs. A foot that is down stays exactly where it was put until it is its turn to swing.
-      const back = v.back, cyc = dph > 0.01 ? TAU / dph : 9, liftOff = 0.75 + 0.3 * run, strike = -0.3 * (1 - run) * (1 - cr);
+      // ---- legs: each from its hip to the ankle worked out above, knee forward
+      const back = v.back;
       for (let k = 0; k < 2; k++) {
-        const sx = k ? 1 : -1, T = k ? B.thighR : B.thighL, F = c.feet[k];
-        const wide = sx * (lerp(0.1, 0.07, run) + 0.05 * cr + 0.05 * sidey), stag = ((k ? -0.17 : 0.17) * (long ? 1 : 0.6) + cr * (k ? -0.16 : 0.12)) * (1 - c.act * 0.6);
-        let u = u0 + 0.5 * k; u -= Math.floor(u);
-        let ax, az, ah, th = 0, fyaw = yawB;                          // the ankle on the ground plan, its height, the foot's tip and heading
-        if (!moving) {
-          // standing: a foot stays where it is until the body has turned or drifted away from it, then it steps
-          const wx = x + r.x * (wide + sx * 0.05) + f.x * stag, wz = z + r.z * (wide + sx * 0.05) + f.z * stag;
-          if (!F.st) { F.st = true; F.x = F.cx; F.z = F.cz; F.yaw = F.cyaw; F.t = 0; }                      // caught in the air or mid-stride: it comes down where it is
-          if (Math.hypot(wx - F.x, wz - F.z) > 0.9) { F.x = wx; F.z = wz; F.yaw = yawB; F.t = 0; }          // (the body was moved from over it)
-          const off = Math.hypot(wx - F.x, wz - F.z), other = c.feet[1 - k]; let lift = 0;
-          if (F.t <= 0 && other.t <= 0 && (off > 0.13 || Math.abs(dyawOf(yawB, F.yaw)) > 0.55)) { F.t = 1; F.fx = F.x; F.fz = F.z; F.fyaw = F.yaw; }
-          if (F.t > 0) { F.t = Math.max(0, F.t - dt / 0.26); const q = smooth(1 - F.t); F.x = lerp(F.fx, wx, q); F.z = lerp(F.fz, wz, q); F.yaw = F.fyaw + dyawOf(yawB, F.fyaw) * q; lift = Math.sin(q * PI) * 0.06; th = Math.sin(q * PI) * 0.25; }
-          ax = F.x; az = F.z; ah = 0.09 + lift; fyaw = F.yaw;
-        } else if (u < duty) {
-          if (!F.st) { F.st = true; F.x = F.tx; F.z = F.tz; F.yaw = F.tyaw; }                               // it comes down where it was reaching
-          const s = u / duty;
-          if (Math.hypot(F.x - x, F.z - z) > 1.3) { F.x = x + r.x * wide + md.x * (ahead - reach * s); F.z = z + r.z * wide + md.z * (ahead - reach * s); F.yaw = yawB; }
-          // heel first, then flat, then up onto the toes as the body passes over
-          th = s < 0.18 ? strike * (1 - s / 0.18) : liftOff * smooth(clamp01((s - 0.5) / 0.5));
-          const rk = footRock(th, _rock); fyaw = F.yaw;
-          ax = F.x - Math.sin(fyaw) * rk[0]; az = F.z - Math.cos(fyaw) * rk[0]; ah = rk[1];
-        } else {
-          if (F.st) { F.st = false; F.sx = F.cx; F.sz = F.cz; F.sh = F.ch; F.sth = F.cth; F.syaw = F.yaw; }  // it leaves the ground from where it stood
-          const q = (u - duty) / (1 - duty), left = (1 - q) * (1 - duty) * cyc, es = smooth(q);
-          // where it will come down: ahead of where the body will be by then
-          F.tx = x + c.vx * left + md.x * ahead + r.x * wide; F.tz = z + c.vz * left + md.z * ahead + r.z * wide; F.tyaw = yawB;
-          const rk = footRock(strike, _rock);
-          ax = lerp(F.sx, F.tx - Math.sin(yawB) * rk[0], es); az = lerp(F.sz, F.tz - Math.cos(yawB) * rk[0], es);
-          ah = lerp(F.sh, rk[1], q) + Math.pow(Math.sin(PI * Math.pow(q, 0.8)), 1.2) * (0.05 + 0.3 * run * (1 - cr));
-          th = lerp(F.sth, strike, smooth(clamp01(q * 1.3))) + Math.sin(PI * q) * 0.25 * run; fyaw = F.syaw + dyawOf(yawB, F.syaw) * es;
-        }
-        // off the ground the legs are drawn up, one ahead of the other
-        if (c.air > 0.01) {
-          const qa = c.air, bx = x + r.x * wide + md.x * (k ? -0.16 : 0.14), bz = z + r.z * wide + md.z * (k ? -0.16 : 0.14);
-          ax = lerp(ax, bx, qa); az = lerp(az, bz, qa); ah = lerp(ah, k ? 0.26 : 0.18, qa); th = lerp(th, 0.45, qa); fyaw = fyaw + dyawOf(yawB, fyaw) * qa;
-          if (qa > 0.5) { F.st = false; F.sx = ax; F.sz = az; F.sh = ah; F.sth = th; F.syaw = fyaw; F.tx = x + r.x * wide + md.x * (k ? -0.1 : 0.12); F.tz = z + r.z * wide + md.z * (k ? -0.1 : 0.12); F.tyaw = yawB; }
-        }
-        F.cx = ax; F.cz = az; F.ch = ah; F.cth = th; F.cyaw = fyaw;
+        const sx = k ? 1 : -1, T = k ? B.thighR : B.thighL, F = c.feet[k], fyaw = F.cyaw;
         const ff = v.ff.set(-Math.sin(fyaw), 0, -Math.cos(fyaw)), fr = v.fr.set(Math.cos(fyaw), 0, -Math.sin(fyaw));
-        const ankle = v.ankle.set(ax, y + ah, az), hip = v.hip.copy(P).addScaledVector(Xp, sx * 0.095).addScaledVector(Yp, -0.02), K = v.K;
+        const ankle = v.ankle.set(F.cx, y + F.ch, F.cz), hip = v.hip.copy(P).addScaledVector(Xp, sx * 0.095).addScaledVector(Yp, -0.02), K = v.K;
         const pole = v.pole.copy(f).addScaledVector(r, sx * lerp(0.26 - 0.18 * cr, 0.06, mv)).addScaledVector(UP, 0.15);      // knees a little out standing, straight ahead in a stride
         ik2(hip, ankle, L_THIGH, L_SHIN, pole, K);
         const X = v.X, Y = v.Y, Z = v.Z, d = v.d;
         limbFrame(d.subVectors(K, hip).normalize(), back, X, Y, Z); setBone(bn[T], hip, X, Y, Z);
         limbFrame(d.subVectors(ankle, K).normalize(), back, X, Y, Z); setBone(bn[T + 1], K, X, Y, Z);
-        leanFrame(UP, ff, th, Y, Z); setBone(bn[T + 2], ankle, fr, Y, Z);
+        leanFrame(UP, ff, F.cth, Y, Z); setBone(bn[T + 2], ankle, fr, Y, Z);
       }
       c.skeleton.update();
       // ---- the weapon itself, and where its muzzle is for the flash and the tracer
