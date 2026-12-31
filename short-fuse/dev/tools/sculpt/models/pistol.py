@@ -21,7 +21,7 @@ def magazine(M, top_f, top_y, depth=33.0, hw=9.8, length=118.0, base=(46, 15.2, 
     slug = lathe([(8.5, 0), (8.5, 4.5), (13, 4.2, 3), (19.5, 1.2, 2), (19.5, 0)], n=10).rot("x", rot, (0, 0, 0)).at(0, c[1], -c[0])
     M.part("mag", D(U(body, lips), holes), STEEL, 300, group="mag", half=True, h=0.3)
     M.part("magbase", plate, POLY, 110, group="mag", half=True, h=0.32)
-    M.part("round", U(case, slug), BRASS, 90, group="mag", half=True, h=0.26, rules=[(BARE, slug, 0.25)])
+    M.part("round", U(case, slug), BRASS, 90, group="round", half=True, h=0.26, rules=[(BARE, slug, 0.25)])
 
 
 def model():
@@ -66,8 +66,8 @@ def model():
     magazine(M, 33.0, -18.0)
 
     # ---------------- hands
-    M.grip("rh", "r", at=(12.6, -68, 12), fingers=(0.08, -0.23, -0.97), palm=(-1, 0, -0.08), against=("body",), set={0: 0.3, 1: 0.6, 2: 0.3, 12: -0.3, 13: 0.2, 14: 0.2})
-    M.grip("lh", "l", at=(-22, -74, 8), fingers=(-0.08, -0.23, -0.97), palm=(1, 0, -0.08), against=("body",), grow=9, seat=False)
+    M.grip("rh", "r", at=(12.6, -68, 16), fingers=(0.08, -0.23, -0.97), palm=(-1, 0, -0.08), against=("body",), set={0: 0.3, 1: 0.6, 2: 0.3, 12: 0.6, 13: -0.5, 14: -0.1, 19: -0.4})
+    M.grip("lh", "l", at=(-22, -74, 8), fingers=(-0.08, -0.23, -0.97), palm=(1, 0, -0.08), against=("body",), grow=12, seat=False)
     M.grip("lhMag", "l", at=(0, -140, 12), fingers=(0.25, 0.2, -0.95), palm=(0, 1, 0.2), against=("mag",), on="mag")
     M.grip("lhAway", "l", at=(-90, -270, 60), fingers=(0.3, 0.6, -0.7), palm=(1, 0, 0), against=("mag",), on="body", seat=False, set={0: 0.35, 1: 0.45, 2: 0.3, 3: 0.35, 4: 0.45, 5: 0.3, 6: 0.35, 7: 0.45, 8: 0.3, 9: 0.35, 10: 0.45, 11: 0.3, 12: 0.2, 13: 0.2, 14: 0.2})
     return M.done(

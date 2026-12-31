@@ -88,7 +88,7 @@ def model():
     slug = lathe([(13.5, 0), (13.5, 3.9), (22, 3.4, 3), (30, 0.6, 1.5), (30, 0)]).rot("x", -3, (0, 0, 0)).at(0, ty + 9.5, -(tf - 1))
     lips = D(arcbar(C, R, a_top - 2.6, a_top + 0.2, 30, 11.6, rc=2), fbox(tf - 40, tf + 40, ty - 2, ty + 30, -6.2, 6.2))
     M.part("mag", U(mag, lips), STEEL, 900, group="mag", half=True, h=0.4)
-    M.part("round", U(case, slug), BRASS, 120, group="mag", half=True, h=0.3, rules=[(BARE, slug, 0.25)])
+    M.part("round", U(case, slug), BRASS, 120, group="round", half=True, h=0.3, rules=[(BARE, slug, 0.25)])
 
     # ---------------- trigger, guard, magazine catch
     guard = D(side([(87, -37), (151, -37), (151, -43, 1), (146, -68, 7), (96, -70, 8), (87, -58, 4)], -8.2, 8.2, r=0.5),
@@ -113,10 +113,10 @@ def model():
     M.part("loops", loop, STEEL, 260, h=0.3, err=0.6)
 
     # ---------------- hands
-    M.grip("rh", "r", at=(12.6, -84, -43), fingers=(0.1, -0.2, -0.97), palm=(-1, 0, -0.1), against=("body",), set={0: 0.45, 1: 0.7, 2: 0.3, 12: -0.42, 13: 0.25, 14: 0.3})
-    M.grip("lh", "l", at=(-4, -27, -372), fingers=(0.82, 0.12, -0.56), palm=(0.25, 1, 0), against=("body",))
+    M.grip("rh", "r", at=(12.6, -84, -43), fingers=(0.1, -0.2, -0.97), palm=(-1, 0, -0.1), against=("body",), set={0: 0.45, 1: 0.7, 2: 0.3, 12: 0.3, 13: 0.4, 14: 0.35})
+    M.grip("lh", "l", at=(-4, -27, -372), fingers=(0.82, 0.12, -0.56), palm=(0.25, 1, 0), against=("body",), set={12: 0.44, 13: 0.62, 14: 0.5, 19: -0.25})
     M.grip("lhMag", "l", at=(-13.5, -150, -214), fingers=(0.1, -0.2, -0.97), palm=(1, 0, 0), against=("mag",), on="mag")
-    M.grip("rhBolt", "r", at=(42, 4, -128), fingers=(-0.12, 0.12, -0.985), palm=(-0.75, -0.66, 0), against=("bolt", "body"), on="bolt", seat=False, set={0: 0.3, 1: 0.5, 2: 0.4, 3: 0.35, 4: 0.55, 5: 0.4, 6: 0.4, 7: 0.6, 8: 0.4, 9: 0.5, 10: 0.6, 11: 0.4, 12: -0.2, 13: 0.2, 14: 0.2})
+    M.grip("rhBolt", "r", at=(54, 8, -84), fingers=(0, -0.06, -1), palm=(-1, 0, 0), against=("bolt", "body"), on="bolt", seat=False, set={12: 0.25, 13: 0.35, 14: 0.25})
     return M.done(
         lod=0.17,
         pose=dict(pos=[60, -118, -235], rot=[-0.06, 0.07, -0.10]),

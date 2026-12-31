@@ -170,6 +170,8 @@
       if (TEST) { if (TEST.clean !== ui.hidden) ui.hidden = !!TEST.clean; if (TEST.noRender) return; }
       updateCapsules();
       vmCam.aspect = camera.aspect; vmCam.fov = TEST && TEST.vmFov ? TEST.vmFov : view.portrait ? 62 : 50; vmCam.updateProjectionMatrix(); U.uVmProj.value.copy(vmCam.projectionMatrix);
+      // (look-dev: the weapon and hands seen from somewhere other than the eye; [x, y, z, tx, ty, tz] in the eye's own space)
+      if (TEST && TEST.vmView) { const q = TEST.vmView, m = new THREE.Matrix4().lookAt(V3(q[0], q[1], q[2]), V3(q[3], q[4], q[5]), V3(0, 1, 0)); m.setPosition(q[0], q[1], q[2]); U.uVmProj.value.multiply(m.invert()); }
       renderer.info.reset();
       renderer.setClearColor(0x000000, 1);
       pshadow();

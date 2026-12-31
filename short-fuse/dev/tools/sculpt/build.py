@@ -90,7 +90,7 @@ def main():
             for k, v in (g.get("set") or {}).items():
                 pose[int(k)] = v
             T, pose = handrig.solve(shape, T, g.get("hand", "r"), pose=pose, fixed=[int(k) for k in (g.get("set") or {}) if int(k) < 15],
-                                    press=g.get("press", 1.0), seat=g.get("seat", True), reach=g.get("reach"), squeeze=g.get("squeeze", 0.0))
+                                    press=g.get("press", 1.0), seat=g.get("seat", True), reach=g.get("reach"), squeeze=g.get("squeeze", 0.0), wrap=g.get("wrap", False))
             e = handrig.export(T, pose)
             e["hand"] = g.get("hand", "r"); e["on"] = g.get("on", "body")
             if "elbow" in g:

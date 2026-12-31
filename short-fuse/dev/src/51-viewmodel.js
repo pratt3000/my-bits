@@ -49,35 +49,47 @@
      *   lift: a turning bolt's handle, 0 down, 1 up        lh, rh: where each hand is, as [time, grip name, ease, arc]
      * Grip names are the model's (sculptInfo(id).grips); a grip rides whatever part it was solved on. */
     const Z6 = [0, 0, 0, 0, 0, 0];
-    // The weapon is brought up and rolled over so the magazine faces the eye; it jumps as the old one comes out and as the new one goes home.
-    const MAGV = [0.01, 0.004, 0.0, 0.42, 0.14, -0.52];
-    const RIFLE_G = [[0, Z6], [0.12, MAGV], [0.24, [0.01, 0.002, 0.0, 0.43, 0.14, -0.54]], [0.275, [0.01, 0.014, 0.004, 0.47, 0.14, -0.5], 3], [0.34, [0.01, 0.002, 0.0, 0.425, 0.14, -0.53]],
-      [0.62, [0.01, 0.004, 0.0, 0.42, 0.15, -0.52]], [0.668, [0.01, 0.018, 0.0, 0.39, 0.15, -0.56], 2], [0.73, MAGV, 3]];
+    // The magazine is changed low and to the right, never across the aim: the weapon is turned muzzle outwards and laid
+    // over, so that its left side and the magazine come round to the eye below the crosshair. Nothing holds still: it
+    // sinks as the hand takes the magazine's weight, kicks as the magazine comes away, tips further over and sags while
+    // the hand is gone, comes up to meet the new one and jumps as that goes home. (Each key: time, what is added to
+    // MAGV as [x, y, z, pitch, yaw, roll], ease.)
+    const MAGV = [-0.022, 0.0, 0.0, 0.18, -0.32, -0.8];
+    const magPose = (keys, v) => [[0, Z6], [0.1, v.map((q, i) => q * 0.82 - (i === 1 ? 0.012 : 0)), 3]].concat(keys.map((k) => [k[0], v.map((q, i) => q + k[1][i]), k[2]]));
+    const MAG_KEYS = [[0.16, Z6], [0.225, [0, -0.008, 0, -0.01, 0, -0.03]], [0.262, [0.002, 0.016, 0.006, 0.045, -0.006, 0.09], 3], [0.31, [0, -0.004, 0, -0.005, 0, -0.02]], [0.4, [0.014, -0.03, -0.01, -0.06, 0.06, -0.2]],
+      [0.5, [0.006, -0.02, -0.004, -0.04, 0.03, -0.1]], [0.6, [0, -0.004, 0.002, 0, 0, -0.02]], [0.645, [0, 0.01, 0.002, 0.025, -0.01, 0.03], 2], [0.668, [0.004, 0.024, 0.008, 0.055, -0.005, -0.08], 2], [0.71, [0, -0.006, 0, -0.01, 0, 0.02], 3], [0.74, Z6]];
+    const RIFLE_G = magPose(MAG_KEYS, MAGV), plus = (v, d) => v.map((q, i) => q + d[i]);
+    const PIS = [-0.004, 0.006, 0.028, 0.3, -0.08, -0.5];                // the pistol while its magazine is changed
+    const BOLT_G = [-0.06, 0.03, -0.05, 0.0, -0.1, 1.0];                 // the bolt rifle while its bolt is worked: brought across and laid over, its right side and the bolt up to the eye
     const HANDLING = {
       kestrel: {
         hold: [0.06, -0.118, -0.235, -0.06, 0.07, -0.1], magPivot: [0, -0.04, -0.214], boltTravel: 0.092, fireTravel: 0.068,
         reload: {
-          g: RIFLE_G.concat([[0.83, [0.0, 0.012, 0.016, 0.1, 0.04, 0.3]], [0.89, [0.0, 0.01, 0.034, 0.08, 0.04, 0.32], 3], [0.935, [0.0, 0.012, 0.008, 0.12, 0.04, 0.29], 2], [1, Z6, 4]]),
+          // then it is laid over the other way, its right side up to the eye, and the bolt is hauled back by its handle and let fly
+          g: RIFLE_G.concat([[0.82, [0.006, -0.012, 0.03, 0.05, 0.0, 1.05]], [0.862, [0.006, -0.01, 0.032, 0.055, 0.0, 1.08]], [0.893, [0.008, -0.004, 0.047, 0.095, 0.012, 1.02], 3], [0.915, [0.008, -0.006, 0.045, 0.09, 0.012, 1.03]],
+            [0.94, [0.004, -0.014, 0.018, 0.02, 0.0, 1.06], 2], [0.962, [0.004, -0.01, 0.026, 0.05, 0.0, 0.9], 3], [1, Z6, 4]]),
           mag: [[0.24, [0, 0, 0, 0]], [0.275, [0, 0, 0, 0.36], 2], [0.33, [0.0, -0.1, -0.03, 0.5], 2], [0.42, [-0.1, -0.46, 0.06, 0.62], 2], [0.52, [-0.1, -0.46, 0.04, 0.5], 0], [0.62, [0, -0.075, -0.036, 0.42], 3], [0.652, [0, 0, 0, 0.36], 3], [0.668, [0, 0, 0, 0], 2]],
-          magOff: [0.43, 0.51], bolt: [[0.86, 0], [0.89, 1, 3], [0.915, 1], [0.935, 0, 2]],
-          lh: [[0.05, "lh"], [0.19, "lhMag", 1, 0.03], [0.7, "lhMag"], [0.83, "lh", 1, 0.03]],
-          rh: [[0.72, "rh"], [0.845, "rhBolt", 1, 0.02], [0.94, "rhBolt"], [1, "rh", 1, 0.02]],
+          magOff: [0.43, 0.51], bolt: [[0.866, 0], [0.893, 1, 3], [0.915, 1], [0.936, 0, 2]],
+          lh: [[0.04, "lh"], [0.17, "lhMag", 1, 0.03], [0.7, "lhMag"], [0.8, "lh", 1, 0.03]],
+          rh: [[0.74, "rh"], [0.858, "rhBolt", 1, 0.02], [0.918, "rhBolt"], [1, "rh", 1, 0.02]],
         },
       },
       halberd: {
         hold: [0.06, -0.118, -0.215, -0.06, 0.07, -0.1], magPivot: [0, -0.02, -0.15], boltTravel: 0.08, fireTravel: 0.062, chTravel: 0.075, holdOpen: true,
         reload: {
-          g: RIFLE_G.concat([[0.82, [0.012, 0.0, 0.01, 0.2, 0.1, -0.36]], [0.885, [0.012, 0.002, 0.012, 0.2, 0.1, -0.34]], [0.905, [0.016, -0.002, 0.012, 0.19, 0.11, -0.3], 3], [0.93, [0.012, 0.0, 0.01, 0.2, 0.1, -0.35], 2], [1, Z6, 4]]),
+          // its left side is already up to the eye: the hand goes from the magazine to the catch above it, the bolt runs home and the weapon is thrown forward by it
+          g: RIFLE_G.concat([[0.82, plus(MAGV, [0.004, 0.008, 0, 0, 0.04, 0.08])], [0.888, plus(MAGV, [0.004, 0.01, 0, 0.004, 0.04, 0.1])], [0.908, plus(MAGV, [0.006, -0.008, -0.016, -0.04, 0.04, 0.16]), 3], [0.94, plus(MAGV, [0.004, 0.004, 0, 0.006, 0.04, 0.06]), 2], [1, Z6, 4]]),
           mag: [[0.24, [0, 0, 0, 0]], [0.29, [0, -0.07, 0.004, 0.06], 2], [0.4, [-0.06, -0.46, 0.04, 0.3], 2], [0.52, [-0.06, -0.46, 0.02, 0.2], 0], [0.63, [0, -0.06, 0.003, 0.05], 3], [0.668, [0, 0, 0, 0], 2]],
           magOff: [0.41, 0.51], bolt: [[0.89, 1], [0.91, 0, 2]],
-          lh: [[0.05, "lh"], [0.19, "lhMag", 1, 0.03], [0.7, "lhMag"], [0.83, "lhCatch", 1, 0.03], [0.92, "lhCatch"], [1, "lh", 1, 0.03]],
+          lh: [[0.04, "lh"], [0.17, "lhMag", 1, 0.03], [0.7, "lhMag"], [0.83, "lhCatch", 1, 0.02], [0.92, "lhCatch"], [1, "lh", 1, 0.04]],
         },
       },
       wasp: {
         hold: [0.058, -0.116, -0.2, -0.06, 0.07, -0.1], magPivot: [0, -0.02, -0.18], boltTravel: 0.096, fireTravel: 0.04,
         reload: {
-          g: [[0, Z6], [0.08, [0.008, -0.008, 0.016, 0.07, 0.08, -0.2]], [0.155, [0.008, -0.01, 0.04, 0.05, 0.08, -0.2], 3], [0.23, [0.012, 0.0, 0.004, 0.36, 0.14, -0.5]], [0.275, [0.012, 0.012, 0.008, 0.4, 0.14, -0.47], 3], [0.33, [0.012, 0.0, 0.004, 0.36, 0.14, -0.5]],
-            [0.62, [0.012, 0.002, 0.004, 0.355, 0.15, -0.5]], [0.668, [0.012, 0.016, 0.004, 0.325, 0.15, -0.54], 2], [0.72, [0.012, 0.0, 0.004, 0.36, 0.14, -0.5], 3], [0.86, [0.004, -0.006, 0.018, 0.05, 0.05, -0.14]], [0.905, [0.004, -0.022, 0.01, 0.0, 0.05, -0.2], 2], [1, Z6, 4]],
+          // first the bolt is hauled back and hooked up; then the magazine; then the handle is knocked down off its hook
+          g: [[0, Z6], [0.08, [-0.004, -0.006, 0.012, 0.06, -0.14, -0.34]], [0.155, [-0.004, -0.002, 0.036, 0.09, -0.15, -0.3], 3], [0.215, MAGV]].concat(MAG_KEYS.slice(1).map((k) => [k[0], plus(MAGV, k[1]), k[2]]),
+            [[0.86, [0.004, -0.004, 0.018, 0.04, -0.02, -0.2]], [0.905, [0.004, -0.024, 0.008, -0.02, -0.02, -0.28], 2], [0.94, [0.002, -0.004, 0.012, 0.02, -0.01, -0.12], 3], [1, Z6, 4]]),
           mag: [[0.24, [0, 0, 0, 0]], [0.29, [0, -0.07, 0.006, 0.05], 2], [0.4, [-0.06, -0.46, 0.04, 0.3], 2], [0.52, [-0.06, -0.46, 0.02, 0.2], 0], [0.63, [0, -0.06, 0.004, 0.05], 3], [0.668, [0, 0, 0, 0], 2]],
           magOff: [0.41, 0.51], bolt: [[0.1, 0], [0.155, 1, 3], [0.895, 1], [0.91, 0, 2]],
           lh: [[0.02, "lh"], [0.09, "lhCock", 1, 0.02], [0.16, "lhCock"], [0.23, "lhMag", 1, 0.03], [0.7, "lhMag"], [0.86, "lhSlap", 1, 0.05], [0.9, "lhCock", 2], [1, "lh", 1, 0.02]],
@@ -86,8 +98,10 @@
       pistol: {
         hold: [0.062, -0.102, -0.33, -0.03, 0.06, -0.06], magPivot: [0, -0.02, -0.02], boltTravel: 0.042, fireTravel: 0.042, slide: true,
         reload: {
-          g: [[0, Z6], [0.12, [-0.004, 0.012, 0.03, 0.34, 0.12, -0.5]], [0.24, [-0.004, 0.012, 0.03, 0.36, 0.12, -0.52]], [0.27, [-0.004, 0.02, 0.034, 0.4, 0.12, -0.5], 3], [0.34, [-0.004, 0.012, 0.03, 0.35, 0.12, -0.52]], [0.62, [-0.004, 0.01, 0.03, 0.34, 0.12, -0.5]],
-            [0.668, [-0.004, 0.03, 0.03, 0.3, 0.12, -0.52], 2], [0.74, [-0.004, 0.012, 0.03, 0.34, 0.12, -0.5], 3], [0.9, [0, 0.002, 0.008, 0.03, 0.02, -0.04]], [0.93, [0, 0.0, -0.006, -0.02, 0.02, -0.04], 2], [1, Z6, 3]],
+          // tipped up and over on the firing hand; the magazine drops free, the pistol dips to meet the new one, the slide is let go
+          g: [[0, Z6], [0.1, [-0.004, 0.006, 0.026, 0.28, -0.06, -0.42], 3], [0.16, PIS], [0.24, plus(PIS, [0, -0.004, 0, -0.01, 0, -0.03])], [0.268, plus(PIS, [0, 0.012, 0.004, 0.05, -0.01, 0.06]), 3], [0.33, plus(PIS, [0, -0.002, 0, 0, 0, -0.02])],
+            [0.42, plus(PIS, [0.012, -0.03, -0.01, -0.12, 0.06, -0.28])], [0.52, plus(PIS, [0.008, -0.035, 0, -0.14, 0.04, -0.2])], [0.62, plus(PIS, [0.002, -0.02, 0.002, -0.06, 0.02, -0.08])], [0.668, plus(PIS, [0, 0.02, 0.006, 0.04, 0, 0.06]), 2],
+            [0.73, plus(PIS, [0, -0.002, 0, 0, 0, 0.01]), 3], [0.9, [0, 0.004, 0.01, 0.05, 0.0, -0.06]], [0.928, [0, -0.004, -0.012, -0.04, 0.0, -0.05], 2], [0.96, [0, 0.002, 0.004, 0.02, 0, -0.02], 3], [1, Z6, 3]],
           mag: [[0.24, [0, 0, 0, 0]], [0.43, [0.0, -0.5, 0.06, 0.25], 5], [0.5, [-0.04, -0.4, 0.05, 0.2], 0], [0.63, [-0.004, -0.07, 0.016, 0.03], 3], [0.668, [0, 0, 0, 0], 2]],
           magOff: [0.4, 0.5], bolt: [[0.9, 1], [0.925, 0, 2]],
           lh: [[0.05, "lh"], [0.2, "lhAway", 1, 0.0], [0.5, "lhAway"], [0.52, "lhMag", 0], [0.69, "lhMag"], [0.86, "lh", 1, 0.02]],
@@ -96,20 +110,22 @@
       longbow: {
         hold: [0.062, -0.15, -0.235, -0.05, 0.07, -0.1], magPivot: [0, -0.02, -0.17], boltTravel: 0.096, liftAngle: 1.08, manual: true,
         reload: {
-          g: RIFLE_G.concat([[0.775, [-0.006, 0.0, 0.02, 0.07, 0.03, 0.32]], [0.82, [-0.006, 0.004, 0.024, 0.08, 0.03, 0.38], 3], [0.87, [-0.006, 0.0, 0.046, 0.06, 0.03, 0.4], 3], [0.915, [-0.006, 0.002, 0.012, 0.09, 0.03, 0.36], 2], [0.95, [0.0, -0.008, 0.016, 0.03, 0.02, 0.08], 2], [1, Z6, 3]]),
+          // then it is canted the other way and the bolt worked: handle up, back, home, down
+          g: RIFLE_G.concat([[0.775, BOLT_G], [0.82, plus(BOLT_G, [0.002, 0.008, 0.004, 0.02, 0, 0.07]), 3], [0.87, plus(BOLT_G, [0.002, 0.004, 0.03, 0.045, 0.01, 0.04]), 3], [0.915, plus(BOLT_G, [0, -0.006, -0.012, -0.03, 0, 0.02]), 2], [0.95, plus(BOLT_G, [0, -0.012, -0.004, -0.02, 0, -0.1]), 2], [1, Z6, 3]]),
           mag: [[0.24, [0, 0, 0, 0]], [0.29, [0, -0.06, 0.004, 0.04], 2], [0.4, [-0.06, -0.44, 0.04, 0.25], 2], [0.52, [-0.06, -0.44, 0.02, 0.2], 0], [0.63, [0, -0.05, 0.003, 0.04], 3], [0.668, [0, 0, 0, 0], 2]],
           magOff: [0.41, 0.51], lift: [[0.78, 0], [0.82, 1, 3], [0.92, 1], [0.95, 0, 2]], bolt: [[0.82, 0], [0.87, 1, 3], [0.885, 1], [0.92, 0, 2]],
-          lh: [[0.05, "lh"], [0.19, "lhMag", 1, 0.03], [0.7, "lhMag"], [0.8, "lh", 1, 0.03]],
+          lh: [[0.04, "lh"], [0.17, "lhMag", 1, 0.03], [0.7, "lhMag"], [0.8, "lh", 1, 0.03]],
           rh: [[0.7, "rh"], [0.775, "rhBolt", 1, 0.02], [0.955, "rhBolt"], [1, "rh", 1, 0.015]],
         },
-        // after every shot the bolt is worked by hand: times in seconds from the shot
-        cycle: { dur: 1.05, g: [[0.1, Z6], [0.3, [-0.006, 0.002, 0.02, 0.07, 0.03, 0.34]], [0.4, [-0.006, 0.006, 0.022, 0.08, 0.03, 0.4], 3], [0.52, [-0.006, 0.0, 0.046, 0.06, 0.03, 0.4], 3], [0.72, [-0.006, 0.002, 0.012, 0.09, 0.03, 0.36], 2], [0.86, [0.0, -0.008, 0.014, 0.03, 0.02, 0.08], 2], [1.05, Z6, 3]],
+        // after every shot the bolt is worked by hand: times in seconds from the shot. The rifle stays low and is canted to bring the bolt up to the eye.
+        cycle: { dur: 1.05, g: [[0.1, Z6], [0.3, BOLT_G], [0.4, plus(BOLT_G, [0.002, 0.008, 0.004, 0.02, 0, 0.07]), 3], [0.52, plus(BOLT_G, [0.002, 0.004, 0.03, 0.045, 0.01, 0.04]), 3], [0.57, plus(BOLT_G, [0.002, 0.004, 0.028, 0.04, 0.01, 0.04])],
+            [0.72, plus(BOLT_G, [0, -0.006, -0.012, -0.03, 0, 0.02]), 2], [0.84, plus(BOLT_G, [0, -0.012, -0.004, -0.02, 0, -0.1]), 2], [1.05, Z6, 3]],
           lift: [[0.3, 0], [0.4, 1, 3], [0.74, 1], [0.84, 0, 2]], bolt: [[0.4, 0], [0.52, 1, 3], [0.57, 1], [0.72, 0, 2]], rh: [[0.1, "rh"], [0.28, "rhBolt", 1, 0.02], [0.86, "rhBolt"], [1.05, "rh", 1, 0.015]], eject: 0.5 },
       },
     };
     HANDLING.hammer = Object.assign({}, HANDLING.pistol, { hold: [0.062, -0.104, -0.34, -0.03, 0.06, -0.06], boltTravel: 0.05, fireTravel: 0.05 });
 
-    const vm = { root: null, guns: {}, hands: null, cur: null, team: -1, kick: 0, kickV: 0, rotK: 0, rotKV: 0, yawK: 0, rollK: 0, swayX: 0, swayY: 0, lagX: 0, lagY: 0, bob: 0, land: 0, landV: 0, strafe: 0, flashT: 0, boltT: 9, act: 0, flash: null, dry: 0 };
+    const vm = { root: null, guns: {}, hands: null, cur: null, team: -1, kick: 0, kickV: 0, rotK: 0, rotKV: 0, yawK: 0, rollK: 0, swayX: 0, swayY: 0, lagX: 0, lagY: 0, bob: 0, land: 0, landV: 0, strafe: 0, flashT: 0, boltT: 9, act: 0, flash: null, dry: 0, inHand: 0 };
     const _vq = new THREE.Quaternion(), _vq2 = new THREE.Quaternion(), _vp = V3(), _vp2 = V3(), _g6 = [0, 0, 0, 0, 0, 0], _m4 = [0, 0, 0, 0], _pose = new Float32Array(20);
     const AX_Y = V3(0, 1, 0), AX_Z = V3(0, 0, 1);
 
@@ -147,9 +163,10 @@
       for (const id of WEAPON_IDS) {
         const H = HANDLING[id], info = sculptInfo(id), g = new THREE.Group(), mirror = new THREE.Group(); mirror.scale.x = -1; g.add(mirror);
         const part = (name) => { const geo = sculptGeo(id + "." + name); if (!geo) return null; const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; g.add(m); return m; };
-        const gun = { id, g, mirror, H, info, body: part("body"), mag: part("mag"), bolt: part("bolt"), chandle: part("chandle"), grips: {},
+        const gun = { id, g, mirror, H, info, body: part("body"), mag: part("mag"), round: part("round"), bolt: part("bolt"), chandle: part("chandle"), grips: {},
           muzzle: info.muzzle.map((v) => v * 0.001), port: info.port.map((v) => v * 0.001) };
         for (const k in info.grips) { const s = info.grips[k]; gun.grips[k] = { p: V3(s.p[0] * 0.001, s.p[1] * 0.001, s.p[2] * 0.001), q: new THREE.Quaternion(s.q[0], s.q[1], s.q[2], s.q[3]), pose: s.pose, on: s.on, left: s.hand === "l" }; }
+        if (gun.round && gun.mag) gun.mag.add(gun.round);
         gun.d = { muzzle: gun.muzzle, port: gun.port };                 // what the effects ask for
         g.visible = false; vm.root.add(g); vm.guns[id] = gun;
       }
@@ -203,6 +220,8 @@ void main(){
     function gripFrame(gun, name, pos, quat) {
       const s = gun.grips[name] || gun.grips[name[0] === "r" ? "rh" : "lh"], part = s.on === "body" ? null : gun[s.on];
       pos.copy(s.p); quat.copy(s.q);
+      // (a weapon that is rolled over turns in the hand that carries it: the hand stays under it, it does not go round with it)
+      if (name === "lh" && vm.inHand) { _vq2.setFromAxisAngle(AX_Z, vm.inHand); pos.y += 0.012; pos.applyQuaternion(_vq2); pos.y -= 0.012; quat.premultiply(_vq2); }
       if (part) {
         _vp2.copy(part.position); _vq2.copy(part.quaternion);
         if (s.left) { _vp2.x = -_vp2.x; _vq2.y = -_vq2.y; _vq2.z = -_vq2.z; }
@@ -297,8 +316,10 @@ void main(){
           gun.mag.position.set(pv[0], pv[1], pv[2]).applyQuaternion(gun.mag.quaternion).multiplyScalar(-1).add(_vp.set(pv[0] + m[0], pv[1] + m[1], pv[2] + m[2]));
           gun.mag.visible = !(rt > R.magOff[0] && rt < R.magOff[1]);
         } else { gun.mag.position.set(0, 0, 0); gun.mag.quaternion.identity(); gun.mag.visible = true; }
+        if (gun.round) gun.round.visible = !dryMag || !!(R && rt >= R.magOff[1]);      // a magazine that has run dry comes out empty; its replacement is full
       }
       // Hands.
+      vm.inHand = g6[5] * 0.8;
       placeHand(hands.r, gun, K && K.rh, kt, "rh"); placeHand(hands.l, gun, K && K.lh, kt, "lh");
       gun.g.updateMatrixWorld(true);
       for (const k of ["r", "l"]) { const h = hands[k], el = ELBOW[k]; _vp.set(el[0], el[1] - draw * 0.2, el[2]).applyMatrix4(camera.matrixWorld); h.obj.worldToLocal(_vp); h.forearm(_vp); }

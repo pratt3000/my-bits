@@ -1,5 +1,5 @@
 // Look-dev for the first-person weapons: one frame per weapon at a sunlit spot, plus moments
-// of the reload and a shot.   node tests/vm.mjs [tag] [weapon,weapon,...]   env: SCALE, SPOT=x,z,yaw,pitch, TEAM=0|1, T=reload fraction
+// of the reload and a shot.   node tests/vm.mjs [tag] [weapon,weapon,...]   env: SCALE, SPOT=x,z,yaw,pitch, TEAM=0|1, T=reload fraction, HUD=1 (with the controls drawn), VMFOV (try another lens for the hands), VMVIEW=x,y,z,tx,ty,tz (the weapon and hands seen from elsewhere, in the eye's space)
 import { startServer, launch, openClient, SHOTS } from "./lib.mjs";
 const tag = process.argv[2] || "vm";
 const want = (process.argv[3] || "kestrel,halberd,pistol,hammer,wasp,longbow").split(",");
@@ -12,7 +12,7 @@ try {
   await c.page.touchscreen.tap(200, 300);
   await c.step(16.67, 4);
   if (process.env.DEBUG) await c.eval((d) => { window.__ctx.__test.api.U.uDebug.value = d; }, Number(process.env.DEBUG));
-  await c.eval(() => { const T = window.__ctx.__test, A = T.api; T.clean = true; A.openBuy(false); A.G.phase = "live"; A.G.phaseEnd = A.now() + 9999; A.G.liveAt = A.now() - 99; });
+  await c.eval(([hud, fov, vv]) => { const T = window.__ctx.__test, A = T.api; T.clean = !hud; if (fov) T.vmFov = fov; if (vv) T.vmView = vv; A.openBuy(false); A.G.phase = "live"; A.G.phaseEnd = A.now() + 9999; A.G.liveAt = A.now() - 99; }, [!!process.env.HUD, Number(process.env.VMFOV || 0), process.env.VMVIEW ? process.env.VMVIEW.split(",").map(Number) : null]);
   for (const id of want) {
     await c.eval(([id, sp, team, rt]) => {
       const T = window.__ctx.__test, A = T.api, e = A.ents[A.mySlot], w = A.WEAPONS[id];

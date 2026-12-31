@@ -99,11 +99,11 @@ def model():
     slug = lathe([(18.5, 0), (18.5, 2.85), (27, 2.5, 3), (37, 0.5, 1.2), (37, 0)], n=10).rot("x", -2, (0, 0, 0)).at(0, ty + 9, -(tf - 4))
     lips = D(arcbar(C, R, a_top - 1.7, a_top + 0.2, 27.5, 9.6, rc=1.8), fbox(tf - 40, tf + 40, ty - 2, ty + 30, -5.2, 5.2))
     M.part("mag", U(mag, lips), POLY, 800, group="mag", half=True, h=0.36)
-    M.part("round", U(case, slug), BRASS, 110, group="mag", half=True, h=0.28, rules=[(BARE, slug, 0.25)])
+    M.part("round", U(case, slug), BRASS, 110, group="round", half=True, h=0.28, rules=[(BARE, slug, 0.25)])
 
     # ---------------- hands
-    M.grip("rh", "r", at=(11.6, -80, -6), fingers=(0.1, -0.35, -0.93), palm=(-1, 0, -0.1), against=("body",), set={0: 0.45, 1: 0.7, 2: 0.3, 12: -0.42, 13: 0.25, 14: 0.3})
-    M.grip("lh", "l", at=(-3, -20.5, -330), fingers=(0.82, 0.12, -0.56), palm=(0.25, 1, 0), against=("body",))
+    M.grip("rh", "r", at=(11.6, -80, -6), fingers=(0.1, -0.35, -0.93), palm=(-1, 0, -0.1), against=("body",), set={0: 0.45, 1: 0.7, 2: 0.3, 3: 1.0, 4: 1.25, 5: 0.6, 6: 1.05, 7: 1.3, 8: 0.65, 9: 1.1, 10: 1.3, 11: 0.7, 12: 0.3, 13: 0.4, 14: 0.35})
+    M.grip("lh", "l", at=(-3, -20.5, -330), fingers=(0.82, 0.12, -0.56), palm=(0.25, 1, 0), against=("body",), set={12: 0.44, 13: 0.62, 14: 0.5, 19: -0.25})
     M.grip("lhMag", "l", at=(-10.8, -125, -160), fingers=(0.1, -0.15, -0.98), palm=(1, 0, 0), against=("mag",), on="mag")
     M.grip("lhCh", "l", at=(-8, 24, 0), fingers=(0.8, 0.05, -0.6), palm=(0, -1, 0.1), against=("chandle", "body"), on="chandle")
     # the bolt catch: the left hand laid on the side of the receiver over the magazine well, its thumb on the paddle

@@ -95,9 +95,11 @@ SAMPLES = _samples()
 PALM_PTS = [np.array([x, -14.0, -f]) for x in (-22, 0, 22) for f in (30, 55, 80)]
 
 
-def solve(sdf, T, hand="r", pose=None, fixed=(), press=1.0, relax=0.45, squeeze=0.0, seat=True, reach=None):
+def solve(sdf, T, hand="r", pose=None, fixed=(), press=1.0, relax=0.45, squeeze=0.0, seat=True, reach=None, wrap=False):
     """Close a hand onto a shape. sdf: the shape (an S); T: where the hand is (from frame()); hand 'l' solves a
-    left hand as a right hand on the mirrored shape. pose: a starting pose (spreads, and any flex to keep);
+    left hand as a right hand on the mirrored shape. wrap: the thumb goes round what is held from the other side to
+    the fingers (opened as it lies it would pass through the thing; it is brought back from fully across until it
+    just clears). pose: a starting pose (spreads, and any flex to keep);
     fixed: flex indices left alone. A finger that meets nothing takes `relax` of the curl of the finger beside it.
     press: how far (mm) the glove sinks into what it holds. Returns (T, pose)."""
     F32 = np.float32
@@ -131,6 +133,12 @@ def solve(sdf, T, hand="r", pose=None, fixed=(), press=1.0, relax=0.45, squeeze=
                 P = np.array([T[:3, :3] @ (M[b][:3, :3] @ r + M[b][:3, 3]) + T[:3, 3] for b, r, _ in mine])
                 return (dist(P) - np.array([rad for _, _, rad in mine]) + press).min()
             lo, hi = 0.0, LIMIT[k]
+            if wrap and k == 12 and clear(lo) <= 0 and clear(hi) > 0:
+                for _ in range(14):
+                    mid = (lo + hi) / 2
+                    if clear(mid) > 0: hi = mid
+                    else: lo = mid
+                pose[k] = hi; touched[k] = True; continue
             if reach is not None and clear(0.0) > reach:
                 free[k] = True; continue             # nothing within reach: decide below
             if clear(hi) > 0:

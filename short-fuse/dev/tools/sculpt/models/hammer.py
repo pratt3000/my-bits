@@ -47,8 +47,8 @@ def model():
     pistol.magazine(M, 40.0, -30.0, depth=38.0, hw=10.4, length=122.0, base=(50, 16.0, 9))
 
     # ---------------- hands
-    M.grip("rh", "r", at=(13.6, -84, 10), fingers=(0.08, -0.25, -0.965), palm=(-1, 0, -0.08), against=("body",), set={0: 0.3, 1: 0.6, 2: 0.3, 12: -0.3, 13: 0.2, 14: 0.2})
-    M.grip("lh", "l", at=(-23, -90, 6), fingers=(-0.08, -0.25, -0.965), palm=(1, 0, -0.08), against=("body",), grow=9, seat=False)
+    M.grip("rh", "r", at=(13.6, -84, 14), fingers=(0.08, -0.25, -0.965), palm=(-1, 0, -0.08), against=("body",), set={0: 0.3, 1: 0.6, 2: 0.3, 12: 0.6, 13: -0.5, 14: -0.1, 19: -0.4})
+    M.grip("lh", "l", at=(-23, -90, 6), fingers=(-0.08, -0.25, -0.965), palm=(1, 0, -0.08), against=("body",), grow=12, seat=False)
     M.grip("lhMag", "l", at=(0, -155, 10), fingers=(0.25, 0.2, -0.95), palm=(0, 1, 0.2), against=("mag",), on="mag")
     M.grip("lhAway", "l", at=(-90, -280, 60), fingers=(0.3, 0.6, -0.7), palm=(1, 0, 0), against=("mag",), on="body", seat=False, set={0: 0.35, 1: 0.45, 2: 0.3, 3: 0.35, 4: 0.45, 5: 0.3, 6: 0.35, 7: 0.45, 8: 0.3, 9: 0.35, 10: 0.45, 11: 0.3, 12: 0.2, 13: 0.2, 14: 0.2})
     return M.done(

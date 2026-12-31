@@ -74,11 +74,11 @@ def model():
     slug = lathe([(8.5, 0), (8.5, 4.45), (13, 4.2, 3), (19, 1.2, 2), (19, 0)], n=10).rot("x", -1.5, (0, 0, 0)).at(0, ty + 7.5, -(tf - 1))
     lips = D(arcbar(C, R, a_top - 1.5, a_top + 0.2, 17.5, 8.6, rc=1.6), fbox(tf - 40, tf + 40, ty - 2, ty + 30, -4.6, 4.6))
     M.part("mag", U(body, ribs, floor, lips, r=0.5), STEEL, 620, group="mag", half=True, h=0.34)
-    M.part("round", U(case, slug), BRASS, 100, group="mag", half=True, h=0.28, rules=[(BARE, slug, 0.25)])
+    M.part("round", U(case, slug), BRASS, 100, group="round", half=True, h=0.28, rules=[(BARE, slug, 0.25)])
 
     # ---------------- hands
-    M.grip("rh", "r", at=(12.4, -85, -8), fingers=(0.1, -0.285, -0.95), palm=(-1, 0, -0.1), against=("body",), set={0: 0.45, 1: 0.7, 2: 0.3, 12: -0.42, 13: 0.25, 14: 0.3})
-    M.grip("lh", "l", at=(-3, -25, -325), fingers=(0.82, 0.12, -0.56), palm=(0.25, 1, 0), against=("body",))
+    M.grip("rh", "r", at=(12.4, -85, -8), fingers=(0.1, -0.285, -0.95), palm=(-1, 0, -0.1), against=("body",), set={0: 0.45, 1: 0.7, 2: 0.3, 3: 1.0, 4: 1.25, 5: 0.6, 6: 1.05, 7: 1.3, 8: 0.65, 9: 1.1, 10: 1.3, 11: 0.7, 12: 0.3, 13: 0.4, 14: 0.35})
+    M.grip("lh", "l", at=(-3, -25, -325), fingers=(0.82, 0.12, -0.56), palm=(0.25, 1, 0), against=("body",), set={12: 0.44, 13: 0.62, 14: 0.5, 19: -0.25})
     M.grip("lhMag", "l", at=(-9.4, -117, -190), fingers=(0.1, -0.15, -0.98), palm=(1, 0, 0), against=("mag",), on="mag")
     # the cocking handle: a fist closed round the knob from its left; and the flat of the hand held over it, edge down, to knock it out of its notch
     M.grip("lhCock", "l", at=(-41, 16, -356), fingers=(0.12, 0.3, -0.95), palm=(1, 0, 0), against=("bolt",), on="bolt", seat=False, set={0: 1.0, 1: 1.15, 2: 0.6, 3: 1.05, 4: 1.2, 5: 0.65, 6: 1.1, 7: 1.2, 8: 0.65, 9: 1.1, 10: 1.15, 11: 0.6, 12: 0.45, 13: 0.4, 14: 0.5})

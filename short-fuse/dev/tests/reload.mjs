@@ -11,7 +11,7 @@ try {
   await c.page.touchscreen.tap(200, 300);
   await c.step(16.67, 4);
   await c.eval(() => { const T = window.__ctx.__test, A = T.api; T.clean = true; A.openBuy(false); A.G.phase = "live"; A.G.phaseEnd = A.now() + 9999; A.G.liveAt = A.now() - 99; });
-  const names = [];
+  const names = [], clear = [];
   for (let i = 0; i < N; i++) {
     const f = from + (to - from) * (N === 1 ? 0 : i / (N - 1));
     await c.eval(([id, sp, team, f, empty, cyc]) => {
@@ -26,7 +26,14 @@ try {
     }, [id, spot, process.env.TEAM === undefined ? null : Number(process.env.TEAM), f, !!process.env.EMPTY, !!process.env.CYCLE]);
     await c.step(1, 2);
     const name = `${tag}-${id}-${String(i).padStart(2, "0")}`; await c.shot(name); names.push(SHOTS + "/" + name + ".png");
+    // how near the weapon comes to the crosshair, and how high up the picture: points along its top line (the bolt rifle's is its scope), through the hands' own lens
+    const near = await c.eval((id) => { const A = window.__ctx.__test.api, gun = A.vm.guns[id], T = A.THREE, k = Math.tan((window.__ctx.__test.vmFov || 62) * Math.PI / 360), asp = innerWidth / innerHeight; let best = 1e9, top = -1e9;
+      for (let i = 0; i <= 12; i++) { const p = new T.Vector3(0, id === "longbow" && i < 7 ? 0.095 : 0.02, gun.muzzle[2] * i / 12).applyMatrix4(gun.g.matrix); if (p.z > -0.05) continue; const x = p.x / (-p.z * k * asp) * innerWidth / 2, y = p.y / (-p.z * k) * innerHeight / 2; best = Math.min(best, Math.hypot(x, y)); top = Math.max(top, y); }
+      return [best, 50 + top / innerHeight * 100]; }, id);
+    clear.push(near);
   }
+  console.log(`nearest the weapon's top line comes to the crosshair: ${Math.min(...clear.map((q) => q[0])).toFixed(0)} px (of a ${402} px wide picture); highest it reaches: ${Math.max(...clear.map((q) => q[1])).toFixed(0)}% of the way up`);
+  console.log("  by frame: " + clear.map((q) => q[0].toFixed(0)).join(" "));
   const errs = await c.errors(); if (errs.length) console.log("errors", JSON.stringify(errs.slice(0, 4), null, 1));
   // one sheet: the lower part of every frame, in rows of six
   execFileSync("python3", ["-c", `
@@ -36,7 +43,13 @@ names = sys.argv[2:]; cols = 6
 ims = [Image.open(n) for n in names]; w, h = ims[0].size; top = int(h * 0.36)
 rows = (len(ims) + cols - 1) // cols
 sheet = Image.new("RGB", (w * cols, (h - top) * rows))
-for i, im in enumerate(ims): sheet.paste(im.crop((0, top, w, h)), ((i % cols) * w, (i // cols) * (h - top)))
+from PIL import ImageDraw
+dr = ImageDraw.Draw(sheet)
+for i, im in enumerate(ims):
+    ox, oy = (i % cols) * w, (i // cols) * (h - top); sheet.paste(im.crop((0, top, w, h)), (ox, oy))
+    cx, cy = ox + w // 2, oy + h // 2 - top          # where the crosshair is
+    dr.line((cx - 7, cy, cx + 7, cy), fill=(255, 60, 60)); dr.line((cx, cy - 7, cx, cy + 7), fill=(255, 60, 60)); dr.ellipse((cx - 40, cy - 40, cx + 40, cy + 40), outline=(255, 60, 60))
+    dr.text((ox + 6, oy + 4), "%d" % i, fill=(255, 255, 0))
 sheet.save(sys.argv[1]); print("sheet", sys.argv[1], sheet.size)
 `, `${SHOTS}/${tag}-${id}-sheet.png`, ...names], { stdio: "inherit" });
 } finally { await browser.close(); srv.close(); }
