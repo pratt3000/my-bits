@@ -188,7 +188,7 @@ void main(){
       bomb.visible = false; bomb.matrixAutoUpdate = false; bomb.frustumCulled = false; scene.add(bomb);
       const lampAt = (sculptInfo("charge").lamp || [0, 128, 0]).map((q) => q * 0.001), _lamp = V3();
       let beepAt = 0, shake = 0, flashLife = 0, smokeT = 0, glowAt = 0; const smokeAt = V3();
-      const _bm = new THREE.Matrix4(), _bp = V3();
+      const _bm = new THREE.Matrix4(), _bp = V3(), _bs = V3(1.3, 1.3, 1.3);
 
       /* ---- what the dust looks like for each thing a bullet can hit ---- */
       const SURF_DUST = [[0.62, 0.59, 0.53], [0.8, 0.76, 0.68], [0.42, 0.3, 0.19], [0.5, 0.5, 0.52], [0.72, 0.64, 0.5], [0.8, 0.78, 0.72], [0.2, 0.3, 0.6], [0.6, 0.36, 0.25]];
@@ -299,12 +299,12 @@ void main(){
               bomb.visible = true;
               // being set, it is already on the ground between the hands, where it will stay; otherwise it rides on its carrier's back
               if (e.planting >= 0 && c.act > 0.6) { bomb.matrix.makeRotationY(e.yaw + PI / 2); bomb.matrix.setPosition(e.x - Math.sin(e.yaw) * 0.45, e.y + 0.002, e.z - Math.cos(e.yaw) * 0.45); }
-              else { _bm.makeRotationY(PI / 2); _bm.setPosition(0, 0.03, 0.2); bomb.matrix.multiplyMatrices(c.bones[BONE.chest].matrixWorld, _bm); _bm.makeRotationX(PI / 2); bomb.matrix.multiply(_bm); }
+              else { _bm.makeRotationY(PI / 2); _bm.setPosition(0, 0.07, 0.138); bomb.matrix.multiplyMatrices(c.bones[BONE.chest].matrixWorld, _bm); _bm.makeRotationX(PI / 2); bomb.matrix.multiply(_bm); }
             }
           } else if (b.st === "dropped" || b.st === "planted" || b.st === "defused") {
             // Set down in a vat, it stands in the dye, not under it.
             let by = b.y; for (const p of MAP.props) if (p.type === "dye" && Math.hypot(b.x - p.x, b.z - p.z) < p.r) by = Math.max(by, p.y - 0.04);
-            bomb.visible = true; bomb.matrix.makeRotationY(b.x * 3.1 + b.z); bomb.matrix.setPosition(b.x, by + 0.002, b.z);
+            bomb.visible = true; bomb.matrix.makeRotationY(b.x * 3.1 + b.z); bomb.matrix.scale(_bs); bomb.matrix.setPosition(b.x, by + 0.002, b.z);      // (on the ground it is drawn a little large, to be found)
             const lp = _lamp.set(lampAt[0], lampAt[1] + 0.012, lampAt[2]).applyMatrix4(bomb.matrix);      // the lamp on the timer
             if (b.st === "planted") {
               // It beeps faster as the time runs out, and the lamp flashes with each beep.

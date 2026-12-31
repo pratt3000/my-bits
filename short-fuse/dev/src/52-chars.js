@@ -13,11 +13,13 @@
       [-0.095, 0.93, 0], [-0.095, 0.5, 0], [-0.095, 0.09, 0], [0.095, 0.93, 0], [0.095, 0.5, 0], [0.095, 0.09, 0]];
     const L_THIGH = 0.43, L_SHIN = 0.41, L_ARM = 0.29, L_FORE = 0.27;
     // jacket, trousers, gloves, kit, the side's colour, head cloth. The two on a side are not twins.
+    // (Raiders: a brick-red tunic that stays red in sun and shade, tan trousers, and their colour in the sash. Wardens: a
+    // navy that stays navy in sunlight, mid-grey kit that stands off it, and their colour in the helmet band and armband.)
     const TEAM_TINT = [
-      [[[0.25, 0.075, 0.05], [0.15, 0.125, 0.095], [0.27, 0.2, 0.13], [0.1, 0.075, 0.05], [0.3, 0.17, 0.05], [0.5, 0.44, 0.34]],
-        [[0.21, 0.085, 0.06], [0.185, 0.165, 0.125], [0.24, 0.18, 0.12], [0.115, 0.085, 0.055], [0.3, 0.17, 0.05], [0.44, 0.4, 0.32]]],
-      [[[0.08, 0.115, 0.215], [0.075, 0.088, 0.135], [0.07, 0.072, 0.08], [0.066, 0.07, 0.08], [0.1, 0.2, 0.5], [0.055, 0.058, 0.066]],
-        [[0.09, 0.125, 0.225], [0.08, 0.092, 0.14], [0.07, 0.072, 0.08], [0.074, 0.077, 0.088], [0.1, 0.2, 0.5], [0.062, 0.064, 0.072]]],
+      [[[0.2, 0.052, 0.036], [0.15, 0.125, 0.095], [0.27, 0.2, 0.13], [0.1, 0.075, 0.05], [0.34, 0.18, 0.045], [0.5, 0.44, 0.34]],
+        [[0.175, 0.06, 0.042], [0.185, 0.165, 0.125], [0.24, 0.18, 0.12], [0.115, 0.085, 0.055], [0.34, 0.18, 0.045], [0.44, 0.4, 0.32]]],
+      [[[0.042, 0.06, 0.13], [0.05, 0.058, 0.09], [0.07, 0.072, 0.08], [0.105, 0.11, 0.122], [0.09, 0.2, 0.55], [0.06, 0.063, 0.072]],
+        [[0.048, 0.066, 0.138], [0.056, 0.064, 0.096], [0.07, 0.072, 0.08], [0.115, 0.12, 0.132], [0.09, 0.2, 0.55], [0.068, 0.07, 0.08]]],
     ];
     // How each weapon is carried: [where its butt (or, for a pistol, its grip) sits on the chest when it is lowered: right, up,
     // forward], how far the body is bladed away from the aim, how far back along the weapon the support hand comes, and how

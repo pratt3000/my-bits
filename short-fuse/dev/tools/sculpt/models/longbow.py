@@ -9,11 +9,13 @@ def model():
     M = Model()
 
     # ---------------- receiver: a round steel action with a flat rail on top
-    rec = U(cyl("f", (0, 0), 17.2, 0, 222, ch=1.2, n=16), rail(20, 214, 26.0, foot=10))
+    rail_l = rail(20, 214, 26.0, foot=10)
+    rec = cyl("f", (0, 0), 17.2, 0, 222, ch=1.2, n=16)
     rec = D(rec, fbox(96, 176, 0, 14, 8, 22), fbox(-5, 60, 2, 9, 14, 22), ch=0.5)                 # loading port, and the slot the bolt handle runs in
     shroud = cyl("f", (0, 0), 13.5, -26, 2, ch=1.6, n=12)
     recoil = fbox(214, 226, -24, 14, -17, 17, ch=1.5)
     M.part("recv", U(rec, shroud, recoil), STEEL, 2200, h=0.32, err=0.5, rules=[(VOID, fbox(97, 175, 0.5, 13.5, 6, 13.6), 0.5)])
+    M.part("rail", rail_l, STEEL, 820, h=0.3, err=0.18)                # (a part of its own, so that its teeth are kept square)
 
     # ---------------- the bolt (it turns and slides): body seen in the port, handle and ball
     body = cyl("f", (0, 0), 10.2, -22, 180, n=12)

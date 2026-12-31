@@ -9,7 +9,8 @@ def model():
     # ---------------- receiver: a pressed tube, flat-sided, rail on top
     sec = [(-14.5, -13), (-17, -6, 3), (-17, 8, 4), (-10.5, 18.5, 5), (10.5, 18.5, 5), (17, 8, 4), (17, -6, 3), (14.5, -13)]
     rec = front(sec, 0, 252, ch=1.0)
-    rec = U(rec, rail(58, 196, 26.0, foot=9), front([(-8, 18), (8, 18), (6, 21), (-6, 21)], 30, 252))
+    rail_w = rail(58, 196, 26.0, foot=9)
+    rec = U(rec, front([(-8, 18), (8, 18), (6, 21), (-6, 21)], 30, 252))
     rec = U(rec, fbox(156, 208, -42, -11, -12.5, 12.5, ch=1.2))                                       # magazine housing
     rec = D(rec, fbox(161.5, 202.5, -60, -16, -9.6, 9.6), fbox(150, 206, -2.5, 10, 10, 22), ch=0.5)
     weld = U(*[fbox(f, f + 3, -11, 16, 16.2, 17.6, r=0.6).sym() for f in (46, 228)])                    # pressed ribs
@@ -18,6 +19,7 @@ def model():
     paddle = side([(149, -30), (157, -30), (156, -40, 2), (152, -50, 2), (146.5, -50, 1.5), (147.5, -38, 3)], -7, 7, r=1.0)
     sling = U(torus("x", (-19.6, 6, 4), 7.5, 1.5), fbox(-10, 2, 2, 10, -19.6, -17, r=0.8))
     M.part("recv", U(rec, weld, cap, paddle, sling), STEEL, 3000, h=0.32, err=0.5, rules=[(VOID, U(fbox(162, 202, -43, -15.5, -9.2, 9.2), fbox(150.5, 205.5, -2, 9.5, 8, 13.2)), 0.5)])
+    M.part("rail", rail_w, STEEL, 620, h=0.3, err=0.18)                # (a part of its own, so that its teeth are kept square)
 
     # ---------------- cocking tube over the barrel, with its slot; barrel and muzzle; front sight
     ct = D(cyl("f", (0, 19.5), 9.6, 248, 388, ch=0.8, n=16), fbox(262, 374, 16.6, 22.4, -12, -6.5), fbox(262, 276, 16.6, 28, -12, -6.5), ch=0.3)

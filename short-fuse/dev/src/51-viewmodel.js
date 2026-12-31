@@ -14,8 +14,8 @@
     // A value along a list of [time, value] keys, eased between them.
     const track = (keys, t) => { if (t <= keys[0][0]) return keys[0][1]; for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const a = keys[i - 1], b = keys[i], f = smooth((t - a[0]) / (b[0] - a[0])); return a[1] + (b[1] - a[1]) * f; } return keys[keys.length - 1][1]; };
     const HAND_TINT = [                                   // sleeve, second cloth, glove leather, kit, the side's colour, head cloth
-      [[0.25, 0.075, 0.05], [0.15, 0.125, 0.095], [0.27, 0.2, 0.13], [0.1, 0.075, 0.05], [0.3, 0.17, 0.05], [0.5, 0.44, 0.34]],        // Raiders: madder red, worn tan leather
-      [[0.08, 0.115, 0.215], [0.075, 0.088, 0.135], [0.07, 0.072, 0.08], [0.066, 0.07, 0.08], [0.1, 0.2, 0.5], [0.055, 0.058, 0.066]],        // Wardens: navy, black
+      [[0.2, 0.052, 0.036], [0.15, 0.125, 0.095], [0.27, 0.2, 0.13], [0.1, 0.075, 0.05], [0.34, 0.18, 0.045], [0.5, 0.44, 0.34]],        // Raiders: brick red, worn tan leather
+      [[0.042, 0.06, 0.13], [0.05, 0.058, 0.09], [0.07, 0.072, 0.08], [0.105, 0.11, 0.122], [0.09, 0.2, 0.55], [0.06, 0.063, 0.072]],        // Wardens: navy, black
     ];
     // Where the elbows are, seen from the eye: the forearms leave the wrists towards them.
     // (The support arm's elbow is under the weapon, where a rifleman keeps it: its forearm comes up from the foot of the picture.)

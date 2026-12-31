@@ -9,7 +9,7 @@ def model():
 
     # ---------------- upper receiver: a tube with a flat top, plus what hangs off its right side
     up = front([(-11.5, -13), (-13, -3, 2), (-13, 9, 4), (-9, 18.5, 3), (9, 18.5, 3), (13, 9, 4), (13, -3, 2), (11.5, -13)], 0, 200, ch=0.8)
-    up = U(up, rail(4, 198, TOP, foot=10.5))
+    rail_u = rail(4, 198, TOP, foot=10.5)
     port = fbox(96, 166, -5.5, 8.5, 9, 20)
     up = D(up, port, ch=0.5)
     deflector = side([(52, -4), (82, -4), (92, 6, 2), (88, 13, 2), (60, 13, 4), (52, 6, 2)], 11, 19.5, r=2.5)
@@ -19,6 +19,7 @@ def model():
     hinge = cyl("f", (13.6, -6.2), 1.9, 96, 166, n=8)
     lug = fbox(182, 200, -20, -12, -7, 7, r=2)                                  # pivot-pin lug under the front
     M.part("upper", U(up, deflector, assist, door, hinge, lug), ALU, 3200, h=0.32, err=0.5, rules=[(VOID, fbox(97, 165, -5, 8, 6, 12.6), 0.5)])
+    M.part("rail", rail_u, ALU, 800, h=0.3, err=0.18)                 # (the rails are parts of their own, so that their teeth are kept square)
 
     # ---------------- bolt carrier seen through the port (it moves), and the charging handle
     car = cyl("f", (0, 1.0), 9.4, 60, 172, n=16)
@@ -50,12 +51,13 @@ def model():
     # ---------------- handguard: an eight-sided free-float tube, slotted, rail along the top
     oct8 = [(-9, 20.5), (9, 20.5), (20.5, 9), (20.5, -9), (9, -20.5), (-9, -20.5), (-20.5, -9), (-20.5, 9)]
     hg = front(oct8, 203, 482, ch=1.2)
-    hg = U(hg, rail(206, 480, TOP, foot=8.5))
+    rail_h = rail(206, 480, TOP, foot=8.5)
     # the slots are pockets with dark floors, not holes: what is behind them is never seen
     slots = U(slotrow(222, 0, 20.5, 5, pitch=50, length=38, depth=3.2), slotrow(222, 0, 20.5, 5, pitch=50, length=38, depth=3.2).rot("z", 45), slotrow(222, 0, 20.5, 5, pitch=50, length=38, depth=3.2).rot("z", -45))
     hg = D(hg, slots, cyl("f", (0, 0), 15.5, 470, 490, n=16))
     nut = cyl("f", (0, 0), 19.0, 199, 206, ch=0.8, n=16)
     M.part("guard", U(hg, nut), ALU, 2200, half=True, h=0.32, err=0.5, rules=[(VOID, U(slots, cyl("f", (0, 0), 15.8, 468, 481.5, n=16)), 0.3)])
+    M.part("rail2", rail_h, ALU, 1100, h=0.3, err=0.18)
 
     # ---------------- barrel, gas block (seen through the slots), muzzle
     barrel = lathe([(466, 0), (466, 9.3), (566, 9.0), (566, 0)], n=12)

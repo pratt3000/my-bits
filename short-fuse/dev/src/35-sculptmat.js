@@ -99,16 +99,16 @@ void main(){
 #endif
     float ply = gn(vObj * vec3(260.0, 180.0, 6.0)), streak = gn(vObj * vec3(70.0, 50.0, 1.8) + 9.0);
     float tone = clamp(dt.r * 1.5 - 0.25 + (streak - 0.5) * 0.5 + (ply - 0.5) * 0.3, 0.0, 1.0);
-    D = id == 3 ? mix(vec3(0.032, 0.012, 0.006), vec3(0.115, 0.046, 0.019), tone) : mix(vec3(0.05, 0.026, 0.013), vec3(0.2, 0.105, 0.05), tone);
-    R = clamp(dt.a * 0.7 + 0.25, 0.3, 0.8); coat = id == 3 ? 0.5 : 0.3; wearK = 0.5; wearC = D * 1.5 + 0.03; wearF = vec3(0.04); wearR = 0.7; bump *= id == 3 ? 0.5 : 1.3;
+    D = id == 3 ? mix(vec3(0.046, 0.017, 0.008), vec3(0.155, 0.06, 0.025), tone) : mix(vec3(0.05, 0.026, 0.013), vec3(0.2, 0.105, 0.05), tone);
+    R = clamp(dt.a * 0.7 + 0.34, 0.44, 0.86); coat = id == 3 ? 0.14 : 0.1;          // a worn finish: its colour holds in sun and shade alike, it does not mirror the sky wearK = 0.5; wearC = D * 1.5 + 0.03; wearF = vec3(0.04); wearR = 0.7; bump *= id == 3 ? 0.5 : 1.3;
   } else if (id == 5) {             // dark anodised aluminium
-    D = vec3(0.028, 0.029, 0.032) * (0.9 + 0.2 * n3); F0 = vec3(0.085, 0.087, 0.092); R = 0.6 + (n3 - 0.5) * 0.14 + (n2 - 0.5) * 0.1; wearK = 0.9; wearF = vec3(0.78, 0.79, 0.8); wearR = 0.36;
+    D = vec3(0.028, 0.029, 0.032) * (0.9 + 0.2 * n3); F0 = vec3(0.085, 0.087, 0.092); R = 0.6 + (n3 - 0.5) * 0.14 + (n2 - 0.5) * 0.1; wearK = 0.9; wearF = vec3(0.5, 0.51, 0.52); wearR = 0.4;
   } else if (id == 6) {             // rubber
     D = vec3(0.016) * (0.9 + 0.2 * n3); R = 0.86; dirtK = 0.3;
   } else if (id == 7) {             // brass
     D = vec3(0.0); F0 = vec3(0.86, 0.6, 0.26) * (0.85 + 0.2 * n3); R = 0.27 + (n1 - 0.5) * 0.1;
   } else if (id == 8) {             // coated glass
-    D = vec3(0.004, 0.006, 0.012); F0 = vec3(0.16, 0.05, 0.22); R = 0.04; coat = 1.0; dirtK = 0.0;
+    D = vec3(0.003, 0.004, 0.006); F0 = vec3(0.03, 0.05, 0.06); R = 0.05; coat = 1.0; dirtK = 0.0;
   } else if (id == 24) {            // a smoked lens
     D = vec3(0.005, 0.006, 0.007); F0 = vec3(0.05, 0.055, 0.06); R = 0.07; coat = 1.0; dirtK = 0.0;
   } else if (id == 25) {            // waxed paper round a blasting stick: dull red, a little sheen, the grain of the paper running round it
@@ -124,7 +124,7 @@ void main(){
 #ifdef SF_DET
     dt = tri(uDtLeather, vObj * 9.0, ox * 9.0, oy * 9.0, on, bump); bump *= 1.5;
 #endif
-    D = (id == 21 ? uTint[3] * 1.6 : uTint[2]) * (id == 12 ? 0.62 : 1.0) * (0.6 + 0.8 * dt.r) * (0.9 + 0.2 * n3); R = id == 12 ? 0.92 : clamp(dt.a * 0.8 + 0.2, 0.34, 0.9); wearK = id == 12 ? 0.0 : 0.6; wearC = D * 1.8 + 0.02; wearF = vec3(0.04); wearR = 0.6;
+    D = (id == 21 ? uTint[2] * 0.6 : uTint[2]) * (id == 12 ? 0.62 : 1.0) * (0.6 + 0.8 * dt.r) * (0.9 + 0.2 * n3); R = id == 12 ? 0.92 : clamp(dt.a * 0.8 + 0.2, 0.34, 0.9); wearK = id == 12 ? 0.0 : 0.6; wearC = D * 1.8 + 0.02; wearF = vec3(0.04); wearR = 0.6;
   } else if (id == 13 || id == 14 || id == 20 || id == 22) { // cloth: jacket, trousers, the side's colour, head cloth
 #ifdef SF_DET
     dt = tri(uDtCloth, vObj * 8.0, ox * 8.0, oy * 8.0, on, bump); bump *= 2.1;
@@ -143,8 +143,8 @@ void main(){
   // (Seen from across a street a pixel is wider than a bevel, and every edge would read as worn: there the wear and the dirt fade out.)
   float grit = n1 * 0.6 + n2 * 0.4, fine = clamp(1.6 - length(dpx) * 700.0, 0.12, 1.0);
   wearK *= fine; dirtK *= 0.4 + 0.6 * fine;
-  float wear = smoothstep(240.0, 1000.0, curv + (grit - 0.5) * 620.0) * wearK;
-  wear = max(wear, smoothstep(0.78, 0.92, grit * 0.55 + n3 * 0.45 + wearK * 0.08) * wearK * 0.5);      // the odd scuff on a flat
+  float wear = smoothstep(380.0, 1500.0, curv + (grit - 0.5) * 380.0) * wearK * 0.8;
+  wear = max(wear, smoothstep(0.86, 0.97, grit * 0.5 + n3 * 0.5 + wearK * 0.06) * wearK * 0.22);      // the odd scuff on a flat
   float dirt = smoothstep(160.0, 900.0, -curv + (n3 - 0.5) * 200.0) * dirtK;
   D = mix(D, wearC, wear); F0 = mix(F0, wearF, wear); R = mix(R, wearR, wear);
   D *= 1.0 - 0.55 * dirt; F0 *= 1.0 - 0.6 * dirt; R = mix(R, 0.9, dirt * 0.6);
@@ -183,6 +183,9 @@ void main(){
   float seen = 0.3 + 0.7 * min(1.0, length(ind) * 1.1);
 #endif
   vec3 fe = F0 + (max(vec3(1.0 - R), F0) - F0) * pow(1.0 - ndv, 5.0);
+#ifdef SF_FILL
+  fe *= 0.45; coat *= 0.4;              // (across a street a dark weapon is dark, not a strip of sky)
+#endif
   c += envColor(Rv, R, sun) * fe * seen * so;
   c += F0 * flash * 0.6;
   if (coat > 0.0) {

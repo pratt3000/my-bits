@@ -70,7 +70,7 @@ def model():
     # (no channel for the barrel: what cannot be seen is not modelled)
     upper = front([(-15.6, 12.6), (-15.6, 25, 5), (-9, 38.4, 8), (9, 38.4, 8), (15.6, 25, 5), (15.6, 12.6)], 292, 467, r=1.4)
     ret = D(front([(-19.6, 14), (-19.6, -12, 8.6), (-11.4, -28.6, 9.6), (11.4, -28.6, 9.6), (19.6, -12, 8.6), (19.6, 14)], 476, 485.5, r=0.8), rod(470, 490, 9.6))
-    M.part("guards", U(lower, upper), WOOD, 900, half=True, h=0.45, err=0.9)
+    M.part("guards", U(lower, upper), WOOD, 1300, half=True, h=0.45, err=0.6, smooth=True)
     M.part("retainer", ret, STEEL, 100, half=True, h=0.35)
 
     # ---------------- magazine: a curved, ribbed steel box
