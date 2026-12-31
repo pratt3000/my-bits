@@ -111,12 +111,25 @@
       const t = -b - Math.sqrt(disc);
       return t >= 0 ? t : (c < 0 ? 0 : -1);
     }
-    // Hit shapes follow the pose: a head that leans a little forward, chest, stomach, legs.
+    // Where the head is. It follows the stance that is drawn (52-chars.js): ahead of the feet and lower than the eye its
+    // owner looks out of, over the stock of a long weapon, further forward and down when looking down, lower in a crouch
+    // and lower again while setting or clearing the charge. tests/hitpose.mjs holds the drawing and this together.
+    const _head = { x: 0, y: 0, z: 0 };
+    function headAt(e) {
+      const long = curWeapon(e).slot === 0, cr = e.crouchAmt, p = clamp(e.pitch, -1.2, 1.2), fx_ = fwdX(e.yaw), fz_ = fwdZ(e.yaw);
+      const mv = clamp01(e.speed / 2), mf = clamp((e.vx * fx_ + e.vz * fz_) / 2, -0.6, 1), act = e.planting >= 0 || e.defusing >= 0 ? 1 : 0;
+      const dn = Math.max(-p, 0) * mv * cr;
+      const F = (long ? 0.16 : 0.1) - 0.26 * p + mf * 0.03 + mv * cr * 0.1 + act * 0.31 - dn * (long ? 0.12 : 0.04), R = (long ? 0.12 - 0.07 * p + 0.07 * mv * cr : 0.02) * (1 - act);
+      _head.x = e.x + fx_ * F - fz_ * R; _head.z = e.z + fz_ * F + fx_ * R;
+      _head.y = e.y + lerp(long ? 1.52 : 1.56, long ? 1.07 : 1.12, cr) + (p < 0 ? 0.16 : 0.05 + 0.08 * cr) * p + mv * (0.08 * cr - 0.03) - dn * 0.07 - act * lerp(0.49, 0.11, cr);
+      return _head;
+    }
+    // Hit shapes follow the pose: the head, then chest, stomach, legs.
     function rayEnt(e, ox, oy, oz, dx, dy, dz, maxT) {
-      const k = lerp(1, 0.74, e.crouchAmt), fx_ = fwdX(e.yaw), fz_ = fwdZ(e.yaw), lean = 0.05 + e.crouchAmt * 0.1;
+      const k = lerp(1, 0.74, e.crouchAmt), h = headAt(e), cf = 0.05 - 0.08 * clamp(e.pitch, -1, 1) + (e.planting >= 0 || e.defusing >= 0 ? 0.18 : 0), cx = e.x + fwdX(e.yaw) * cf, cz = e.z + fwdZ(e.yaw) * cf;      // the trunk is carried ahead of the feet
       let best = maxT, zone = -1, t;
-      t = raySphere(ox, oy, oz, dx, dy, dz, e.x + fx_ * lean, eyeY(e) + 0.07, e.z + fz_ * lean, 0.15); if (t >= 0 && t < best) { best = t; zone = ZONE_HEAD; }
-      t = rayCyl(ox, oy, oz, dx, dy, dz, e.x, e.z, 0.26, e.y + 0.98 * k, e.y + 1.45 * k); if (t >= 0 && t < best) { best = t; zone = ZONE_CHEST; }
+      t = raySphere(ox, oy, oz, dx, dy, dz, h.x, h.y, h.z, 0.15); if (t >= 0 && t < best) { best = t; zone = ZONE_HEAD; }
+      t = rayCyl(ox, oy, oz, dx, dy, dz, cx, cz, 0.26, e.y + 0.98 * k, e.y + 1.45 * k); if (t >= 0 && t < best) { best = t; zone = ZONE_CHEST; }
       t = rayCyl(ox, oy, oz, dx, dy, dz, e.x, e.z, 0.235, e.y + 0.74 * k, e.y + 0.98 * k); if (t >= 0 && t < best) { best = t; zone = ZONE_GUT; }
       t = rayCyl(ox, oy, oz, dx, dy, dz, e.x, e.z, 0.21, e.y + 0.02, e.y + 0.74 * k); if (t >= 0 && t < best) { best = t; zone = ZONE_LEG; }
       if (zone < 0) return false;

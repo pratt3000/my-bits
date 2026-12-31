@@ -70,6 +70,11 @@
           noise(t, p[3], "lowpass", p[2] * k, 0.6, 0.85, 0.002, dst);
           tone(t, p[3] * 0.8, "sine", p[4] * k, p[4] * 0.36, 0.9, 0.001, dst);
           if (mine) noise(t + 0.014, 0.02, "bandpass", 4300, 3, 0.16, 0.001, dst);                    // the action cycling
+          // A bolt rifle is worked by hand after every shot: handle up, bolt back, bolt home, handle down, in time with the hand.
+          if (s.w.id === "longbow") {
+            const b = mine ? near(0.42, 0) : at(e.x, e.y + 1.4, e.z, 0.4, 3, 0);
+            if (b) { noise(t + 0.36, 0.03, "bandpass", 2900, 4, 0.42, 0.001, b); noise(t + 0.5, 0.05, "bandpass", 1700, 3, 0.55, 0.001, b); noise(t + 0.7, 0.04, "bandpass", 2100, 3, 0.62, 0.001, b); noise(t + 0.82, 0.03, "bandpass", 3100, 4, 0.4, 0.001, b); }
+          }
         }
         // Where it lands.
         if (s.wall && voices < 40) {
@@ -96,6 +101,8 @@
         noise(t + w.reload * 0.24, 0.05, "bandpass", 1700, 3, 0.5, 0.001, dst); noise(t + w.reload * 0.26, 0.09, "lowpass", 500, 0.8, 0.3, 0.002, dst);
         noise(t + w.reload * 0.66, 0.04, "bandpass", 2300, 3, 0.7, 0.001, dst); tone(t + w.reload * 0.66, 0.06, "sine", 190, 90, 0.5, 0.001, dst);
         noise(t + w.reload * 0.88, 0.03, "bandpass", 2800, 4, 0.6, 0.001, dst); noise(t + w.reload * 0.93, 0.035, "bandpass", 2000, 4, 0.8, 0.001, dst);
+        // (the submachine gun's bolt is hauled back and hooked up before the magazine is touched)
+        if (w.id === "wasp") { noise(t + w.reload * 0.115, 0.05, "bandpass", 1900, 3, 0.5, 0.001, dst); noise(t + w.reload * 0.155, 0.03, "bandpass", 3000, 4, 0.55, 0.001, dst); }
       });
       bus.on("switch", (e) => { if (live() && e.slot === camSlot) { const t = ac.currentTime, dst = near(0.4, 0); noise(t, 0.12, "lowpass", 1200, 0.7, 0.35, 0.03, dst); noise(t + 0.16, 0.03, "bandpass", 2600, 4, 0.5, 0.001, dst); } });
       bus.on("casing", (p) => { if (live() && voices < 30) { const w = at(p.x, p.y, p.z, 0.25, 2, 0); if (w) tone(ac.currentTime, 0.09, "sine", 4200 + Math.random() * 1800, 0, 0.5, 0.001, w); } });

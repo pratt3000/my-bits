@@ -156,12 +156,12 @@
       if (engaged) {
         const o = target, k = lerp(1, 0.74, o.crouchAmt), dist = Math.hypot(o.x - e.x, o.z - e.z);
         // The Kestrel is the rifle that rewards going for the head; bots that carry it try a little more often.
-        const ty = (ai.headAim || (w.id === "kestrel" && (e.slot + G.round) % 3 === 0)) && dist < 28 ? eyeY(o) + 0.02 : o.y + 1.06 * k;
+        const hd = (ai.headAim || (w.id === "kestrel" && (e.slot + G.round) % 3 === 0)) && dist < 28 ? headAt(o) : null, ty = hd ? hd.y : o.y + 1.06 * k, hx = hd ? hd.x - o.x : 0, hz = hd ? hd.z - o.z : 0;
         // The error drifts and shrinks while the target stays in view.
         const settle = Math.exp(-dt * lerp(1.6, 4.5, BOT.skill));
         ai.errX = ai.errX * settle + (Math.random() - 0.5) * dt * lerp(0.5, 0.12, BOT.skill); ai.errY = ai.errY * settle + (Math.random() - 0.5) * dt * lerp(0.3, 0.08, BOT.skill);
         const lead = lerp(0.02, 0.09, BOT.skill);
-        const ax = o.x + o.vx * lead - e.x, az = o.z + o.vz * lead - e.z;
+        const ax = o.x + hx + o.vx * lead - e.x, az = o.z + hz + o.vz * lead - e.z;
         wantYaw = Math.atan2(-ax, -az) + ai.errX; wantPitch = Math.atan2(ty - eyeY(e), Math.hypot(ax, az)) + ai.errY;
         // Fight the recoil, but not perfectly.
         const comp = lerp(0.45, 0.92, BOT.skill);

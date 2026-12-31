@@ -19,11 +19,12 @@
       [[[0.08, 0.115, 0.215], [0.075, 0.088, 0.135], [0.07, 0.072, 0.08], [0.066, 0.07, 0.08], [0.1, 0.2, 0.5], [0.055, 0.058, 0.066]],
         [[0.09, 0.125, 0.225], [0.08, 0.092, 0.14], [0.07, 0.072, 0.08], [0.074, 0.077, 0.088], [0.1, 0.2, 0.5], [0.062, 0.064, 0.072]]],
     ];
-    // How each weapon is carried: [where its butt (or, for a pistol, its grip) sits on the chest: right, up, forward],
-    // how far the body is bladed away from the aim, and how far back along the weapon the support hand comes.
+    // How each weapon is carried: [where its butt (or, for a pistol, its grip) sits on the chest when it is lowered: right, up,
+    // forward], how far the body is bladed away from the aim, how far back along the weapon the support hand comes, and how
+    // high its sights stand over the bore (on the aim the weapon is laid so that they are at the eye).
     const TP_HOLD = {
-      kestrel: { butt: [0.12, 0.2, 0.1], twist: 0.48, slide: 0.06 }, halberd: { butt: [0.12, 0.2, 0.1], twist: 0.48, slide: 0.04 }, longbow: { butt: [0.12, 0.2, 0.1], twist: 0.5, slide: 0.1 },
-      wasp: { butt: [0.1, 0.24, 0.22], twist: 0.42, slide: 0 }, pistol: { butt: [0.02, 0.36, 0.46], twist: 0.14, slide: 0 }, hammer: { butt: [0.02, 0.36, 0.46], twist: 0.14, slide: 0 },
+      kestrel: { butt: [0.12, 0.2, 0.1], twist: 0.48, slide: 0.06, sight: 0.052 }, halberd: { butt: [0.12, 0.2, 0.1], twist: 0.48, slide: 0.04, sight: 0.066 }, longbow: { butt: [0.12, 0.2, 0.1], twist: 0.5, slide: 0.1, sight: 0.068 },
+      wasp: { butt: [0.1, 0.24, 0.22], twist: 0.42, slide: 0, sight: 0.062 }, pistol: { butt: [0.02, 0.36, 0.46], twist: 0.14, slide: 0, sight: 0.026 }, hammer: { butt: [0.02, 0.36, 0.46], twist: 0.14, slide: 0, sight: 0.03 },
     };
 
     const chars = [], UP = V3(0, 1, 0);
@@ -72,7 +73,7 @@
         const hands = [makeHand(true), makeHand(true)];                         // left, right
         for (const h of hands) { h.obj.matrixAutoUpdate = false; h.obj.visible = false; h.mesh.layers.enable(10 + e.slot); scene.add(h.obj); }
         const foot = () => ({ st: true, x: 0, z: 0, yaw: 0, t: 0, fx: 0, fz: 0, fyaw: 0, sx: 0, sz: 0, sh: 0.09, sth: 0, syaw: 0, tx: 0, tz: 0, tyaw: 0, cx: 0, cz: 0, ch: 0.09, cth: 0, cyaw: 0 });
-        chars.push({ mesh, bones, skeleton, gun, hands, geos, guns, team: -1, cur: "", phase: e.slot * 1.7, lx: 0, lz: 0, vx: 0, vz: 0, air: 0, land: 0, kick: 0, flashT: 0, act: 0, ready: 0, lean: 0, moving: false, nudge: 0, rag: RAG.make(), hit: null,
+        chars.push({ mesh, bones, skeleton, gun, hands, geos, guns, team: -1, cur: "", phase: e.slot * 1.7, lx: 0, lz: 0, vx: 0, vz: 0, air: 0, land: 0, kick: 0, flashT: 0, act: 0, ready: 0, lean: 0, moving: false, nudge: 0, hipTurn: 0, rag: RAG.make(), hit: null,
           feet: [foot(), foot()],
           f: V3(), r: V3(), a: V3(), P: V3(), gunO: V3(), Xg: V3(), Yg: V3(), Zg: V3(), muzzle: V3() });
       }
@@ -111,7 +112,7 @@
     // ... as it hangs on a forearm whose frame is X (to the body's right), Y (up the arm), Z (the arm's back)
     function handOnArm(h, left, X, Y, Z) { if (left) h.obj.matrix.makeBasis(_hx.copy(Z), _hy.copy(X).multiplyScalar(-1), _hz.copy(Y)); else h.obj.matrix.makeBasis(Z, X, Y); }
     // working vectors for the posing, by name
-    const pv = {}; for (const k of "fh rh md upP tf Xp Yp Zp Xs Ys Zs rc fc Yc Zc Xh Yh Zh spineO chestO headO rootO back S W E rest pole X Y Z d ff fr ankle hip K tmp".split(" ")) pv[k] = V3();
+    const pv = {}; for (const k of "fh rh md upP tf ts Xp Yp Zp Xs Ys Zs rc fc Yc Zc Xh Yh Zh spineO chestO headO rootO back S W E rest pole X Y Z d ff fr ankle hip K tmp eye low".split(" ")) pv[k] = V3();
     // A foot tipped by th (toes down positive) about the ball of the foot, or about the heel when the toes are up:
     // how far its ankle has come forward of where it stands flat, and how high the ankle is.
     const footRock = (th, out) => { const c = Math.cos(th), s2 = Math.sin(th); if (th >= 0) { out[0] = 0.12 - 0.12 * c + 0.09 * s2; out[1] = 0.12 * s2 + 0.09 * c; } else { out[0] = 0.08 * c + 0.09 * s2 - 0.08; out[1] = -0.08 * s2 + 0.09 * c; } return out; };
@@ -132,10 +133,14 @@
       const sp = Math.hypot(c.vx, c.vz), mv = clamp01((sp - 0.15) / 0.5), idle = 1 - mv;
       c.air = damp(c.air, e.ground ? 0 : 1, 14, dt); c.land = damp(c.land, 0, 8, dt);
       const cr = Math.max(e.crouchAmt, c.act * 0.95);
-      // ---- which way it faces. Bladed towards the weapon: the left shoulder leads.
-      const twist = gd.hold.twist * (1 - c.act), yawB = e.yaw - twist * 0.45, yawC = e.yaw - twist;
-      const f = c.f.set(-Math.sin(yawB), 0, -Math.cos(yawB)), r = c.r.set(Math.cos(yawB), 0, -Math.sin(yawB));
+      // ---- which way it faces. Bladed towards the weapon: the left shoulder leads. Moving across its aim it does not
+      //      shuffle sideways: the hips turn towards the way it is going (up to about sixty degrees) and it runs, the trunk
+      //      wound back to keep the weapon where it was looking. Going backwards it simply backs away.
       const fh = v.fh.set(-Math.sin(e.yaw), 0, -Math.cos(e.yaw)), rh = v.rh.set(Math.cos(e.yaw), 0, -Math.sin(e.yaw));
+      { const across = sp > 0.25 ? Math.atan2(c.vx * rh.x + c.vz * rh.z, c.vx * fh.x + c.vz * fh.z) : 0, aa = Math.abs(across);
+        c.hipTurn = damp(c.hipTurn, -clamp(across, -1.05, 1.05) * smooth(clamp01((sp - 1.2) / 1.6)) * (1 - smooth(clamp01((aa - 1.6) / 0.6))), 7, dt); }
+      const twist = gd.hold.twist * (1 - c.act), yawB = e.yaw - twist * 0.45 + c.hipTurn, yawC = e.yaw - twist;
+      const f = c.f.set(-Math.sin(yawB), 0, -Math.cos(yawB)), r = c.r.set(Math.cos(yawB), 0, -Math.sin(yawB));
       const pitch = clamp(e.pitch + (e.slot === mySlot ? e.recY * DEG : 0), -1.35, 1.35);
       const md = v.md; if (sp > 0.25) md.set(c.vx / sp, 0, c.vz / sp); else md.copy(f);
       const vf = c.vx * f.x + c.vz * f.z, vs = c.vx * r.x + c.vz * r.z, sidey = sp > 0.25 ? Math.abs(vs) / sp : 0, backy = sp > 0.25 && vf < 0 ? -vf / sp : 0;
@@ -156,10 +161,10 @@
       let u0 = c.phase / TAU; u0 -= Math.floor(u0);                 // 0 = the left heel comes down, 0.5 = the right
       // ---- feet. A foot that is down stays exactly where it was put until it is its turn to swing. Going backwards the
       //      whole thing runs the other way round: toes down first, behind, and off the heel in front.
-      const cyc = dph > 0.01 ? TAU / dph : 9, bw = backy > 0.5, liftOff = bw ? -0.2 : 0.75 + 0.3 * run, strike = bw ? 0.45 : -0.3 * (1 - run) * (1 - cr) * (1 - sidey);
+      const cyc = dph > 0.01 ? TAU / dph : 9, bw = backy > 0.5, liftOff = bw ? -0.2 : 0.7 + 0.12 * run, strike = bw ? 0.45 : -0.3 * (1 - run) * (1 - cr) * (1 - sidey);
       for (let k = 0; k < 2; k++) {
         const sx = k ? 1 : -1, F = c.feet[k];
-        const wide = sx * (lerp(0.1, 0.07, run) + 0.05 * cr + 0.05 * sidey), stag = ((k ? -0.17 : 0.17) * (long ? 1 : 0.6) + cr * (k ? -0.16 : 0.12)) * (1 - c.act * 0.6);
+        const wide = sx * (lerp(0.1, 0.085, run) + 0.05 * cr + 0.07 * sidey), stag = ((k ? -0.2 : 0.2) * (long ? 1 : 0.55) + cr * (k ? -0.14 : 0.1)) * (1 - c.act * 0.6);
         let u = u0 + 0.5 * k; u -= Math.floor(u);
         let ax, az, ah, th = 0, fyaw = yawB;                          // the ankle on the ground plan, its height, the foot's tip and heading
         if (!moving) {
@@ -187,7 +192,7 @@
           const rk = footRock(strike, _rock);
           ax = lerp(F.sx, F.tx - Math.sin(yawB) * rk[0], es); az = lerp(F.sz, F.tz - Math.cos(yawB) * rk[0], es);
           ah = lerp(F.sh, rk[1], q) + Math.pow(Math.sin(PI * Math.pow(q, 0.8)), 1.2) * (0.05 + 0.3 * run * (1 - cr));
-          th = lerp(F.sth, strike, smooth(clamp01(q * 1.3))) + Math.sin(PI * q) * 0.25 * run; fyaw = F.syaw + dyawOf(yawB, F.syaw) * es;
+          th = lerp(F.sth, strike, smooth(clamp01(q * 1.3))) + Math.sin(PI * q) * 0.08 * run; fyaw = F.syaw + dyawOf(yawB, F.syaw) * es;
         }
         // off the ground the legs are drawn up, one ahead of the other
         if (c.air > 0.01) {
@@ -201,50 +206,66 @@
       //      steps. It shifts towards the standing foot, and turns to carry the swinging leg forward.
       c.kick = damp(c.kick, 0, 16, dt);
       const over = Math.cos(2 * TAU * (u0 - duty / 2)), ground = 1 - c.air;                      // 1 = square over a standing foot
-      const bob = mv * ground * (lerp(0.018, -0.05, run) * over - lerp(0.02, 0.03, run)), sway = -Math.sin(TAU * u0) * 0.02 * mv * (1 - 0.6 * run);
-      const pYaw = -Math.cos(TAU * u0) * (0.07 + 0.06 * run) * mv * (1 - sidey), pRoll = Math.sin(TAU * u0) * 0.04 * mv * ground;
+      const bob = mv * ground * (lerp(0.018, -0.04, run) * over - lerp(0.02, 0.008, run)), sway = -Math.sin(TAU * u0) * 0.022 * mv * (1 - 0.6 * run);
+      const pYaw = -Math.cos(TAU * u0) * (0.08 + 0.08 * run) * mv * (1 - sidey), pRoll = Math.sin(TAU * u0) * 0.05 * mv * ground;
       const breath = Math.sin(simTime * 1.6 + e.slot * 2.1) * 0.004, shift = Math.sin(simTime * 0.43 + e.slot) * 0.012 * idle * (1 - cr);
-      const standH = 0.875 - cr * 0.27 + bob + c.air * 0.03 - c.land * 0.13;
-      const P = c.P.set(x, y + standH, z).addScaledVector(r, sway + shift).addScaledVector(f, -0.03 - cr * 0.14 + c.act * 0.16);
+      // (crouched and still it kneels; crouched and moving it goes in a half crouch with the chest low)
+      const standH = 0.9 - cr * lerp(0.38, 0.22, mv) + bob + c.air * 0.03 - c.land * 0.13;
+      const P = c.P.set(x, y + standH, z).addScaledVector(r, sway + shift).addScaledVector(f, -0.04 - cr * 0.12 + c.act * 0.16);
       // (and never further from a foot than a leg is long: it sinks rather than drag a planted foot)
       if (c.air < 0.5) for (let k = 0; k < 2; k++) { const F = c.feet[k], sx = k ? 1 : -1, dh = Math.hypot(F.cx - P.x - r.x * sx * 0.095, F.cz - P.z - r.z * sx * 0.095); P.y = Math.min(P.y, y + F.ch + 0.02 + Math.sqrt(Math.max(0.69 - dh * dh, 0.04))); }
-      // the torso leans into the weapon, further with the stride and the crouch, and back or forward with the aim
-      c.lean = damp(c.lean, clamp(vf, -3, 6) * 0.03, 8, dt);
+      // The trunk is pitched towards the target from the hips up: the weight is forward, over the leading knee. More with
+      // the stride and the crouch; with the aim it follows a little.
+      c.lean = damp(c.lean, clamp(vf, -3, 6) * 0.028, 8, dt);
       const flinch = Math.exp(-e.hurtT * 11) * (1 - Math.exp(-e.hurtT * 60));            // hit: the trunk is knocked back for a moment and the head goes with it
-      const leanA = (long ? 0.17 : 0.11) + cr * 0.42 + c.lean - pitch * 0.28 + c.act * 0.3 + c.land * 0.2 - flinch * 0.42;
+      const leanA = (long ? 0.24 : 0.16) + cr * lerp(0.28, 0.5, mv) + c.lean - pitch * 0.28 + c.act * 0.25 + c.land * 0.2 - flinch * 0.42;
       const tf = v.tf.copy(f).applyAxisAngle(UP, pYaw);
       const Xp = v.Xp, Yp = v.Yp, Zp = v.Zp;
-      leanFrame(UP, tf, leanA * 0.3, Yp, Zp); Xp.crossVectors(Yp, Zp).addScaledVector(Yp, -pRoll).normalize(); Yp.crossVectors(Zp, Xp);
+      leanFrame(UP, tf, leanA * 0.5, Yp, Zp); Xp.crossVectors(Yp, Zp).addScaledVector(Yp, -pRoll).normalize(); Yp.crossVectors(Zp, Xp);
       setBone(bn[B.root], v.rootO.set(x, y, z), r, UP, v.back.copy(f).multiplyScalar(-1));
       setBone(bn[B.pelvis], P, Xp, Yp, Zp);
-      const Xs = v.Xs, Ys = v.Ys, Zs = v.Zs; leanFrame(UP, tf, leanA, Ys, Zs); Xs.crossVectors(Ys, Zs);
+      // the small of the back takes half the turn between hips and shoulders
+      const wind = (yawC - yawB) - pYaw * 2.3, ts = v.ts.copy(tf).applyAxisAngle(UP, wind * 0.5);
+      const Xs = v.Xs, Ys = v.Ys, Zs = v.Zs; leanFrame(UP, ts, leanA, Ys, Zs); Xs.crossVectors(Ys, Zs);
       const spineO = v.spineO.copy(P).addScaledVector(Yp, 0.08); setBone(bn[B.spine], spineO, Xs, Ys, Zs);
-      // chest: turned against the hips as they swing, and away from the aim to bring the weapon's shoulder back
-      const fc = v.fc.copy(tf).applyAxisAngle(UP, (yawC - yawB) - pYaw * 1.6), rc = v.rc, Yc = v.Yc, Zc = v.Zc;
-      leanFrame(UP, fc, leanA + 0.1 + cr * 0.06 - pitch * 0.22, Yc, Zc); rc.crossVectors(Yc, Zc);
-      const chestO = v.chestO.copy(spineO).addScaledVector(Ys, 0.2 + breath); setBone(bn[B.chest], chestO, rc, Yc, Zc);
-      // head: level and on the aim whatever the body does; laid over towards the stock of a long weapon
-      const Xh = v.Xh, Yh = v.Yh, Zh = v.Zh, cheek = long ? 0.14 * (1 - c.act) * (1 - c.ready) : 0;
-      leanFrame(UP, fh, 0.05 - pitch * 0.85 + c.act * 0.4 - flinch * 0.5, Yh, Zh); Xh.crossVectors(Yh, Zh);
-      if (cheek) { Yh.addScaledVector(Xh, cheek).normalize(); Xh.crossVectors(Yh, Zh); }
-      const headO = v.headO.copy(chestO).addScaledVector(Yc, 0.28).addScaledVector(rc, cheek * 0.2); setBone(bn[B.head], headO, Xh, Yh, Zh);
-      // ---- the weapon: butt in the shoulder, muzzle where its owner looks; lowered on the run, tipped for a reload
+      // chest: turned against the hips as they swing (the shoulders dip against them too), and away from the aim to bring
+      // the weapon's shoulder back
       const rl = e.reloadT > 0 ? 1 - e.reloadT / w.reload : -1, tilt = rl >= 0 ? track([[0, 0], [0.12, 1], [0.75, 1], [0.9, 0]], rl) : 0;
       c.ready = damp(c.ready, sp > 3.4 && vf > 0.85 * sp && simTime - (c.shotAt || -9) > 0.8 && rl < 0 ? 1 : 0, 7, dt);      // lowered only in a flat run ahead
-      // (held still, the muzzle is never quite still: it drifts a little about the aim)
-      const drift = idle * 0.011, ga = e.yaw + Math.sin(simTime * 0.61 + e.slot * 2.3) * drift;
-      const gp = pitch + tilt * 0.3 - c.kick * 0.02 - c.ready * 0.45 + Math.sin(simTime * 0.83 + e.slot * 1.7) * drift, cp = Math.cos(gp), a = c.a.set(-Math.sin(ga) * cp, Math.sin(gp), -Math.cos(ga) * cp);
+      const up = (1 - c.ready) * (1 - tilt * 0.85) * (1 - c.act);              // 1: the weapon is at the eye
+      const fc = v.fc.copy(tf).applyAxisAngle(UP, wind), rc = v.rc, Yc = v.Yc, Zc = v.Zc;
+      leanFrame(UP, fc, leanA + 0.08 + 0.06 * up + cr * 0.06 - pitch * 0.22, Yc, Zc); rc.crossVectors(Yc, Zc).addScaledVector(Yc, Math.sin(TAU * u0) * 0.05 * mv * ground).normalize(); Yc.crossVectors(Zc, rc);
+      const chestO = v.chestO.copy(spineO).addScaledVector(Ys, 0.2 + breath); setBone(bn[B.chest], chestO, rc, Yc, Zc);
+      // head: on the aim whatever the body does. With a long weapon at the eye it comes forward and down onto the stock
+      // and lies over towards it.
+      const Xh = v.Xh, Yh = v.Yh, Zh = v.Zh, cheek = long ? up : 0;
+      leanFrame(UP, fh, 0.05 + 0.16 * cheek - pitch * 0.9 + c.act * 0.4 - flinch * 0.5 + Math.cos(2 * TAU * u0) * 0.022 * mv, Yh, Zh); Xh.crossVectors(Yh, Zh);
+      if (cheek) { Yh.addScaledVector(Xh, 0.17 * cheek).normalize(); Xh.crossVectors(Yh, Zh); }
+      const headO = v.headO.copy(chestO).addScaledVector(Yc, 0.28 - 0.025 * cheek).addScaledVector(rh, 0.05 * cheek).addScaledVector(fh, 0.03 * cheek); setBone(bn[B.head], headO, Xh, Yh, Zh);
+      const eye = v.eye.copy(headO).addScaledVector(Xh, 0.03).addScaledVector(Yh, 0.125).addScaledVector(Zh, -0.085);          // the eye that sights
+      // ---- the weapon. It points where its owner looks (never quite still: it drifts a little about the aim, and swings
+      //      with the stride), lowered on the run and tipped for a reload.
+      const drift = idle * 0.011, swing = mv * (0.3 + 0.7 * c.ready), ga = e.yaw + Math.sin(simTime * 0.61 + e.slot * 2.3) * drift + Math.sin(TAU * u0) * 0.035 * swing;
+      const gp = pitch + tilt * 0.3 - c.kick * 0.02 - c.ready * 0.45 + Math.sin(simTime * 0.83 + e.slot * 1.7) * drift + Math.cos(2 * TAU * u0) * 0.02 * swing, cp = Math.cos(gp), a = c.a.set(-Math.sin(ga) * cp, Math.sin(gp), -Math.cos(ga) * cp);
       const Zg = c.Zg.copy(a).multiplyScalar(-1), Xg = c.Xg.copy(rh).applyAxisAngle(a, -tilt * 0.5), Yg = c.Yg.crossVectors(Zg, Xg).normalize(); Xg.crossVectors(Yg, Zg);
-      // the butt keeps its place on the chest; the weapon swings about it
-      const H = gd.hold.butt, bt = gd.butt, gunO = c.gunO.copy(chestO).addScaledVector(rc, H[0]).addScaledVector(Yc, H[1] - tilt * 0.04 - c.ready * 0.06 + Math.sin(2 * TAU * u0 + 0.6) * 0.006 * mv)
-        .addScaledVector(fc, H[2] - c.kick * 0.02).addScaledVector(Zg, -bt.z).addScaledVector(Yg, -bt.y);
+      // Lowered or put aside, its butt keeps a place on the chest and it swings about that. On the aim it is laid so that
+      // its sights are at the eye: a long weapon with its butt drawn back into the shoulder, a pistol held out before it.
+      const H = gd.hold.butt, bt = gd.butt, gunO = c.gunO.copy(chestO).addScaledVector(rc, H[0]).addScaledVector(Yc, H[1] - tilt * 0.04 - c.ready * 0.06 + Math.sin(2 * TAU * u0 + 0.6) * 0.01 * swing)
+        .addScaledVector(fc, H[2]).addScaledVector(Zg, -bt.z).addScaledVector(Yg, -bt.y);
+      if (up > 0.001) {
+        const at = v.low.copy(eye).addScaledVector(Yg, -gd.hold.sight);
+        if (long) { const pk = v.tmp.copy(chestO).addScaledVector(rc, 0.13).addScaledVector(Yc, 0.17).addScaledVector(fc, 0.1).sub(eye); at.addScaledVector(Zg, pk.dot(Zg) - bt.z); }
+        else at.addScaledVector(Zg, -0.5);
+        gunO.lerp(at, up);
+      }
+      gunO.addScaledVector(Zg, c.kick * 0.02);
       const gs = (q, out) => out.copy(gunO).addScaledVector(Xg, q.x).addScaledVector(Yg, q.y).addScaledVector(Zg, q.z);
       const gv = (q, out) => out.set(0, 0, 0).addScaledVector(Xg, q.x).addScaledVector(Yg, q.y).addScaledVector(Zg, q.z);
       const hold = 1 - c.act;
       // ---- arms: wrists where the hands sit on the weapon, elbows down and out
       for (let k = 0; k < 2; k++) {
         const sx = k ? 1 : -1, A = k ? B.armR : B.armL, hp = k ? gd.right : gd.left;
-        const S = v.S.copy(chestO).addScaledVector(rc, sx * 0.205).addScaledVector(Yc, 0.2).addScaledVector(fc, k || !long ? 0 : 0.03), W = gs(hp.pos, v.W);
+        const S = v.S.copy(chestO).addScaledVector(rc, sx * 0.205).addScaledVector(Yc, 0.2 + (k ? 0.02 * cheek : 0)).addScaledVector(fc, (long ? (k ? 0.02 : 0.035) : 0.03) * up), W = gs(hp.pos, v.W);      // the shoulders are rolled round the weapon
         if (!k && rl >= 0) { const tm = track([[0.06, 0], [0.2, 1], [0.7, 1], [0.86, 0]], rl), dip = track([[0.26, 0], [0.4, 1], [0.5, 1], [0.64, 0]], rl); W.lerp(gs(gd.mag.pos, v.tmp), tm).addScaledVector(UP, -0.24 * dip).addScaledVector(rc, -0.08 * dip); }
         // Hands that are not on the weapon are down at the charge.
         if (hold < 0.999) W.lerp(v.rest.set(x, y + 0.2, z).addScaledVector(f, 0.42).addScaledVector(r, sx * 0.09), 1 - hold);
@@ -269,7 +290,7 @@
         const sx = k ? 1 : -1, T = k ? B.thighR : B.thighL, F = c.feet[k], fyaw = F.cyaw;
         const ff = v.ff.set(-Math.sin(fyaw), 0, -Math.cos(fyaw)), fr = v.fr.set(Math.cos(fyaw), 0, -Math.sin(fyaw));
         const ankle = v.ankle.set(F.cx, y + F.ch, F.cz), hip = v.hip.copy(P).addScaledVector(Xp, sx * 0.095).addScaledVector(Yp, -0.02), K = v.K;
-        const pole = v.pole.copy(f).addScaledVector(r, sx * lerp(0.26 - 0.18 * cr, 0.06, mv)).addScaledVector(UP, 0.15);      // knees a little out standing, straight ahead in a stride
+        const pole = v.pole.copy(f).addScaledVector(r, sx * lerp(0.22 - 0.14 * cr, 0.02 + 0.2 * sidey, mv)).addScaledVector(UP, 0.15);      // knees a little out standing, straight ahead in a stride
         ik2(hip, ankle, L_THIGH, L_SHIN, pole, K);
         const X = v.X, Y = v.Y, Z = v.Z, d = v.d;
         limbFrame(d.subVectors(K, hip).normalize(), back, X, Y, Z); setBone(bn[T], hip, X, Y, Z);
@@ -305,10 +326,10 @@
       const apart = [[HNL, HIPL, 0.14], [HNL, HIPR, 0.14], [HNR, HIPL, 0.14], [HNR, HIPR, 0.14], [HNL, SPN, 0.17], [HNR, SPN, 0.17], [HNL, SHR, 0.2], [HNR, SHL, 0.2], [ELL, SPN, 0.17], [ELR, SPN, 0.17],
         [ELL, HIPL, 0.13], [ELR, HIPR, 0.13], [KNL, KNR, 0.17], [FTL, FTR, 0.15], [KNL, FTR, 0.14], [KNR, FTL, 0.14], [HNL, HEAD, 0.17], [HNR, HEAD, 0.17], [KNL, SHL, 0.3], [KNR, SHR, 0.3],
         [KNL, HEAD, 0.32], [KNR, HEAD, 0.32], [SHL, HNL, 0.16], [SHR, HNR, 0.16], [HIPL, FTL, 0.3], [HIPR, FTR, 0.3], [HNL, HNR, 0.09], [TOL, TOR, 0.08], [FTL, HIPR, 0.2], [FTR, HIPL, 0.2]];
-      const a = V3(), b = V3(), n = V3(), nf = V3(), q = V3(), m = V3();
+      const a = V3(), b = V3(), n = V3(), nf = V3(), q = V3(), m = V3(), TIP = [FTL, FTR, HNL, HNR, KNL, KNR, ELL, ELR];
       const get = (P, i, out) => out.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
       const add = (P, i, d, k) => { P[i * 3] += d.x * k; P[i * 3 + 1] += d.y * k; P[i * 3 + 2] += d.z * k; };
-      const make = () => ({ on: false, sleep: false, quiet: 0, calm: 1, acc: 0, gunL: 0.5, P: new Float32Array(N * 3), Q: new Float32Array(N * 3) });
+      const make = () => ({ on: false, sleep: false, propped: false, quiet: 0, still: 0, calm: 1, acc: 0, t: 0, gunL: 0.5, tipX: 1, tipZ: 0, P: new Float32Array(N * 3), Q: new Float32Array(N * 3), gy: new Float32Array(N) });
 
       // The body is hit: take its points from the skeleton as it stands, and give them their first speeds.
       function start(c, e) {
@@ -320,24 +341,38 @@
         put(KNL, bn[B.shinL].matrixWorld, 0, 0, 0); put(FTL, bn[B.footL].matrixWorld, 0, 0, 0); put(TOL, bn[B.footL].matrixWorld, 0, -0.07, -0.18);
         put(KNR, bn[B.shinR].matrixWorld, 0, 0, 0); put(FTR, bn[B.footR].matrixWorld, 0, 0, 0); put(TOR, bn[B.footR].matrixWorld, 0, -0.07, -0.18);
         const gd = c.guns[e.cur]; put(GA, c.gun.matrix, 0, 0, gd.butt.z); put(GZ, c.gun.matrix, 0, 0, gd.muzzle[2]); R.gunL = gd.butt.z - gd.muzzle[2];
-        // which way it is thrown: away from whoever fired, or from the charge
-        const hit = c.hit || {}, k = hit.by >= 0 ? ents[hit.by] : null, bomb = !k && G.bomb && G.bomb.st !== "carried" && hit.by !== undefined;
-        let dx = -c.f.x, dz = -c.f.z, J = 2.2, up = 0.5;
-        if (k) { dx = e.x - k.x; dz = e.z - k.z; J = hit.w === "longbow" ? 4.6 : hit.w === "hammer" ? 3 : 2.2; }
+        // Which way it is thrown: away from whoever fired, or from the charge. A shot knocks the chest or the head back
+        // hard and the hips hardly at all, so the trunk goes over; the legs give way at once, one before the other; the
+        // arms go with their shoulders and drop; and the weapon leaves the hands, turning. No two go down alike.
+        const hit = c.hit || {}, k = hit.by >= 0 ? ents[hit.by] : null, bomb = !k && G.bomb && G.bomb.st !== "carried" && hit.by !== undefined, rnd = Math.random;
+        let dx = -c.f.x, dz = -c.f.z, J = 3, up = 0.2;
+        if (k) { dx = e.x - k.x; dz = e.z - k.z; J = hit.w === "longbow" ? 5 : hit.w === "hammer" ? 3.8 : hit.w === "kestrel" || hit.w === "halberd" ? 3.2 : 2.6; }
         else if (bomb) { dx = e.x - G.bomb.x; dz = e.z - G.bomb.z; }
         else if (hit.from) { dx = e.x - hit.from[0]; dz = e.z - hit.from[1]; }                         // (look-dev: a shot from a given place)
         const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
         if (bomb) { J = 9 / (1 + dl * 0.45); up = J * 0.6; }                                              // the nearer the charge, the further it is thrown
-        const side = Math.random() < 0.5 ? -1 : 1, sw = 0.35 + Math.random() * 0.5;                  // it turns as it goes, one way or the other
-        const share = hit.hs ? [0.3, 0.3, 0.4, 0.7, 0.7, 1.7] : [0.45, 0.45, 1, 0.95, 0.95, 0.5];
+        else { const ja = (rnd() - 0.5) * 0.7, cs = Math.cos(ja), sn = Math.sin(ja), tx = dx * cs - dz * sn; dz = dx * sn + dz * cs; dx = tx; J *= 0.85 + rnd() * 0.35; }
+        const side = rnd() < 0.5 ? -1 : 1, sw = 0.3 + rnd() * 0.6, gs = rnd() < 0.5 ? -1 : 1;           // it turns as it goes, one way or the other
+        const share = hit.hs ? [0.2, 0.2, 0.45, 0.75, 0.75, 1.9] : [0.4, 0.4, 1.05, 1, 1, 0.7];
+        const drop = bomb ? 0 : 0.9 + rnd() * 0.7, buckle = [0.4 + rnd() * 1.4, 0.4 + rnd() * 1.4], fx = c.f.x, fz = c.f.z;
+        const turn = (i) => i === SHL || i === ELL || i === HNL ? 1 + side * sw : i === SHR || i === ELR || i === HNR ? 1 - side * sw : 1;
+        // (the skeleton as it stood may sit a little outside what the joints allow: it is eased in before anything moves,
+        // so that the correction is not taken for a kick)
+        Q.set(P); R.calm = 1; R.gunL = gd.butt.z - gd.muzzle[2]; solve(R); solve(R); Q.set(P);
         for (let i = 0; i < N; i++) {
           let vx = c.vx, vy = 0, vz = c.vz;
-          if (i < 6) { const s = share[i] * J * (bomb ? 1 : i === SHL ? 1 + side * sw : i === SHR ? 1 - side * sw : 1); vx += dx * s; vz += dz * s; vy += up * share[i]; }
-          else if (bomb) { vx += dx * J * 0.8; vz += dz * J * 0.8; vy += up * 0.8; }
-          if (i >= GA) { vx += dx * 0.6 + (Math.random() - 0.5); vz += dz * 0.6 + (Math.random() - 0.5); vy += 0.6; }
+          if (bomb) { const s = i < 6 ? share[i] : 0.8; vx += dx * J * s; vz += dz * J * s; vy += up * s; }
+          else if (i < 6) { const s = share[i] * J * turn(i); vx += dx * s; vz += dz * s; vy += up * share[i] - drop * (i < 2 ? 1 : i === SPN ? 0.7 : 0.4); }
+          else if (i >= ELL && i <= HNR) { const s = share[i < ELR ? SHL : SHR] * J * 0.75 * turn(i), hand = i === HNL || i === HNR ? 1 : 0.5; vx += dx * s + (rnd() - 0.5) * 1.4 * hand; vz += dz * s + (rnd() - 0.5) * 1.4 * hand; vy -= (0.5 + rnd() * 1.3) * hand + drop * 0.4; }
+          else if (i === KNL || i === KNR) { const b = buckle[i === KNL ? 0 : 1]; vx += fx * b + dx * J * 0.25; vz += fz * b + dz * J * 0.25; vy -= drop * 0.5; }
+          if (i >= GA) {                                                   // the weapon: tossed aside and set spinning
+            const end = i === GA ? 1 : -1, sp = (1 + rnd() * 1.6) * Math.min(1, R.gunL / 0.7);
+            vx = c.vx + dx * J * 0.3 - dz * gs * (0.8 + rnd()) - dz * end * sp; vz = c.vz + dz * J * 0.3 + dx * gs * (0.8 + rnd()) + dx * end * sp; vy = 0.2 + rnd() * 0.8 - end * (rnd() * 1.6) * Math.min(1, R.gunL / 0.7);
+          }
           Q[i * 3] = P[i * 3] - vx * H; Q[i * 3 + 1] = P[i * 3 + 1] - vy * H; Q[i * 3 + 2] = P[i * 3 + 2] - vz * H;
         }
-        R.on = true; R.sleep = false; R.quiet = 0; R.calm = 1; R.acc = 0;
+        const ta = rnd() * TAU; R.tipX = Math.cos(ta); R.tipZ = Math.sin(ta); R.gy.fill(-99);
+        R.on = true; R.sleep = false; R.propped = false; R.quiet = 0; R.still = 0; R.calm = 1; R.acc = 0; R.t = 0;
       }
       // Keep two points between two distances, sharing the correction by their weights.
       function hold(P, i, j, lo, hi) {
@@ -357,15 +392,20 @@
         const F = far / (inv[iC] + inv[iB]), G = F * lc / la;
         add(P, iC, tC, F * inv[iC]); add(P, iB, tC, -F * inv[iB]); add(P, iA, tA, -G * inv[iA]); add(P, iB, tA, G * inv[iB]);
       }
-      // Ground and walls for one point. What touches the ground is held by it, and nothing rebounds.
-      function touch(P, Q, i) {
-        const o = i * 3, r = rad[i]; let px = P[o], py = P[o + 1], pz = P[o + 2];
-        const gy = floorAt(px, pz, py - r - STEP_H + 0.1, 0.02).y;
+      // Ground and walls for one point. What touches the ground is held by it, and nothing rebounds. Along the ground
+      // it slides against friction (reckoned once a step, on the last pass): slowed by a fixed amount, and a point that is
+      // barely moving sticks where it is. A foot under a knee that is still propped in the air is not held at all.
+      function touch(R, i, last) {
+        const P = R.P, Q = R.Q, o = i * 3, r = rad[i]; let px = P[o], py = P[o + 1], pz = P[o + 2];
+        const gy = floorAt(px, pz, py - r - STEP_H + 0.1, 0.02).y; R.gy[i] = gy;
         if (py < gy + r) {
           P[o + 1] = Q[o + 1] = py = gy + r;
-          // on the ground a point that is barely moving sticks where it is; a faster one is dragged at
-          const sx = px - Q[o], sz = pz - Q[o + 2];
-          if (sx * sx + sz * sz < 2.6e-6) { P[o] = px = Q[o]; P[o + 2] = pz = Q[o + 2]; } else { Q[o] += sx * 0.3; Q[o + 2] += sz * 0.3; }
+          if (last) {
+            const sx = px - Q[o], sz = pz - Q[o + 2], sl = Math.hypot(sx, sz), kn = i === FTL || i === TOL ? KNL : i === FTR || i === TOR ? KNR : -1;
+            if (kn >= 0 && R.calm < 0.006 && P[kn * 3 + 1] - R.gy[kn] > 0.3) { /* slides freely */ }
+            else if (sl < 0.0016) { P[o] = px = Q[o]; P[o + 2] = pz = Q[o + 2]; }
+            else { const f = Math.min(1, 0.00075 / sl); Q[o] += sx * f; Q[o + 2] += sz * f; }
+          }
         }
         const list = cgrid(px - r, pz - r, px + r, pz + r);
         for (let k = 0; k < list.length; k++) {
@@ -376,11 +416,33 @@
         }
       }
       function sub(R) {
-        const P = R.P, Q = R.Q, keep = R.calm < 0.0025 ? 0.9 : 0.996;        // once it is nearly still, what movement is left is soaked up: no twitching on the ground
+        // Once it is nearly still, what movement is left along the ground or upwards is soaked up: no twitching. What is
+        // still falling falls freely, and nothing is soaked up while a limb is propped in the air.
+        const P = R.P, Q = R.Q, keep = R.calm < 0.0025 && !R.propped ? (R.still > 60 ? 0.7 : 0.9) : 0.9985;
+        R.t += H;
         for (let i = 0; i < N * 3; i += 3) {
-          const vx = (P[i] - Q[i]) * keep, vy = (P[i + 1] - Q[i + 1]) * keep - 9.81 * H * H, vz = (P[i + 2] - Q[i + 2]) * keep;
+          const dy = P[i + 1] - Q[i + 1], vx = (P[i] - Q[i]) * keep, vy = dy * (dy > 0 ? keep : 0.9985) - 9.81 * H * H, vz = (P[i + 2] - Q[i + 2]) * keep;
           Q[i] = P[i]; Q[i + 1] = P[i + 1]; Q[i + 2] = P[i + 2]; P[i] += vx; P[i + 1] += vy; P[i + 2] += vz;
         }
+        solve(R);
+        // Nothing stays balanced on end: a hand, a foot, a knee or an elbow left propped in the air once the body has
+        // gone quiet is tipped over, and the body is not left alone until it is down.
+        let propped = false;
+        if (R.calm < 0.006 && R.t < 5) for (let k = 0; k < 8; k++) {
+          const i = TIP[k], h = P[i * 3 + 1] - R.gy[i] - rad[i]; if (h < (i === KNL || i === KNR ? 0.3 : 0.2)) continue;
+          propped = true; P[i * 3] += R.tipX * 0.00008; P[i * 3 + 2] += R.tipZ * 0.00008;
+        }
+        R.propped = propped;
+        // nothing has moved more than a few millimetres a second for a third of a second: it is left as it lies
+        let moved = 0; for (let i = 0; i < N * 3; i++) moved = Math.max(moved, Math.abs(P[i] - Q[i]));
+        R.calm = moved; if (moved < 0.00035 && !propped) { if (++R.quiet > 40) R.sleep = true; } else R.quiet = 0;
+        // (and one that has done no more than shift a millimetre at a time for a second and a half is left too)
+        if (moved < 0.0025 && !propped) { if (++R.still > 180) R.sleep = true; } else R.still = 0;
+        if (R.t > 4.5) R.sleep = true;
+      }
+      // The joints, the limits and the ground, several times over.
+      function solve(R) {
+        const P = R.P, Q = R.Q;
         for (let it = 0; it < 6; it++) {
           for (let k = 0; k < rods.length; k++) { const c = rods[k]; hold(P, c[0], c[1], c[2], c[3]); }
           hold(P, GA, GZ, R.gunL, R.gunL);
@@ -400,11 +462,8 @@
           for (let s = 0; s < 2; s++) { const sh = s ? SHR : SHL; get(P, sh, a); get(P, SPN, q); const arch = a.sub(q).dot(n); if (arch > 0.09) hinge(P, s ? HIPR : HIPL, SPN, sh, nf, (arch - 0.09) * 0.6); }
           get(P, HIPL, a); get(P, HIPR, b); b.sub(a).normalize(); get(P, SHL, a); get(P, SHR, q); q.sub(a).normalize();
           const tw = b.dot(q); if (tw < 0.6) { const k = (0.6 - tw) * 0.06; add(P, SHR, b, k); add(P, SHL, b, -k); add(P, HIPR, q, k * 0.6); add(P, HIPL, q, -k * 0.6); }
-          if (it > 2) for (let i = 0; i < N; i++) touch(P, Q, i);
+          if (it > 2) for (let i = 0; i < N; i++) touch(R, i, it === 5);
         }
-        // nothing has moved more than a few millimetres a second for a third of a second: it is left as it lies
-        let moved = 0; for (let i = 0; i < N * 3; i++) moved = Math.max(moved, Math.abs(P[i] - Q[i]));
-        R.calm = moved; if (moved < 0.00035) { if (++R.quiet > 40) R.sleep = true; } else R.quiet = 0;
       }
       function step(c, dt) { const R = c.rag; if (R.sleep) return; R.acc = Math.min(R.acc + dt, 0.05); while (R.acc >= H) { R.acc -= H; sub(R); if (R.sleep) break; } }
       // The skeleton, read back off the points.
@@ -503,7 +562,7 @@
         const c = chars[e.slot];
         const tp = TEST && TEST.thirdPerson;
         // (Nobody sees their own body from inside it: not alive, and not in the moment after they fall.)
-        const show = stage ? e.slot !== 1 : G.started && (e.alive ? (e.slot !== camSlot || tp || !playing) : e.dieT < 3.2 && (e.slot !== camSlot || tp));
+        const show = stage ? e.slot !== 1 : G.started && (e.alive ? (e.slot !== camSlot || tp || !playing) : e.slot !== camSlot || tp);          // the fallen lie where they fell until the round is over
         c.mesh.visible = c.hands[0].obj.visible = c.hands[1].obj.visible = show; c.gun.visible = show && c.act < 0.5;
         // Your own shadow still falls, though your own body is never drawn.
         c.cast = show || (!stage && G.started && e.alive);
@@ -513,7 +572,5 @@
         const own = e.slot === mySlot || (isHost() && e.bot);
         const x = own ? lerp(e.px, e.x, alpha) : e.x, y = own ? lerp(e.py, e.y, alpha) : e.y, z = own ? lerp(e.pz, e.z, alpha) : e.z;
         poseChar(c, e, x, y, z, dt);
-        const fade = e.alive ? 1 : clamp01((3.2 - e.dieT) / 0.7);
-        c.mesh.material.uniforms.uFade.value = c.gun.material.uniforms.uFade.value = c.hands[0].mesh.material.uniforms.uFade.value = c.hands[1].mesh.material.uniforms.uFade.value = fade;
       }
     }
