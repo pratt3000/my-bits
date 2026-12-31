@@ -43,7 +43,7 @@
 .sf-hit.kill:before,.sf-hit.kill:after{background:#ff5a3c}.sf-hit.head:before,.sf-hit.head:after{background:#ffd23d}.sf-hit.kill{width:42px;height:42px;margin:-21px 0 0 -21px}.sf-hit.kill:before,.sf-hit.kill:after{left:19.5px;height:42px}
 .sf-hurt{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0}
 .sf-hurt i{position:absolute;left:-110px;top:-128px;width:220px;height:220px;border-radius:50%;border:6px solid transparent;border-top-color:#ff4a36;box-sizing:border-box;-webkit-mask:linear-gradient(90deg,transparent 22%,#000 40%,#000 60%,transparent 78%);mask:linear-gradient(90deg,transparent 22%,#000 40%,#000 60%,transparent 78%);filter:drop-shadow(0 0 5px rgba(255,50,30,.7))}
-.sf-vig{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(255,40,20,0) 45%,rgba(255,40,20,.5) 100%)}
+.sf-vig{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(150,14,6,0) 58%,rgba(150,14,6,.42) 84%,rgba(120,8,2,.78) 100%)}
 .sf-stat{position:absolute;right:calc(50% + 49px);bottom:calc(var(--eb) + 12px);display:flex;align-items:flex-end;gap:12px;padding:6px 9px 6px;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 12px rgba(0,0,0,.7);pointer-events:none;white-space:nowrap}
 .sf-stat .hp{font-size:40px;line-height:.86}.sf-stat .hp.low{color:#ff5a3c}
 .sf-stat .ar{font-size:24px;line-height:.9;opacity:.92}
