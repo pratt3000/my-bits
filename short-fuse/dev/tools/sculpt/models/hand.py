@@ -156,5 +156,6 @@ def model():
     sleeve = I(arm.warp(drape, 4.2), fbox(-232, -15, -70, 70, -70, 70))
     hem = I(rcone((0, -1, 14), (0, -1, 36), 32.2, 33.0).stretch(1.0, 0.88, 1.0), fbox(-35, -15, -70, 70, -70, 70))
     button = cyl("y", (26, 12), 4.2, 24, 30.5, ch=0.8, n=10)
-    M.part("sleeve", U(U(sleeve, hem, k=1.2), button), CLOTH, 900, group="hand", h=0.7, err=0.6, smooth=True, rules=[(POLY, button.grow(0.3), 0.4)])
-    return M.done(bones=bone_table(), crease=60, aoRadius=30)
+    # (the sleeve is a group of its own: other people's hands, seen from outside, are worn on their own sleeves)
+    M.part("sleeve", U(U(sleeve, hem, k=1.2), button), CLOTH, 900, group="sleeve", h=0.7, err=0.6, smooth=True, rules=[(POLY, button.grow(0.3), 0.4)], lod=False)
+    return M.done(bones=bone_table(), crease=60, aoRadius=30, lod=0.36)

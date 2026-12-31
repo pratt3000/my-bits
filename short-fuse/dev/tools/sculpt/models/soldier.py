@@ -100,13 +100,7 @@ def model():
     arm = U(U(upper, fore, k=16), cap, k=30).warp(lambda X, Y, Z: folds(2.0)(X, Y, Z) + crease(X, Y, Z) + wind(X, Y, Z), 10)
     cuff = I(rcone((AX, 908, 0), (AX, 882, 0), 43, 42), fbox(-80, 80, 880, 908, 100, 300))
     M.part("arm", U(arm, cuff, k=4), CLOTH, 700, half=True, h=1.5, err=1.1, smooth=True, ao="arm", aoSolo=True)
-    palm = box((AX - 19, 770, -43), (AX + 19, 888, 43), r=14, rnd=True)
-    fingers = rcone((AX - 17, 772, -36), (AX - 17, 772, 34), 23, 21)                                   # curled in towards the thigh
-    thumb = U(rcone((AX - 4, 848, -38), (AX - 18, 800, -55), 16, 13), sphere((AX - 18, 800, -55), 13.5), k=3)
-    knuckle = box((AX + 14, 792, -36), (AX + 24, 828, 36), r=5, rnd=True)
-    hand = U(U(palm, fingers, k=9), thumb, k=6)
-    hand = D(hand, fbox(-36.5, -35, 746, 800, AX - 44, AX - 8).rep("z", 23, 4), k=1.5)                   # the grooves between the fingers
-    M.part("hand", U(hand, knuckle, k=2), LEATHER, 330, half=True, h=1.0, err=0.8, smooth=True, ao="arm", aoSolo=True, rules=[(HARD, knuckle.grow(0.5), 0.8)])
+    # (no hands here: the gloved hands of the first-person view are worn on these sleeves, src/52-chars.js)
 
     # leg: loose trousers, gathered into the boot
     thigh = rcone((LX + 2, 930, 4), (LX, 505, -8), 94, 74)

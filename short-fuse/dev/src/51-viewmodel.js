@@ -114,10 +114,14 @@
     const AX_Y = V3(0, 1, 0), AX_Z = V3(0, 0, 1);
 
     // A gloved hand: the skinned sculpt and its bones. The hand bone is the root; the forearm hangs off the wrist.
-    function makeHand() {
+    // One gloved hand on its seventeen bones. In first person it comes with its sleeve and the first-person lens; on
+    // another person (other: true) it is a lighter copy without the sleeve, worn on the end of that person's own.
+    let handGeo = null;
+    function makeHand(other) {
       const info = sculptInfo("hand"), T = info.bones, bones = T.map(() => new THREE.Bone()), ax = T.map((b) => V3(b[5], b[6], b[7]).normalize());
       T.forEach((b, i) => { const p = b[1], q = p < 0 ? [0, 0, 0, 0, 0] : T[p]; bones[i].position.set((b[2] - q[2]) * 0.001, (b[3] - q[3]) * 0.001, (b[4] - q[4]) * 0.001); if (p >= 0) bones[p].add(bones[i]); });
-      const mesh = new THREE.SkinnedMesh(sculptGeo("hand.hand"), sculptMaterial({ vm: true })); mesh.frustumCulled = false;
+      const geo = other ? sculptGeo("hand.lod") : handGeo || (handGeo = joinGeos([sculptGeo("hand.hand"), sculptGeo("hand.sleeve")]));
+      const mesh = new THREE.SkinnedMesh(geo, sculptMaterial(other ? { fill: true } : { vm: true })); mesh.frustumCulled = false;
       mesh.add(bones[1]); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
       const obj = new THREE.Group(); obj.add(mesh);
       const swing = V3(T[15][2] - T[14][2], T[15][3] - T[14][3], T[15][4] - T[14][4]).cross(ax[14]).normalize(), q = new THREE.Quaternion(), qs = new THREE.Quaternion();

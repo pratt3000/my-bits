@@ -58,7 +58,9 @@
         for (let i = 2; i < P.length; i += 3) zb = Math.max(zb, P[i]);
         for (let i = 0; i < P.length; i += 3) if (P[i + 2] > zb - 0.012) { y0 = Math.min(y0, P[i + 1]); y1 = Math.max(y1, P[i + 1]); }
         const long = WEAPONS[id].slot === 0, H = TP_HOLD[id], left = hand(G.lh, true); left.pos.z += H.slide;
-        guns[id] = { geo, right: hand(G.rh, false), left, mag: hand(G.lhMag || G.lh, true), muzzle: info.muzzle.map((v) => v * 0.001), hold: H, long, butt: long ? V3(0, (y0 + y1) / 2, zb) : V3(0, G.rh.p[1] * 0.001, G.rh.p[2] * 0.001) };
+        const grip = (g) => ({ q: new THREE.Quaternion(g.q[0], g.q[1], g.q[2], g.q[3]), pose: g.pose });      // as the fingers were closed onto this weapon
+        guns[id] = { geo, right: hand(G.rh, false), left, mag: hand(G.lhMag || G.lh, true), muzzle: info.muzzle.map((v) => v * 0.001), hold: H, long, butt: long ? V3(0, (y0 + y1) / 2, zb) : V3(0, G.rh.p[1] * 0.001, G.rh.p[2] * 0.001),
+          gr: grip(G.rh), gl: grip(G.lh), gm: grip(G.lhMag || G.lh) };
       }
       for (const e of ents) {
         const bones = BIND.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; return b; });
@@ -67,8 +69,10 @@
         mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.visible = false; mesh.matrixAutoUpdate = false; scene.add(mesh);
         const gun = new THREE.Mesh(guns.pistol.geo, gmat.clone()); gun.frustumCulled = false; gun.matrixAutoUpdate = false; gun.visible = false; scene.add(gun);
         mesh.layers.enable(10 + e.slot); gun.layers.enable(10 + e.slot);
+        const hands = [makeHand(true), makeHand(true)];                         // left, right
+        for (const h of hands) { h.obj.matrixAutoUpdate = false; h.obj.visible = false; h.mesh.layers.enable(10 + e.slot); scene.add(h.obj); }
         const foot = () => ({ st: true, x: 0, z: 0, yaw: 0, t: 0, fx: 0, fz: 0, fyaw: 0, sx: 0, sz: 0, sh: 0.09, sth: 0, syaw: 0, tx: 0, tz: 0, tyaw: 0, cx: 0, cz: 0, ch: 0.09, cth: 0, cyaw: 0 });
-        chars.push({ mesh, bones, skeleton, gun, geos, guns, team: -1, cur: "", phase: e.slot * 1.7, lx: 0, lz: 0, vx: 0, vz: 0, air: 0, land: 0, kick: 0, flashT: 0, act: 0, ready: 0, lean: 0, moving: false, nudge: 0, rag: RAG.make(), hit: null,
+        chars.push({ mesh, bones, skeleton, gun, hands, geos, guns, team: -1, cur: "", phase: e.slot * 1.7, lx: 0, lz: 0, vx: 0, vz: 0, air: 0, land: 0, kick: 0, flashT: 0, act: 0, ready: 0, lean: 0, moving: false, nudge: 0, rag: RAG.make(), hit: null,
           feet: [foot(), foot()],
           f: V3(), r: V3(), a: V3(), P: V3(), gunO: V3(), Xg: V3(), Yg: V3(), Zg: V3(), muzzle: V3() });
       }
@@ -90,6 +94,22 @@
     function leanFrame(up, fwd, ang, Y, Z) { const c = Math.cos(ang), s2 = Math.sin(ang); Y.copy(up).multiplyScalar(c).addScaledVector(fwd, s2); Z.copy(fwd).multiplyScalar(-c).addScaledVector(up, s2); }
     const hermite = (v, m0, m1) => (v * v * v - 2 * v * v + v) * m0 + (-2 * v * v * v + 3 * v * v) + (v * v * v - v * v) * m1;
 
+    // A gloved hand set on the end of a forearm. Its own space is the first-person hand's (fingers along -z, palm down);
+    // a left hand is the same mesh turned inside out. basis: the three columns it is given; elbow: where its forearm leads.
+    const _hm = new THREE.Matrix4(), _hi = new THREE.Matrix4(), _hq = new THREE.Quaternion(), _hx = V3(), _hy = V3(), _hz = V3(), _he = V3(), _hp = new Float32Array(20), LOOSE = new Float32Array(20).fill(0.42, 0, 15);
+    function setHand(h, W, elbow, pose) {
+      h.obj.matrix.setPosition(W); h.obj.matrixWorldNeedsUpdate = true;
+      h.forearm(_he.copy(elbow).applyMatrix4(_hi.copy(h.obj.matrix).invert())); h.pose(pose);
+    }
+    // ... as it lies on a weapon: q is the grip's turn in the weapon's space (solved as a right hand; a left one is its mirror image)
+    function handOnGun(h, left, q, Xg, Yg, Zg) {
+      _hm.makeRotationFromQuaternion(q); const e = _hm.elements; if (left) { e[0] = -e[0]; e[4] = -e[4]; e[8] = -e[8]; }
+      const m = h.obj.matrix.elements;
+      for (let c = 0; c < 3; c++) { const x = e[c * 4], y = e[c * 4 + 1], z = e[c * 4 + 2]; m[c * 4] = Xg.x * x + Yg.x * y + Zg.x * z; m[c * 4 + 1] = Xg.y * x + Yg.y * y + Zg.y * z; m[c * 4 + 2] = Xg.z * x + Yg.z * y + Zg.z * z; m[c * 4 + 3] = 0; }
+      m[15] = 1;
+    }
+    // ... as it hangs on a forearm whose frame is X (to the body's right), Y (up the arm), Z (the arm's back)
+    function handOnArm(h, left, X, Y, Z) { if (left) h.obj.matrix.makeBasis(_hx.copy(Z), _hy.copy(X).multiplyScalar(-1), _hz.copy(Y)); else h.obj.matrix.makeBasis(Z, X, Y); }
     // working vectors for the posing, by name
     const pv = {}; for (const k of "fh rh md upP tf Xp Yp Zp Xs Ys Zs rc fc Yc Zc Xh Yh Zh spineO chestO headO rootO back S W E rest pole X Y Z d ff fr ankle hip K tmp".split(" ")) pv[k] = V3();
     // A foot tipped by th (toes down positive) about the ball of the foot, or about the heel when the toes are up:
@@ -233,9 +253,15 @@
         const X = v.X, Y = v.Y, Z = v.Z, d = v.d;
         limbFrame(d.subVectors(E, S).normalize(), Zg, X, Y, Z); setBone(bn[A], S, X, Y, Z);
         limbFrame(d.subVectors(W, E).normalize(), Zg, X, Y, Z); setBone(bn[A + 1], E, X, Y, Z);
-        // The hand keeps the weapon's grip; let go, it simply follows the forearm.
-        if (hold > 0.5) { gv(hp.X, X); gv(hp.Y, Y); Z.crossVectors(X, Y).normalize(); X.crossVectors(Y, Z); }
         setBone(bn[A + 2], W, X, Y, Z);
+        // The gloved hand: on the weapon it lies exactly as its grip was solved (going to the magazine, it turns to that
+        // grip on the way); let go, it follows the forearm, half open.
+        const h = c.hands[k];
+        if (hold > 0.5) {
+          const g0 = k ? gd.gr : gd.gl, tm = !k && rl >= 0 ? track([[0.06, 0], [0.2, 1], [0.7, 1], [0.86, 0]], rl) : 0;
+          if (tm > 0) { handOnGun(h, !k, _hq.copy(g0.q).slerp(gd.gm.q, tm), Xg, Yg, Zg); for (let i = 0; i < 20; i++) _hp[i] = lerp(g0.pose[i], gd.gm.pose[i], tm) * (1 - Math.sin(tm * PI) * 0.3); setHand(h, W, E, _hp); }
+          else { handOnGun(h, !k, g0.q, Xg, Yg, Zg); setHand(h, W, E, g0.pose); }
+        } else { handOnArm(h, !k, X, Y, Z); setHand(h, W, E, LOOSE); }
       }
       // ---- legs: each from its hip to the ankle worked out above, knee forward
       const back = v.back;
@@ -400,7 +426,10 @@
           frame(A, J, alt); setBone(bn[b0], A, X, Y, Z); frame(J, E, alt); setBone(bn[b0 + 1], J, X, Y, Z);
           return E;
         };
-        setBone(bn[B.handL], limb(B.armL, SHL, ELL, HNL, Zc, Yc, 1), X, Y, Z); setBone(bn[B.handR], limb(B.armR, SHR, ELR, HNR, Zc, Yc, 1), X, Y, Z);
+        for (let s = 0; s < 2; s++) {
+          const W = limb(s ? B.armR : B.armL, s ? SHR : SHL, s ? ELR : ELL, s ? HNR : HNL, Zc, Yc, 1); setBone(bn[s ? B.handR : B.handL], W, X, Y, Z);
+          handOnArm(c.hands[s], !s, X, Y, Z); setHand(c.hands[s], W, get(P, s ? ELR : ELL, t[12]), LOOSE);
+        }
         for (let s = 0; s < 2; s++) {
           const F = limb(s ? B.thighR : B.thighL, s ? HIPR : HIPL, s ? KNR : KNL, s ? FTR : FTL, Zp, Yp, -1), toe = get(P, s ? TOR : TOL, t[12]);
           // the foot: along the line to its toes, its sole square to the shin as far as that allows
@@ -455,9 +484,9 @@
           cam.position.copy(at).addScaledVector(SUN_DIR, 3); cam.up.set(0, 1, 0); cam.lookAt(at); cam.updateMatrixWorld(); cam.layers.set(10 + i);
           U.uShM.value[i].multiplyMatrices(bias, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
           const x = (i & 1) * N, y = (i >> 1) * N; rt.viewport.set(x, y, N, N); rt.scissor.set(x, y, N, N);
-          const mv = c.mesh.visible, gv = c.gun.visible; c.mesh.visible = true; c.gun.visible = c.act < 0.5;
+          const mv = c.mesh.visible, gv = c.gun.visible; c.mesh.visible = c.hands[0].obj.visible = c.hands[1].obj.visible = true; c.gun.visible = c.act < 0.5;
           renderer.setRenderTarget(rt); renderer.setClearColor(white, 1); renderer.clear(); renderer.render(scene, cam);
-          c.mesh.visible = mv; c.gun.visible = gv;
+          c.mesh.visible = c.hands[0].obj.visible = c.hands[1].obj.visible = mv; c.gun.visible = gv;
           on.setComponent(i, 1); any = 1;
           // Feet: the two foot bones, a little below the ankle. A body on the ground has no feet to stand on.
           if (e.alive) for (let k = 0; k < 2; k++) { const fm = c.bones[k ? BONE.footR : BONE.footL].matrixWorld.elements; feet[i * 2 + k].set(fm[12], fm[13] - 0.05, fm[14], 0.85); }
@@ -475,16 +504,16 @@
         const tp = TEST && TEST.thirdPerson;
         // (Nobody sees their own body from inside it: not alive, and not in the moment after they fall.)
         const show = stage ? e.slot !== 1 : G.started && (e.alive ? (e.slot !== camSlot || tp || !playing) : e.dieT < 3.2 && (e.slot !== camSlot || tp));
-        c.mesh.visible = show; c.gun.visible = show && c.act < 0.5;
+        c.mesh.visible = c.hands[0].obj.visible = c.hands[1].obj.visible = show; c.gun.visible = show && c.act < 0.5;
         // Your own shadow still falls, though your own body is never drawn.
         c.cast = show || (!stage && G.started && e.alive);
         if (!c.cast) continue;
-        if (c.team !== e.team) { c.team = e.team; c.mesh.geometry = c.geos[e.team]; const T = TEAM_TINT[e.team][e.slot >> 1 & 1]; for (const m of [c.mesh.material, c.gun.material]) T.forEach((q, i) => m.uniforms.uTint.value[i].set(q[0], q[1], q[2])); }
+        if (c.team !== e.team) { c.team = e.team; c.mesh.geometry = c.geos[e.team]; const T = TEAM_TINT[e.team][e.slot >> 1 & 1]; for (const m of [c.mesh.material, c.gun.material, c.hands[0].mesh.material, c.hands[1].mesh.material]) T.forEach((q, i) => m.uniforms.uTint.value[i].set(q[0], q[1], q[2])); }
         if (c.cur !== e.cur) { c.cur = e.cur; c.gun.geometry = c.guns[e.cur].geo; }
         const own = e.slot === mySlot || (isHost() && e.bot);
         const x = own ? lerp(e.px, e.x, alpha) : e.x, y = own ? lerp(e.py, e.y, alpha) : e.y, z = own ? lerp(e.pz, e.z, alpha) : e.z;
         poseChar(c, e, x, y, z, dt);
         const fade = e.alive ? 1 : clamp01((3.2 - e.dieT) / 0.7);
-        c.mesh.material.uniforms.uFade.value = fade; c.gun.material.uniforms.uFade.value = fade;
+        c.mesh.material.uniforms.uFade.value = c.gun.material.uniforms.uFade.value = c.hands[0].mesh.material.uniforms.uFade.value = c.hands[1].mesh.material.uniforms.uFade.value = fade;
       }
     }

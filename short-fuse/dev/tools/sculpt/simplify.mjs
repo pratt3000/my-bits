@@ -113,8 +113,8 @@ function finish(p, budget, errCap) {
 const LOD = man.info.lod || 0;          // a second, much lighter copy of the whole model (group "lod"), for when it is seen from across a street
 for (const p of parts) {
   p.out = finish(p, p.budget, (p.meta.err || 0.4) * ERRK);
-  if (LOD) p.lod = finish(p, Math.round(p.budget * LOD / 3) * 3, (p.meta.err || 0.4) * 5);
-  console.log(`${p.name.padEnd(12)} ${String(p.from).padStart(8)} -> ${String(p.idx.length / 3).padStart(6)} -> ${String(p.out.tm.length).padStart(6)} tris  ${String(p.out.pos.length / 3).padStart(6)} points  err ${p.out.err.toFixed(3)} mm${p.half ? "  (half)" : ""}${LOD ? "   lod " + p.lod.tm.length : ""}`);
+  if (LOD && p.meta.lod !== false) p.lod = finish(p, Math.round(p.budget * LOD / 3) * 3, (p.meta.err || 0.4) * 5);
+  console.log(`${p.name.padEnd(12)} ${String(p.from).padStart(8)} -> ${String(p.idx.length / 3).padStart(6)} -> ${String(p.out.tm.length).padStart(6)} tris  ${String(p.out.pos.length / 3).padStart(6)} points  err ${p.out.err.toFixed(3)} mm${p.half ? "  (half)" : ""}${p.lod ? "   lod " + p.lod.tm.length : ""}`);
 }
 
 // ---- gather into groups ----
