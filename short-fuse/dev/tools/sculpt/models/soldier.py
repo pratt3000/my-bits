@@ -155,8 +155,9 @@ def model():
     pouches = U(pouch(38), pouch(112).rot("y", -24, (0, 0, 0)))
     straps = band(torso0, (82, 1300, -300), (128, 1600, 300), 3, 10)
     M.part("rig", U(rigband, pouches, straps), WEB, 1100, group="raider", half=True, h=1.3, err=0.8, ao="r", aoFrom=["core", "r"])
-    sash = band(torso0, (-300, 1014, -300), (300, 1096, 300), 4, 18).warp(folds(1.3), 3)
-    M.part("sash", sash, ACCENT, 420, group="raider", half=True, h=1.5, err=1.1, smooth=True, ao="r", aoFrom=["core", "r"])
+    # the sash: three turns of cloth wound flat round the waist, each lapping the last
+    sash = U(band(torso0, (-300, 1014, -300), (300, 1050, 300), 1, 9), band(torso0, (-300, 1040, -300), (300, 1076, 300), 1, 11), band(torso0, (-300, 1066, -300), (300, 1098, 300), 1, 8)).warp(folds(1.2), 3)
+    M.part("sash", sash, ACCENT, 560, group="raider", half=True, h=1.5, err=1.1, smooth=True, ao="r", aoFrom=["core", "r"])
     tail = box((-200, 850, -26), (-178, 1050, 30), r=10, rnd=True).warp(folds(2.4), 4)                   # the sash's end, hanging at the left hip
     satchel = U(box((160, 850, -40), (222, 990, 70), r=16, rnd=True), box((156, 950, -46), (226, 1000, 76), r=14, rnd=True))
     M.part("sashtail", tail, ACCENT, 120, group="raider", h=1.5, err=1.1, smooth=True, ao="r", aoFrom=["core", "r"])

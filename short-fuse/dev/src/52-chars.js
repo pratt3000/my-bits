@@ -282,7 +282,7 @@
       const a = V3(), b = V3(), n = V3(), nf = V3(), q = V3(), m = V3();
       const get = (P, i, out) => out.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
       const add = (P, i, d, k) => { P[i * 3] += d.x * k; P[i * 3 + 1] += d.y * k; P[i * 3 + 2] += d.z * k; };
-      const make = () => ({ on: false, sleep: false, quiet: 0, acc: 0, gunL: 0.5, P: new Float32Array(N * 3), Q: new Float32Array(N * 3) });
+      const make = () => ({ on: false, sleep: false, quiet: 0, calm: 1, acc: 0, gunL: 0.5, P: new Float32Array(N * 3), Q: new Float32Array(N * 3) });
 
       // The body is hit: take its points from the skeleton as it stands, and give them their first speeds.
       function start(c, e) {
@@ -311,7 +311,7 @@
           if (i >= GA) { vx += dx * 0.6 + (Math.random() - 0.5); vz += dz * 0.6 + (Math.random() - 0.5); vy += 0.6; }
           Q[i * 3] = P[i * 3] - vx * H; Q[i * 3 + 1] = P[i * 3 + 1] - vy * H; Q[i * 3 + 2] = P[i * 3 + 2] - vz * H;
         }
-        R.on = true; R.sleep = false; R.quiet = 0; R.acc = 0;
+        R.on = true; R.sleep = false; R.quiet = 0; R.calm = 1; R.acc = 0;
       }
       // Keep two points between two distances, sharing the correction by their weights.
       function hold(P, i, j, lo, hi) {
@@ -335,7 +335,12 @@
       function touch(P, Q, i) {
         const o = i * 3, r = rad[i]; let px = P[o], py = P[o + 1], pz = P[o + 2];
         const gy = floorAt(px, pz, py - r - STEP_H + 0.1, 0.02).y;
-        if (py < gy + r) { P[o + 1] = Q[o + 1] = py = gy + r; Q[o] += (px - Q[o]) * 0.3; Q[o + 2] += (pz - Q[o + 2]) * 0.3; }
+        if (py < gy + r) {
+          P[o + 1] = Q[o + 1] = py = gy + r;
+          // on the ground a point that is barely moving sticks where it is; a faster one is dragged at
+          const sx = px - Q[o], sz = pz - Q[o + 2];
+          if (sx * sx + sz * sz < 2.6e-6) { P[o] = px = Q[o]; P[o + 2] = pz = Q[o + 2]; } else { Q[o] += sx * 0.3; Q[o + 2] += sz * 0.3; }
+        }
         const list = cgrid(px - r, pz - r, px + r, pz + r);
         for (let k = 0; k < list.length; k++) {
           const w = list[k]; if (w.y1 < py - r + 0.1 || w.y0 > py + r || px + r <= w.x0 || px - r >= w.x1 || pz + r <= w.z0 || pz - r >= w.z1) continue;
@@ -345,10 +350,10 @@
         }
       }
       function sub(R) {
-        const P = R.P, Q = R.Q; let moved = 0;
+        const P = R.P, Q = R.Q, keep = R.calm < 0.0025 ? 0.9 : 0.996;        // once it is nearly still, what movement is left is soaked up: no twitching on the ground
         for (let i = 0; i < N * 3; i += 3) {
-          const vx = (P[i] - Q[i]) * 0.996, vy = (P[i + 1] - Q[i + 1]) * 0.996 - 9.81 * H * H, vz = (P[i + 2] - Q[i + 2]) * 0.996;
-          Q[i] = P[i]; Q[i + 1] = P[i + 1]; Q[i + 2] = P[i + 2]; P[i] += vx; P[i + 1] += vy; P[i + 2] += vz; moved = Math.max(moved, vx * vx + vy * vy + vz * vz);
+          const vx = (P[i] - Q[i]) * keep, vy = (P[i + 1] - Q[i + 1]) * keep - 9.81 * H * H, vz = (P[i + 2] - Q[i + 2]) * keep;
+          Q[i] = P[i]; Q[i + 1] = P[i + 1]; Q[i + 2] = P[i + 2]; P[i] += vx; P[i + 1] += vy; P[i + 2] += vz;
         }
         for (let it = 0; it < 6; it++) {
           for (let k = 0; k < rods.length; k++) { const c = rods[k]; hold(P, c[0], c[1], c[2], c[3]); }
@@ -371,7 +376,9 @@
           const tw = b.dot(q); if (tw < 0.6) { const k = (0.6 - tw) * 0.06; add(P, SHR, b, k); add(P, SHL, b, -k); add(P, HIPR, q, k * 0.6); add(P, HIPL, q, -k * 0.6); }
           if (it > 2) for (let i = 0; i < N; i++) touch(P, Q, i);
         }
-        if (moved < 4e-7) { if (++R.quiet > 40) R.sleep = true; } else R.quiet = 0;
+        // nothing has moved more than a few millimetres a second for a third of a second: it is left as it lies
+        let moved = 0; for (let i = 0; i < N * 3; i++) moved = Math.max(moved, Math.abs(P[i] - Q[i]));
+        R.calm = moved; if (moved < 0.00035) { if (++R.quiet > 40) R.sleep = true; } else R.quiet = 0;
       }
       function step(c, dt) { const R = c.rag; if (R.sleep) return; R.acc = Math.min(R.acc + dt, 0.05); while (R.acc >= H) { R.acc -= H; sub(R); if (R.sleep) break; } }
       // The skeleton, read back off the points.
