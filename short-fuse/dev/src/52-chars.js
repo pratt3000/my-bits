@@ -516,9 +516,10 @@
     // The title is a staged moment: a Raider crouched at a corner of Long, two Wardens coming down it under the cloth.
     function stageTitle() {
       const set = (e, x, z, yaw, team, gun, crouch) => { e.x = e.px = x; e.z = e.pz = z; e.y = e.py = 0; e.yaw = yaw; e.pitch = 0.02; e.alive = true; e.crouchAmt = crouch; e.cur = gun; e.team = team; e.reloadT = 0; e.planting = -1; e.defusing = -1; e.dieT = 0; e.ground = true; e.recY = 0; };
-      set(ents[0], 22.75, 5.9, 0.14, TEAM_R, "kestrel", 1);
-      set(ents[2], 20.3, -9.5, PI - 0.08, TEAM_W, "halberd", 0);
-      set(ents[3], 23.3, -13, PI + 0.18, TEAM_W, "halberd", 1);
+      // (a Raider near, in the sun, turned three-quarters to the eye; a Warden across the street from him; another far up it)
+      set(ents[0], 20.75, 4.5, PI - 0.62, TEAM_R, "kestrel", 0);
+      set(ents[2], 23.05, 3.2, PI + 0.5, TEAM_W, "halberd", 1);
+      set(ents[3], 21.4, -11, PI + 0.1, TEAM_W, "longbow", 0);
     }
     /* The people's own sun shadows. Each of the four gets a square of one small depth map, drawn from the sun's
      * side around where they stand, and the world reads it back (peopleSun in 32-materials.js). Under each

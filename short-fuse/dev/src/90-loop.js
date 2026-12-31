@@ -118,10 +118,10 @@
     let frameDt = 1 / 60;
     function placeCamera(alpha, dt) {
       if (!G.started || !playing) {
-        // The title: a few slow steps up Long behind a Raider at the corner, Wardens ahead under the drying cloth.
+        // The title: a few slow steps up Long, a Raider and a Warden near at hand in the light, another far up the street under the drying cloth.
         menuT += dt;
         const k = 0.5 - 0.5 * Math.cos(menuT * 0.09);
-        camera.position.set(21.75 + Math.sin(menuT * 0.19) * 0.25, 1.5 + Math.sin(menuT * 0.31) * 0.03, lerp(9.6, 8.2, k));
+        camera.position.set(21.75 + Math.sin(menuT * 0.19) * 0.25, 1.5 + Math.sin(menuT * 0.31) * 0.03, lerp(8.5, 7.5, k));
         camera.up.set(0, 1, 0); camera.lookAt(21.6 + Math.sin(menuT * 0.13) * 0.3, 2.25, -12);
         camera.fov = view.baseFov; camera.updateProjectionMatrix();
         return;

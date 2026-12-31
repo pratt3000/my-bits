@@ -4030,9 +4030,10 @@ void main(){
     // The title is a staged moment: a Raider crouched at a corner of Long, two Wardens coming down it under the cloth.
     function stageTitle() {
       const set = (e, x, z, yaw, team, gun, crouch) => { e.x = e.px = x; e.z = e.pz = z; e.y = e.py = 0; e.yaw = yaw; e.pitch = 0.02; e.alive = true; e.crouchAmt = crouch; e.cur = gun; e.team = team; e.reloadT = 0; e.planting = -1; e.defusing = -1; e.dieT = 0; e.ground = true; e.recY = 0; };
-      set(ents[0], 22.75, 5.9, 0.14, TEAM_R, "kestrel", 1);
-      set(ents[2], 20.3, -9.5, PI - 0.08, TEAM_W, "halberd", 0);
-      set(ents[3], 23.3, -13, PI + 0.18, TEAM_W, "halberd", 1);
+      // (a Raider near, in the sun, turned three-quarters to the eye; a Warden across the street from him; another far up it)
+      set(ents[0], 20.75, 4.5, PI - 0.62, TEAM_R, "kestrel", 0);
+      set(ents[2], 23.05, 3.2, PI + 0.5, TEAM_W, "halberd", 1);
+      set(ents[3], 21.4, -11, PI + 0.1, TEAM_W, "longbow", 0);
     }
     /* The people's own sun shadows. Each of the four gets a square of one small depth map, drawn from the sun's
      * side around where they stand, and the world reads it back (peopleSun in 32-materials.js). Under each
@@ -5631,10 +5632,11 @@ void main(){
 .sf-feed div{padding:3px 7px;background:rgba(12,14,16,.6);font-size:12px;white-space:nowrap;border-right:2px solid transparent}
 .sf-feed .r{color:#f2a03d}.sf-feed .w{color:#6aa3f0}.sf-feed .me{border-right-color:#f4efe4;background:rgba(40,30,20,.78)}
 .sf-feed em{font-style:normal;opacity:.85;margin:0 6px;color:#f4efe4;font-size:11px}.sf-feed em svg{vertical-align:-1px;margin-left:3px}
-.sf-msg{position:absolute;left:50%;top:31%;transform:translateX(-50%);width:86%;text-align:center;pointer-events:none;text-shadow:0 2px 10px rgba(0,0,0,.85);opacity:0;transition:opacity .25s}
+.sf-msg{position:absolute;left:0;right:0;top:29%;padding:12px 7% 11px;text-align:center;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.9);opacity:0;transition:opacity .25s;background:linear-gradient(90deg,rgba(10,11,12,0),rgba(10,11,12,.66) 16%,rgba(10,11,12,.66) 84%,rgba(10,11,12,0))}
 .sf-msg.on{opacity:1}
-.sf-msg b{display:block;font-size:40px;line-height:1}
-.sf-msg span{display:block;margin-top:6px;font-size:14px}
+.sf-msg b{display:block;font-size:40px;line-height:1;color:#f4efe4}
+.sf-msg b:after{content:"";display:block;width:56px;height:3px;margin:7px auto 0;background:var(--c,rgba(244,239,228,.6))}
+.sf-msg span{display:block;margin-top:7px;font-size:14px}
 .sf-role{position:absolute;left:calc(var(--sl) + 124px);right:calc(var(--sr) + 8px);top:calc(var(--st) + 46px);padding:5px 9px;background:rgba(12,14,16,.7);font-size:12px;line-height:1.3;text-align:center;pointer-events:none;opacity:0;transition:opacity .3s}
 .sf-role.on{opacity:1}
 .sf-role i{font-style:normal;font-weight:700}
@@ -5648,37 +5650,37 @@ void main(){
 .sf-hit:after{transform:rotate(-45deg)}
 .sf-hit.kill:before,.sf-hit.kill:after{background:#ff5a3c}.sf-hit.head:before,.sf-hit.head:after{background:#ffd23d}.sf-hit.kill{width:42px;height:42px;margin:-21px 0 0 -21px}.sf-hit.kill:before,.sf-hit.kill:after{left:19.5px;height:42px}
 .sf-hurt{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;opacity:0}
-.sf-hurt i{position:absolute;left:-62px;top:-158px;width:124px;height:20px;background:#ff3d2e;clip-path:polygon(0 100%,50% 0,100% 100%,50% 52%);filter:drop-shadow(0 0 4px rgba(0,0,0,.6))}
+.sf-hurt i{position:absolute;left:-110px;top:-128px;width:220px;height:220px;border-radius:50%;border:6px solid transparent;border-top-color:#ff4a36;box-sizing:border-box;-webkit-mask:linear-gradient(90deg,transparent 22%,#000 40%,#000 60%,transparent 78%);mask:linear-gradient(90deg,transparent 22%,#000 40%,#000 60%,transparent 78%);filter:drop-shadow(0 0 5px rgba(255,50,30,.7))}
 .sf-vig{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(255,40,20,0) 45%,rgba(255,40,20,.5) 100%)}
-.sf-stat{position:absolute;right:calc(50% + 49px);bottom:calc(var(--eb) + 12px);display:flex;align-items:flex-end;gap:12px;padding:6px 9px 6px;background:rgba(12,14,16,.5);border-radius:4px;text-shadow:0 1px 3px rgba(0,0,0,.85);pointer-events:none;white-space:nowrap}
+.sf-stat{position:absolute;right:calc(50% + 49px);bottom:calc(var(--eb) + 12px);display:flex;align-items:flex-end;gap:12px;padding:6px 9px 6px;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 12px rgba(0,0,0,.7);pointer-events:none;white-space:nowrap}
 .sf-stat .hp{font-size:40px;line-height:.86}.sf-stat .hp.low{color:#ff5a3c}
 .sf-stat .ar{font-size:24px;line-height:.9;opacity:.92}
 .sf-stat .lab,.sf-ammo .lab{display:block;font-family:"SF Inter",sans-serif;font-size:10px;font-weight:700;letter-spacing:.12em;opacity:.85;margin-bottom:4px}
 .sf-stat .bar{display:block;width:64px;height:3px;margin-top:5px;background:rgba(244,239,228,.22)}.sf-stat .bar i{display:block;height:100%;background:var(--team,#f4efe4);transform-origin:0 50%}
 .sf-stat .hp.low + .bar i{background:#ff5a3c}
-.sf-ammo{position:absolute;left:calc(50% + 49px);bottom:calc(var(--eb) + 12px);padding:6px 9px 6px;background:rgba(12,14,16,.5);border-radius:4px;text-align:left;text-shadow:0 1px 3px rgba(0,0,0,.85);pointer-events:auto;white-space:nowrap}
+.sf-ammo{position:absolute;left:calc(50% + 49px);bottom:calc(var(--eb) + 12px);padding:6px 9px 6px;text-align:left;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 12px rgba(0,0,0,.7);pointer-events:auto;white-space:nowrap}
 .sf-ammo .am{font-size:40px;line-height:.86}.sf-ammo .am small{font-size:18px;opacity:.72;font-family:inherit}
 .sf-ammo .am.low{color:#ff5a3c}
 .sf-money{position:absolute;left:calc(var(--sl) + 10px);top:calc(var(--st) + 136px);width:108px;text-align:center;font-size:22px;color:#c4ea96;text-shadow:0 1px 2px #000,0 0 8px rgba(0,0,0,.85)}
 .sf-wep{position:absolute;right:calc(var(--sr) + 12px);bottom:calc(var(--eb) + 232px);text-align:right;font-size:11px;letter-spacing:.12em;text-transform:uppercase;opacity:.9;text-shadow:0 1px 3px #000;pointer-events:none}
-.sf-btn{position:absolute;display:flex;align-items:center;justify-content:center;border:1.5px solid rgba(244,239,228,.7);background:rgba(14,16,18,.5);color:#f4efe4;border-radius:50%;font-size:11px;letter-spacing:.1em;pointer-events:auto}
+.sf-btn{position:absolute;display:flex;align-items:center;justify-content:center;border:1.5px solid rgba(244,239,228,.62);background:rgba(14,16,18,.16);text-shadow:0 1px 3px rgba(0,0,0,.9);color:#f4efe4;border-radius:50%;font-size:11px;letter-spacing:.1em;pointer-events:auto}
 .sf-btn.on{background:rgba(244,239,228,.3)}
-.sf-btn svg{width:50%;height:50%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.sf-fire{right:calc(var(--sr) + 18px);bottom:calc(var(--eb) + 84px);width:86px;height:86px;border-width:2.5px;border-color:#fff;background:rgba(214,66,44,.55);font-size:15px;letter-spacing:.08em}
+.sf-btn svg{width:50%;height:50%;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))}
+.sf-fire{right:calc(var(--sr) + 18px);bottom:calc(var(--eb) + 84px);width:86px;height:86px;border-width:2px;border-color:rgba(255,255,255,.92);background:rgba(214,66,44,.2);box-shadow:inset 0 0 0 4px rgba(214,66,44,.34);font-size:15px;letter-spacing:.08em}
 .sf-fire.on{background:rgba(240,96,60,.85)}
-.sf-jump{right:calc(var(--sr) + 38px);bottom:calc(var(--eb) + 204px);width:52px;height:52px}
-.sf-crouch{right:calc(var(--sr) + 127px);bottom:calc(var(--eb) + 88px);width:52px;height:52px}
-.sf-reload{right:calc(var(--sr) + 128px);bottom:calc(var(--eb) + 150px);width:52px;height:52px}
+.sf-jump{right:calc(var(--sr) + 40px);bottom:calc(var(--eb) + 202px);width:46px;height:46px}
+.sf-crouch{right:calc(var(--sr) + 127px);bottom:calc(var(--eb) + 90px);width:46px;height:46px}
+.sf-reload{right:calc(var(--sr) + 126px);bottom:calc(var(--eb) + 150px);width:46px;height:46px}
 .sf-swap{display:none}
-.sf-scope{right:calc(var(--sr) + 100px);bottom:calc(var(--eb) + 208px);width:52px;height:52px}.sf-scope.on{background:rgba(244,239,228,.4)}
+.sf-scope{right:calc(var(--sr) + 100px);bottom:calc(var(--eb) + 206px);width:46px;height:46px}.sf-scope.on{background:rgba(244,239,228,.4)}
 .sf-use{position:absolute;left:50%;bottom:calc(var(--sb) + 58px);transform:translateX(-50%);min-width:170px;padding:12px 16px 10px;text-align:center;border:2px solid #f4efe4;background:rgba(14,16,18,.6);font-size:20px;pointer-events:auto;overflow:hidden}
 .sf-use i{position:absolute;left:0;bottom:0;height:4px;width:100%;background:#f4efe4;transform-origin:0 50%;transform:scaleX(var(--p))}
 .sf-buybtn{position:absolute;left:calc(var(--sl) + 34px);top:calc(var(--st) + 166px);width:60px;padding:8px 0 6px;text-align:center;border:1.5px solid #c4ea96;color:#c4ea96;background:rgba(14,16,18,.72);font-size:18px;pointer-events:auto}
 .sf-stick{position:absolute;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:1.5px solid rgba(244,239,228,.4);background:rgba(14,16,18,.2);pointer-events:none}
 .sf-stick i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(244,239,228,.5)}
 .sf-tag{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;font-size:11px;font-weight:600;text-shadow:0 1px 3px #000;will-change:transform}
-.sf-tag span{display:block;transform:translate(-50%,-100%);padding-bottom:8px}
-.sf-tag span:after{content:"";position:absolute;left:50%;bottom:0;margin-left:-4px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:6px solid currentColor}
+.sf-tag span{display:block;transform:translate(-50%,calc(-100% - 8px));padding:2px 6px 1px;background:rgba(12,14,16,.62);border-radius:3px}
+.sf-tag span:after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-4px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:6px solid currentColor}
 .sf-panel{position:absolute;left:var(--sl);right:var(--sr);bottom:0;padding:14px 14px calc(var(--sb) + 10px);background:rgba(13,15,17,.93);border-top:2px solid rgba(244,239,228,.4);pointer-events:auto}
 .sf-panel h3{margin:0 0 8px;font-family:"SF Bebas",sans-serif;font-weight:400;font-size:24px;letter-spacing:.06em;display:flex;justify-content:space-between;align-items:baseline}
 .sf-panel h3 span{color:#b7e08a}
@@ -5686,16 +5688,17 @@ void main(){
 .sf-item{padding:9px 10px 8px;border:1.5px solid rgba(244,239,228,.3);background:rgba(244,239,228,.06);text-align:left;color:inherit;font:inherit;pointer-events:auto}
 .sf-item b{display:block;font-size:19px;line-height:1}.sf-item small{display:block;font-size:10px;opacity:.7;margin-top:3px;letter-spacing:.04em}
 .sf-item .p{float:right;color:#b7e08a;font-family:"SF Bebas",sans-serif;font-size:17px}
-.sf-item.no small{opacity:.5}.sf-item.no .p{color:#ff7a5c}.sf-item.no b{opacity:.8}.sf-item.own{border-color:#c4ea96}.sf-item.best{grid-column:1/3;border-color:#f4efe4;background:rgba(244,239,228,.14)}
+.sf-item.no{opacity:.5;border-style:dashed}.sf-item.no .p{color:#ff7a5c}.sf-item.own{border-color:#c4ea96}.sf-item.best{grid-column:1/3;border-color:#f4efe4;background:rgba(244,239,228,.14)}
 .sf-close{margin-top:9px;width:100%;padding:11px 10px 9px;border:0;background:#f4efe4;color:#16130e;font-family:"SF Bebas",sans-serif;font-size:20px;letter-spacing:.08em;pointer-events:auto}
-.sf-menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 22px calc(var(--sb) + 18px);background:linear-gradient(180deg,rgba(10,10,10,0) 30%,rgba(10,10,10,.72) 78%);pointer-events:auto}
+.sf-menu{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:calc(var(--st) + 58px) 22px calc(var(--sb) + 18px);background:linear-gradient(180deg,rgba(10,10,10,.5) 0,rgba(10,10,10,.28) 22%,rgba(10,10,10,0) 40%,rgba(10,10,10,0) 68%,rgba(10,10,10,.7) 92%);pointer-events:auto}
+.sf-menu .hd{margin-bottom:auto}
 .sf-menu h1{margin:0;font-family:"SF Bebas",sans-serif;font-weight:400;font-size:min(84px,calc(var(--vh) * .19));line-height:.86;letter-spacing:.02em;text-shadow:0 3px 18px rgba(0,0,0,.6)}
-.sf-menu p{margin:10px 0 18px;font-size:14px;max-width:290px;line-height:1.35;text-shadow:0 1px 6px #000}
+.sf-menu p{margin:10px 0 0;font-size:14px;max-width:250px;line-height:1.35;text-shadow:0 1px 6px #000,0 0 14px rgba(0,0,0,.6)}
 .sf-go{padding:15px 0 12px;background:#f4efe4;color:#16130e;font-family:"SF Bebas",sans-serif;font-size:28px;letter-spacing:.1em;text-align:center}
 .sf-row{display:flex;gap:8px;margin-top:8px}
 .sf-row button{flex:1;padding:11px 0 9px;border:1.5px solid rgba(244,239,228,.55);background:rgba(14,16,18,.5);color:#f4efe4;font-family:"SF Bebas",sans-serif;font-size:17px;letter-spacing:.08em}
 .sf-tagline{position:absolute;right:10px;bottom:calc(var(--eb) + 4px);font-size:9px;letter-spacing:.14em;opacity:.35}
-.sf.land .sf-menu h1{font-size:46px}.sf.land .sf-menu h1 br{display:none}.sf.land .sf-menu p{margin:4px 0 8px;max-width:none}.sf.land .sf-tagline{display:none}.sf.land .sf-go{padding:9px 0 7px;font-size:22px}
+.sf.land .sf-menu{padding-top:calc(var(--st) + 10px)}.sf.land .sf-menu h1{font-size:46px}.sf.land .sf-menu h1 br{display:none}.sf.land .sf-menu p{margin:4px 0 8px;max-width:none}.sf.land .sf-tagline{display:none}.sf.land .sf-go{padding:9px 0 7px;font-size:22px}
 .sf-end{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:calc(var(--st) + 10px) 18px calc(var(--sb) + 10px);background:rgba(10,11,12,.86);pointer-events:auto}
 .sf-end h2{margin:0 0 4px;font-family:"SF Bebas",sans-serif;font-weight:400;font-size:52px;line-height:.9}
 .sf-end .why{font-size:14px;margin-bottom:14px;opacity:.85}
@@ -5707,9 +5710,11 @@ void main(){
 .sf-board{margin:6px 0 12px;font-size:12px;opacity:.9}
 .sf-board div{display:flex;justify-content:space-between;padding:2px 0}
 .sf-spec{position:absolute;left:50%;bottom:calc(var(--sb) + 70px);transform:translateX(-50%);padding:6px 12px;background:rgba(12,14,16,.65);font-size:12px;letter-spacing:.08em;pointer-events:none;white-space:nowrap}
-.sf-scopev{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle closest-side at center,rgba(0,0,0,0) 0,rgba(0,0,0,0) 100%,rgba(0,0,0,.35) 104%,#000 109%)}
-.sf-scopev:before,.sf-scopev:after{content:"";position:absolute;background:rgba(10,10,10,.9)}
-.sf-scopev:before{left:50%;top:0;width:1.5px;height:100%;margin-left:-.75px}.sf-scopev:after{top:50%;left:0;height:1.5px;width:100%;margin-top:-.75px}
+.sf-scopev{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle closest-side at center,rgba(0,0,0,0) 0,rgba(0,0,0,0) 66%,rgba(0,0,0,.16) 80%,rgba(0,0,0,.6) 88%,#000 91.5%)}
+.sf-scopev:before{content:"";position:absolute;left:50%;top:50%;width:92%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;--k:rgba(8,8,8,.92);
+background:linear-gradient(var(--k),var(--k)) left center/46.5% 1.5px no-repeat,linear-gradient(var(--k),var(--k)) right center/46.5% 1.5px no-repeat,linear-gradient(var(--k),var(--k)) center top/1.5px 46.5% no-repeat,linear-gradient(var(--k),var(--k)) center bottom/1.5px 46.5% no-repeat,
+linear-gradient(var(--k),var(--k)) left center/30% 5px no-repeat,linear-gradient(var(--k),var(--k)) right center/30% 5px no-repeat,linear-gradient(var(--k),var(--k)) center bottom/5px 30% no-repeat,radial-gradient(circle,var(--k) 1.2px,transparent 1.8px) center/8px 8px no-repeat}
+.sf.land .sf-scopev:before{width:auto;height:92%}
 .sf-hint{position:absolute;left:50%;top:60%;transform:translateX(-50%);padding:7px 12px;background:rgba(12,14,16,.78);border-left:3px solid #f4efe4;font-size:13px;pointer-events:none;white-space:nowrap;opacity:0;transition:opacity .3s}
 .sf-hint.on{opacity:1}
 .sf-set .sf-item{display:flex;justify-content:space-between;align-items:center}
@@ -5721,7 +5726,9 @@ void main(){
 .sf-stickhint:after{content:"";position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:rgba(244,239,228,.22)}
 .sf-side{display:block;font-family:"SF Inter",sans-serif;font-size:10px;font-weight:700;letter-spacing:.14em;color:var(--team,#f4efe4);margin-bottom:3px}
 .sf-hud.buying .sf-cross,.sf-hud.buying .sf-stat,.sf-hud.buying .sf-ammo,.sf-hud.buying .sf-way,.sf-hud.buying .sf-money,.sf-hud.buying .sf-buybtn,.sf-hud.buying .sf-hint,.sf-hud.buying .sf-tag,.sf-hud.buying .sf-stickhint{display:none}
-.sf-hud.scoped .sf-radar,.sf-hud.scoped .sf-zone,.sf-hud.scoped .sf-money,.sf-hud.scoped .sf-buybtn,.sf-hud.scoped .sf-role{display:none}
+.sf-hud.scoped .sf-radar,.sf-hud.scoped .sf-zone,.sf-hud.scoped .sf-money,.sf-hud.scoped .sf-buybtn,.sf-hud.scoped .sf-role,.sf-hud.scoped .sf-way,.sf-hud.scoped .sf-tag{display:none}
+.sf-hud.scoped .sf-jump,.sf-hud.scoped .sf-crouch,.sf-hud.scoped .sf-reload{opacity:.4}
+.sf-hud.spec .sf-cross,.sf-hud.spec .sf-stat,.sf-hud.spec .sf-ammo,.sf-hud.spec .sf-btn{display:none}
 .sf-board b{font-size:15px;letter-spacing:.08em;display:block;margin-bottom:3px;opacity:.75}
 .sf-board .me{color:#fff;font-weight:700}
 `;
@@ -5769,11 +5776,11 @@ void main(){
 </div>
 <div class="sf-end" data-end hidden></div>
 <div class="sf-menu" data-menu>
-  <h1>SHORT<br> FUSE</h1>
-  <p>Two against two. Raiders plant the charge at the dye yard. Wardens stop them, or cut it in time.</p>
+  <div class="hd"><h1>SHORT<br> FUSE</h1>
+  <p>Two against two. Raiders plant the charge at the dye yard. Wardens stop them, or cut it in time.</p></div>
   <div class="sf-go" data-b="play">PLAY</div>
   <div class="sf-row"><button data-b="together" hidden>PLAY TOGETHER</button><button data-b="settings">SETTINGS</button></div>
-  <div class="sf-tagline">${BUILD_TAG}</div>
+
 </div>
 <div class="sf-panel sf-set" data-set hidden></div>`;
     const $ = (sel) => ui.querySelector(sel);
@@ -5856,19 +5863,21 @@ void main(){
     }
     function renderSettings() {
       const row = (k, name, val) => `<button class="sf-item" data-b="set" data-i="${k}"><b>${name}</b><span class="p">${val}</span></button>`;
-      el.set.innerHTML = `<h3>SETTINGS</h3><div class="sf-grid">${row("sens", "AIM SPEED", settings.sens.toFixed(1) + "x")}${row("sound", "SOUND", settings.sound ? "ON" : "OFF")}${row("haptics", "BUZZ", settings.haptics ? "ON" : "OFF")}${row("autoFire", "AUTO FIRE", settings.autoFire ? "ON" : "OFF")}</div><button class="sf-close" data-b="closeset">DONE</button>`;
+      el.set.innerHTML = `<h3>SETTINGS</h3><div class="sf-grid">${row("sens", "AIM SPEED", settings.sens.toFixed(1) + "x")}${row("sound", "SOUND", settings.sound ? "ON" : "OFF")}${row("haptics", "BUZZ", settings.haptics ? "ON" : "OFF")}${row("autoFire", "AUTO FIRE", settings.autoFire ? "ON" : "OFF")}</div><button class="sf-close" data-b="closeset">DONE</button><div style="margin-top:8px;font-size:9px;letter-spacing:.14em;opacity:.4;text-align:right">${BUILD_TAG}</div>`;
     }
     function renderEnd() {
       const o = G.over; if (!o) return;
       const myPair = mySlot >= 0 ? ents[mySlot].pair : -1, won = o.pair === myPair;
       const winTeam = teamOfPair(o.pair);
-      let h = `<h2 style="color:${TEAM_HEX[winTeam]}">${myPair < 0 ? TEAM_NAME[winTeam].toUpperCase() + " WIN" : won ? "VICTORY" : "DEFEAT"}</h2><div class="why">${TEAM_NAME[winTeam]} take the match ${Math.max(o.sc[0], o.sc[1])} to ${Math.min(o.sc[0], o.sc[1])}.</div>`;
+      const me = mySlot >= 0 ? ents[mySlot] : null, pts = me ? me.k * 100 + o.sc[me.pair] * 150 + (won ? 500 : 0) : 0;
+      let h = `<h2 style="border-bottom:3px solid ${TEAM_HEX[winTeam]};padding-bottom:6px;margin-bottom:8px;display:inline-block;align-self:flex-start">${myPair < 0 ? TEAM_NAME[winTeam].toUpperCase() + " WIN" : won ? "VICTORY" : "DEFEAT"}</h2><div class="why">${TEAM_NAME[winTeam]} take the match ${Math.max(o.sc[0], o.sc[1])} to ${Math.min(o.sc[0], o.sc[1])}.</div>`;
       for (const pair of [o.pair, 1 - o.pair]) {
         const team = teamOfPair(pair);
-        h += `<div class="sf-team" style="color:${TEAM_HEX[team]}"><h4><span>${TEAM_NAME[team].toUpperCase()}</span><span>${o.sc[pair]} ROUNDS</span></h4><div class="hd"><span>PLAYER</span><span>KILLS / DEATHS</span></div>`;
+        h += `<div class="sf-team" style="color:${TEAM_HEX[team]}"><h4><span>${TEAM_NAME[team].toUpperCase()}</span><span>${o.sc[pair]} ROUND${o.sc[pair] === 1 ? "" : "S"}</span></h4><div class="hd"><span>PLAYER</span><span>KILLS / DEATHS</span></div>`;
         for (const e of ents) if (e.pair === pair) h += `<div class="pl${e.slot === mySlot ? " you" : ""}"><span>${esc(e.name)}${e.slot === mySlot && e.name !== "You" ? "<i>YOU</i>" : ""}${e.bot ? "<i>BOT</i>" : ""}</span><span>${e.k} / ${e.d}</span></div>`;
         h += `</div>`;
       }
+      if (me) h += `<div class="sf-board"><b class="n">YOUR MATCH SCORE &nbsp;${pts}</b><div style="opacity:.7"><span>${me.k} kill${me.k === 1 ? "" : "s"} &times; 100 &nbsp;+&nbsp; ${o.sc[me.pair]} round${o.sc[me.pair] === 1 ? "" : "s"} &times; 150${won ? " &nbsp;+&nbsp; 500 for the win" : ""}</span></div></div>`;
       h += `<div class="sf-board" data-board></div><div class="sf-go" data-b="again">${net.live ? "NEXT MATCH SOON" : "PLAY AGAIN"}</div>`;
       el.end.innerHTML = h; el.end.hidden = false;
     }
@@ -5988,7 +5997,7 @@ void main(){
       const mine = mySlot >= 0 && ents[mySlot].team === d.win;
       banner(TEAM_NAME[d.win].toUpperCase() + " WIN", WHY(d) + (d.mvp >= 0 ? " · MVP " + ents[d.mvp].name : ""), 4);
       hintT = 0; el.hint.classList.remove("on"); roleT = 0; el.role.classList.remove("on");
-      el.msg.firstElementChild.style.color = TEAM_HEX[d.win];
+      el.msg.style.setProperty("--c", TEAM_HEX[d.win]);
       haptic(mine ? "success" : "warning");
     });
     bus.on("over", () => { renderEnd(); showScreen("end"); el.hud.hidden = true; bus.emit("matchover"); });
@@ -5998,7 +6007,7 @@ void main(){
       if (err) { box.innerHTML = ""; return; }
       let h = "<b class=\"n\">BEST MATCH SCORES</b>";
       (rows || []).slice(0, 3).forEach((r, i) => { h += `<div class="${r.isViewer ? "me" : ""}"><span>${i + 1}. ${esc(r.name || r.username || "Player")}</span><span>${r.value}</span></div>`; });
-      if (mine && mine.rank > 3) h += `<div class="me"><span>${mine.rank}. You</span><span>${mine.value}</span></div>`;
+      if (mine && mine.rank > 3) h += (mine.rank > 4 ? `<div style="opacity:.5"><span>&#8942;</span></div>` : "") + `<div class="me"><span>${mine.rank}. You</span><span>${mine.value}</span></div>`;
       box.innerHTML = rows && rows.length ? h : "";
     }
     bus.on("nobuy", (d) => { if (d.s === mySlot) hint(d.why === "money" ? "Not enough money" : d.why === "time" ? "Buy time is over" : d.why === "have" ? "You already have that" : "Not for your side", 1.8); });
@@ -6024,7 +6033,7 @@ void main(){
       const hot = G.phase === "planted" || (G.phase === "live" && left < 10);
       if (last.hot !== hot) { last.hot = hot; el.tm.classList.toggle("hot", hot); }
       // Timers on things that fade.
-      if (msgT > 0) { msgT -= dt; if (msgT <= 0) { el.msg.classList.remove("on"); el.msg.firstElementChild.style.color = ""; } }
+      if (msgT > 0) { msgT -= dt; if (msgT <= 0) { el.msg.classList.remove("on"); el.msg.style.removeProperty("--c"); } }
       if (hintT > 0) { hintT -= dt; if (hintT <= 0) el.hint.classList.remove("on"); }
       if (roleT > 0) { roleT -= dt; if (roleT <= 0) el.role.classList.remove("on"); }
       for (const d of [...el.feed.children]) { d._t -= dt; if (d._t <= 0) d.remove(); }
@@ -6079,7 +6088,7 @@ void main(){
       }
       // Spectating.
       const spec = (!me || !me.alive) && e && e !== me && G.started && view2.screen === "play";
-      if (last.spec !== (spec ? e.slot : -1)) { last.spec = spec ? e.slot : -1; el.spec.hidden = !spec; if (spec) el.spec.textContent = "WATCHING " + e.name.toUpperCase() + (e.bot ? " (BOT)" : ""); }
+      if (last.spec !== (spec ? e.slot : -1)) { last.spec = spec ? e.slot : -1; el.spec.hidden = !spec; el.hud.classList.toggle("spec", spec); if (spec) el.spec.textContent = "WATCHING " + e.name.toUpperCase() + (e.bot ? " (BOT)" : ""); }
       // Radar.
       if (e) {
         const R = 54;
@@ -6260,10 +6269,10 @@ void main(){
     let frameDt = 1 / 60;
     function placeCamera(alpha, dt) {
       if (!G.started || !playing) {
-        // The title: a few slow steps up Long behind a Raider at the corner, Wardens ahead under the drying cloth.
+        // The title: a few slow steps up Long, a Raider and a Warden near at hand in the light, another far up the street under the drying cloth.
         menuT += dt;
         const k = 0.5 - 0.5 * Math.cos(menuT * 0.09);
-        camera.position.set(21.75 + Math.sin(menuT * 0.19) * 0.25, 1.5 + Math.sin(menuT * 0.31) * 0.03, lerp(9.6, 8.2, k));
+        camera.position.set(21.75 + Math.sin(menuT * 0.19) * 0.25, 1.5 + Math.sin(menuT * 0.31) * 0.03, lerp(8.5, 7.5, k));
         camera.up.set(0, 1, 0); camera.lookAt(21.6 + Math.sin(menuT * 0.13) * 0.3, 2.25, -12);
         camera.fov = view.baseFov; camera.updateProjectionMatrix();
         return;
