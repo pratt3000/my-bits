@@ -295,7 +295,12 @@ void main(){
           if (!G.started) return;
           if (b.st === "carried") {
             const e = ents[b.c], c = e && chars[e.slot];
-            if (e && e.alive && c && c.mesh.visible) { bomb.visible = true; _bm.makeRotationY(PI / 2); _bm.setPosition(0, 0.03, 0.2); bomb.matrix.multiplyMatrices(c.bones[BONE.chest].matrixWorld, _bm); _bm.makeRotationX(PI / 2); bomb.matrix.multiply(_bm); }
+            if (e && e.alive && c && c.mesh.visible) {
+              bomb.visible = true;
+              // being set, it is already on the ground between the hands, where it will stay; otherwise it rides on its carrier's back
+              if (e.planting >= 0 && c.act > 0.6) { bomb.matrix.makeRotationY(e.yaw + PI / 2); bomb.matrix.setPosition(e.x - Math.sin(e.yaw) * 0.45, e.y + 0.002, e.z - Math.cos(e.yaw) * 0.45); }
+              else { _bm.makeRotationY(PI / 2); _bm.setPosition(0, 0.03, 0.2); bomb.matrix.multiplyMatrices(c.bones[BONE.chest].matrixWorld, _bm); _bm.makeRotationX(PI / 2); bomb.matrix.multiply(_bm); }
+            }
           } else if (b.st === "dropped" || b.st === "planted" || b.st === "defused") {
             // Set down in a vat, it stands in the dye, not under it.
             let by = b.y; for (const p of MAP.props) if (p.type === "dye" && Math.hypot(b.x - p.x, b.z - p.z) < p.r) by = Math.max(by, p.y - 0.04);

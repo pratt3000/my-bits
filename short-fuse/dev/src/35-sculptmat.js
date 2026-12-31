@@ -75,8 +75,8 @@ void main(){
   vec3 ox = dFdx(vObj), oy = dFdy(vObj), on = normalize(vObjN);
   // D: what it scatters, F0: what it mirrors head-on, R: roughness. wearK: how readily its edges rub through to
   // wearC / wearF. coat: a clear layer on top (lacquer, glass).
-  vec3 D = vec3(0.2), F0 = vec3(0.04), wearC = vec3(0.03), wearF = vec3(0.6, 0.6, 0.62), bump = vec3(0.0);
-  float R = 0.6, wearK = 0.0, wearR = 0.3, coat = 0.0, dirtK = 0.6;
+  vec3 D = vec3(0.2), F0 = vec3(0.04), wearC = vec3(0.03), wearF = vec3(0.44, 0.44, 0.46), bump = vec3(0.0);
+  float R = 0.6, wearK = 0.0, wearR = 0.4, coat = 0.0, dirtK = 0.6, sheen = 0.0;
   vec4 dt = vec4(0.5);
   if (id == 0) {                    // blued steel
     D = vec3(0.016, 0.017, 0.02); F0 = vec3(0.085, 0.088, 0.1); R = 0.54; wearK = 1.0;
@@ -127,9 +127,12 @@ void main(){
     D = (id == 21 ? uTint[3] * 1.6 : uTint[2]) * (id == 12 ? 0.62 : 1.0) * (0.6 + 0.8 * dt.r) * (0.9 + 0.2 * n3); R = id == 12 ? 0.92 : clamp(dt.a * 0.8 + 0.2, 0.34, 0.9); wearK = id == 12 ? 0.0 : 0.6; wearC = D * 1.8 + 0.02; wearF = vec3(0.04); wearR = 0.6;
   } else if (id == 13 || id == 14 || id == 20 || id == 22) { // cloth: jacket, trousers, the side's colour, head cloth
 #ifdef SF_DET
-    dt = tri(uDtCloth, vObj * 8.0, ox * 8.0, oy * 8.0, on, bump); bump *= 1.6;
+    dt = tri(uDtCloth, vObj * 8.0, ox * 8.0, oy * 8.0, on, bump); bump *= 2.1;
 #endif
-    D = uTint[id == 13 ? 0 : id == 14 ? 1 : id == 20 ? 4 : 5] * (0.6 + 0.8 * dt.r) * (0.93 + 0.14 * n3); R = clamp(dt.a + 0.2, 0.62, 0.98); dirtK = 0.9;
+    // worn cloth is never one colour: the weave, broad patches faded by sun and washing, and dust in the low places
+    float fade = gn(vObj * 6.3 + 3.1) * 0.6 + n3 * 0.4;
+    D = uTint[id == 13 ? 0 : id == 14 ? 1 : id == 20 ? 4 : 5] * (0.5 + 1.0 * dt.r) * (0.8 + 0.42 * fade); D = mix(D, vec3(dot(D, vec3(0.33))) * 1.15, 0.16 * fade);
+    R = clamp(dt.a + 0.2, 0.62, 0.98); dirtK = 1.0; sheen = 1.0;
   } else if (id == 15) {            // webbing: a coarse woven strap
     float wv = sin(dot(vObj, vec3(1500.0, 2100.0, 900.0))) * sin(dot(vObj, vec3(-2100.0, 1500.0, 1300.0))) * clamp(1.0 - length(ox) * 900.0, 0.0, 1.0);
     D = uTint[3] * (0.88 + 0.2 * wv) * (0.9 + 0.2 * n3); R = 0.86; dirtK = 0.9;
@@ -168,6 +171,8 @@ void main(){
   vec3 fl = uFlashPos.xyz - vWorld; float fd = dot(fl, fl);
   vec3 flash = uFlashCol * uFlashPos.w * max(dot(N, fl * inversesqrt(max(fd, 1e-4))), 0.0) / (1.0 + fd * 2.5);
   vec3 c = D * (uSunE * ndl * sun3 + ind + flash);
+  // cloth catches light along its edges, where the nap stands across the view
+  if (sheen > 0.0) c += D * (ind + uSunE * sun3 * (0.25 + 0.75 * ndl)) * pow(1.0 - ndv, 3.0) * 0.9 * sheen;
   vec3 H = normalize(V + uSunDir); float a = max(R * R, 0.02), ndh = max(dot(N, H), 0.0), vdh = max(dot(V, H), 0.0);
   vec3 fres = F0 + (1.0 - F0) * pow(1.0 - vdh, 5.0);
   c += uSunE * ndl * sun3 * min(ggx(ndh, a), 40.0) * fres * 0.25;

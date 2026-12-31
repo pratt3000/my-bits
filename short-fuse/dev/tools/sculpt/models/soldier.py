@@ -59,7 +59,7 @@ def skin(P, part):
         return l
     if part == "sashtail":
         return two(n, PELVIS, THIGH_L, ramp(y, 900, 990))
-    if part in ("belt", "satchel", "flask"):
+    if part in ("belt", "satchel", "flask", "skirt"):
         return two(n, PELVIS, PELVIS, np.ones(n))
     if part == "radio":
         return two(n, CHEST, CHEST, np.ones(n))
@@ -152,6 +152,10 @@ def model():
     # the sash: three turns of cloth wound flat round the waist, each lapping the last
     sash = U(band(torso0, (-300, 1014, -300), (300, 1050, 300), 1, 9), band(torso0, (-300, 1040, -300), (300, 1076, 300), 1, 11), band(torso0, (-300, 1066, -300), (300, 1098, 300), 1, 8)).warp(folds(1.2), 3)
     M.part("sash", sash, ACCENT, 560, group="raider", half=True, h=1.5, err=1.1, smooth=True, ao="r", aoFrom=["core", "r"])
+    # the tunic's skirt: the jacket comes down over the hips below the sash, slit at each side
+    hipform = U(torso0, ellipsoid((0, 945, 8), (158, 112, 122)), k=30)
+    skirt = D(band(hipform, (-300, 906, -300), (300, 1020, 300), 3, 10), box((150, 880, -16), (260, 985, 16)).sym()).warp(folds(2.2), 4)
+    M.part("skirt", skirt, CLOTH, 420, group="raider", half=True, h=1.5, err=1.1, smooth=True, ao="r", aoFrom=["core", "leg", "r"])
     tail = box((-200, 850, -26), (-178, 1050, 30), r=10, rnd=True).warp(folds(2.4), 4)                   # the sash's end, hanging at the left hip
     satchel = U(box((160, 850, -40), (222, 990, 70), r=16, rnd=True), box((156, 950, -46), (226, 1000, 76), r=14, rnd=True))
     M.part("sashtail", tail, ACCENT, 120, group="raider", h=1.5, err=1.1, smooth=True, ao="r", aoFrom=["core", "r"])
