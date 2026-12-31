@@ -315,6 +315,10 @@
         vm.guns[id] = { g, body, mag, bolt, hr, hl, d, hlPos: hl.position.clone(), hlQuat: hl.quaternion.clone() };
       }
       GB_FINE = false;
+      if (typeof SF_MESH !== "undefined") {            // look-dev: the sculpted models, beside the old ones until they take over
+        vm.sculpt = {}; const sm = sculptMaterial({ vm: true });
+        for (const model in SF_MESH.info) { const G = new THREE.Group(); for (const gname of ["body", "mag", "bolt"]) { const geo = sculptGeo(model + "." + gname); if (geo) { const m = new THREE.Mesh(geo, sm); m.frustumCulled = false; G.add(m); } } G.visible = false; vm.root.add(G); vm.sculpt[model] = G; }
+      }
       // The muzzle flash: a burst seen from the side and one seen end-on, drawn bright enough to bloom.
       const fg = new THREE.BufferGeometry();
       const P = [], Uv = [], I = [];
@@ -363,8 +367,9 @@ void main(){
     function updateViewmodel(dt) {
       if (TEST && TEST.turn) {                         // look-dev: one model held in front of the lens, no game
         const t = TEST.turn; vm.flash.visible = false;
+        if (vm.sculpt) for (const k in vm.sculpt) { const G = vm.sculpt[k]; G.visible = !!t.sculpt && k === t.id; if (G.visible) { G.position.set(t.x || 0, t.y || 0, -t.dist); G.rotation.set(t.pitch || 0, t.yaw || 0, t.roll || 0, "YXZ"); } }
         for (const id of WEAPON_IDS) {
-          const k = vm.guns[id]; k.g.visible = id === t.id; if (!k.g.visible) continue;
+          const k = vm.guns[id]; k.g.visible = id === t.id && !t.sculpt; if (!k.g.visible) continue;
           const hg = k.d.hands[t.team || 0]; k.hr.geometry = hg.r; k.hl.geometry = hg.l;
           k.g.position.set(t.x || 0, t.y || 0, -t.dist); k.g.rotation.set(t.pitch || 0, t.yaw || 0, t.roll || 0, "YXZ");
           k.body.visible = k.mag.visible = k.bolt.visible = !t.part; k.hr.visible = t.part ? t.part === "hr" : !!t.hands; k.hl.visible = t.part ? t.part === "hl" : !!t.hands;
@@ -412,6 +417,12 @@ void main(){
       gun.g.position.set(P.pos[0] + bx + vm.swayX * 0.25 + tilt * 0.006, P.pos[1] + by + breathe + vm.land * 0.05 - dr * 0.3 - tilt * 0.045 - seat * 0.006 - crouch * 0.006 + vm.swayY * 0.2 - cycle * 0.012, P.pos[2] + vm.kick * 0.05 + dr * 0.05 + boltBack * 0.008 + tilt * 0.02);
       gun.g.rotation.set(P.rot[0] + vm.rotK * 0.045 - dr * 1.0 - tilt * 0.06 + seat * 0.02 + vm.swayY * 0.9 + vm.land * 0.2 + cycle * 0.05, P.rot[1] + vm.yawK + vm.swayX * 1.1 + tilt * 0.16,
         P.rot[2] + vm.rollK - tilt * 0.44 + bx * 2.5 + crouch * 0.04 - cycle * 0.16, "YXZ");
+      if (vm.sculpt) for (const k in vm.sculpt) vm.sculpt[k].visible = false;
+      if (TEST && TEST.sculptVm && vm.sculpt && vm.sculpt[e.cur]) {
+        const G = vm.sculpt[e.cur], P2 = sculptInfo(e.cur).pose; G.visible = true; gun.g.visible = false;
+        G.position.set(gun.g.position.x - P.pos[0] + P2.pos[0] * 0.001, gun.g.position.y - P.pos[1] + P2.pos[1] * 0.001, gun.g.position.z - P.pos[2] + P2.pos[2] * 0.001);
+        G.rotation.set(gun.g.rotation.x - P.rot[0] + P2.rot[0], gun.g.rotation.y - P.rot[1] + P2.rot[1], gun.g.rotation.z - P.rot[2] + P2.rot[2], "YXZ");
+      } else gun.g.visible = true;
       // Moving parts.
       vm.boltT += dt;
       const cyc = w.auto || d.slide ? clamp01(1 - vm.boltT / Math.min(0.09, w.interval * 0.8)) : 0;

@@ -10,8 +10,8 @@ try {
   await c.eval(() => { const T = window.__ctx.__test; T.noRender = true; T.noBots = true; T.clean = true; T.cam = { x: 21.5, y: 16, z: 8, tx: 21.5 - 5.5, ty: 16.6, tz: 8 - 8.3 }; });
   let i = 0;
   for (const [yaw, pitch] of views) {
-    await c.eval(([id, yaw, pitch, dist, part, hands, team, x, y]) => { const T = window.__ctx.__test; T.turn = { id, yaw: yaw * Math.PI / 180, pitch: pitch * Math.PI / 180, dist, part, hands, team, x, y }; T.noRender = false; },
-      [id, yaw, pitch, Number(process.env.DIST || 0.75), process.env.PART || "", !!process.env.HANDS, Number(process.env.TEAM || 0), Number(process.env.X || 0), Number(process.env.Y || 0)]);
+    await c.eval(([id, yaw, pitch, dist, part, hands, team, x, y, sc]) => { const T = window.__ctx.__test; T.turn = { id, yaw: yaw * Math.PI / 180, pitch: pitch * Math.PI / 180, dist, part, hands, team, x, y, sculpt: !!sc }; T.noRender = false; },
+      [id, yaw, pitch, Number(process.env.DIST || 0.75), process.env.PART || "", !!process.env.HANDS, Number(process.env.TEAM || 0), Number(process.env.X || 0), Number(process.env.Y || 0), process.env.SCULPT || ""]);
     await c.step(16.67, 2);
     await c.shot(tag + "-" + id + "-" + (i++));
   }

@@ -1,0 +1,9 @@
+{
+  "name": "short-fuse-sculpt-tools",
+  "private": true,
+  "description": "Offline tools that turn the sculpted models into the packed mesh data in dev/src. Not shipped.",
+  "type": "module",
+  "dependencies": {
+    "meshoptimizer": "1.3.0"
+  }
+}
