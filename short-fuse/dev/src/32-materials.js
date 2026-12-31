@@ -244,6 +244,7 @@ void main(){
 #endif
   vec3 mask3 = texture2D(uSunMask, vUv2).rgb; float mask = max(mask3.r, max(mask3.g, mask3.b));
   vec3 ind = max(texture2D(uLightMap, vUv2).rgb * uLmScale, vec3(0.05, 0.046, 0.042));      // nowhere is quite black: eyes adjust, and a phone in daylight needs it
+  ind += vec3(0.05, 0.047, 0.043) * exp(-dot(ind, vec3(7.0)));                                  // (and the deepest shade is lifted a little more: an enemy in a dark room must still be seen)
 #ifdef SF_WALL
   // Low on a wall the light is what the sunlit ground throws back, warm; higher up it is more of the sky's.
   ind *= mix(vec3(1.09, 1.0, 0.88), vec3(0.97, 1.0, 1.04), smoothstep(0.1, 3.4, vWorld.y - vAux.y));
@@ -580,7 +581,7 @@ void main(){
 uniform vec3 uDye; uniform vec4 uVat; varying vec3 vWorld; varying vec2 vUv;
 float hh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
-float wave(vec2 p){ return nn(p * 1.9 + vec2(uTime * 0.2, uTime * 0.13)) * 0.62 + nn(p * 4.3 - vec2(uTime * 0.26, uTime * 0.1)) * 0.38; }
+float wave(vec2 p){ return nn(p * 1.9 + vec2(uTime * 0.2, uTime * 0.13)) * 0.62 + nn(p * 4.3 - vec2(uTime * 0.26, uTime * 0.1)) * 0.38 + sin(length(p - uVat.xy) * 21.0 - uTime * 1.1) * 0.035; }
 void main(){
   vec2 p = vWorld.xz; float e = 0.09;
   float h0 = wave(p), hx = wave(p + vec2(e, 0.0)), hz = wave(p + vec2(0.0, e));
@@ -593,14 +594,16 @@ void main(){
   vec3 sun3 = staticSun(vWorld + vec3(0.0, uVat.w + 0.08, 0.0), vec3(0.0, 1.0, 0.0)) * rim;
   vec3 ind = probeLight(vWorld, vec3(0.0, 1.0, 0.0));
   float drift = dot(normalize(vUv - 0.5 + 1e-4), vec2(0.74, 0.5));
-  float sn = nn(p * 4.0 + uTime * 0.03) * 0.6 + nn(p * 11.0 - uTime * 0.02) * 0.4;
+  float sn = nn(p * 3.2 + uTime * 0.03) * 0.72 + nn(p * 7.0 - uTime * 0.02) * 0.28;
   float scum = smoothstep(0.52, 0.78, sn * 0.75 + r * 0.45 + drift * 0.3 - 0.36) * smoothstep(1.0, 0.9, r);
   float wet = smoothstep(0.9, 0.985, r);
   // Thick, opaque dye: its own colour is what you see; froth is a paler tint of the same dye, not grey.
-  vec3 body = uDye * (0.82 + 0.3 * h0);
-  body = mix(body, uDye * 0.55 + vec3(0.3, 0.29, 0.27), scum * 0.6) * (1.0 - wet * 0.62);
+  // (deeper, and so darker, towards the middle; a paler ring of froth where it laps the rim)
+  vec3 body = uDye * (0.82 + 0.3 * h0) * mix(0.66, 1.0, smoothstep(0.15, 0.92, r));
+  float froth = smoothstep(0.8, 0.95, r + (sn - 0.5) * 0.16) * smoothstep(1.0, 0.94, r);
+  body = mix(body, uDye * 0.55 + vec3(0.3, 0.29, 0.27), max(scum * 0.45, froth * 0.6)) * (1.0 - wet * 0.62);
   vec3 c = body * (uSunE * max(uSunDir.y, 0.0) * sun3 * 0.9 + ind * 1.2);
-  float fres = (0.03 + 0.97 * pow(1.0 - max(dot(V, N), 0.0), 5.0)) * 0.5;
+  float fres = (0.035 + 0.965 * pow(1.0 - max(dot(V, N), 0.0), 5.0)) * 0.85;
   vec3 R = reflect(-V, uEnvOn > 0.5 ? Nm : N); R.y = abs(R.y);
   vec3 sky = mix(vec3(0.78, 0.82, 0.8), vec3(0.08, 0.26, 0.7), smoothstep(0.0, 0.8, R.y)) * 2.4;
   vec3 walls = vec3(1.0, 0.95, 0.84) * (0.35 + 1.5 * dot(ind, vec3(0.333)));

@@ -1753,6 +1753,7 @@ void main(){
 #endif
   vec3 mask3 = texture2D(uSunMask, vUv2).rgb; float mask = max(mask3.r, max(mask3.g, mask3.b));
   vec3 ind = max(texture2D(uLightMap, vUv2).rgb * uLmScale, vec3(0.05, 0.046, 0.042));      // nowhere is quite black: eyes adjust, and a phone in daylight needs it
+  ind += vec3(0.05, 0.047, 0.043) * exp(-dot(ind, vec3(7.0)));                                  // (and the deepest shade is lifted a little more: an enemy in a dark room must still be seen)
 #ifdef SF_WALL
   // Low on a wall the light is what the sunlit ground throws back, warm; higher up it is more of the sky's.
   ind *= mix(vec3(1.09, 1.0, 0.88), vec3(0.97, 1.0, 1.04), smoothstep(0.1, 3.4, vWorld.y - vAux.y));
@@ -2089,7 +2090,7 @@ void main(){
 uniform vec3 uDye; uniform vec4 uVat; varying vec3 vWorld; varying vec2 vUv;
 float hh(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y); }
-float wave(vec2 p){ return nn(p * 1.9 + vec2(uTime * 0.2, uTime * 0.13)) * 0.62 + nn(p * 4.3 - vec2(uTime * 0.26, uTime * 0.1)) * 0.38; }
+float wave(vec2 p){ return nn(p * 1.9 + vec2(uTime * 0.2, uTime * 0.13)) * 0.62 + nn(p * 4.3 - vec2(uTime * 0.26, uTime * 0.1)) * 0.38 + sin(length(p - uVat.xy) * 21.0 - uTime * 1.1) * 0.035; }
 void main(){
   vec2 p = vWorld.xz; float e = 0.09;
   float h0 = wave(p), hx = wave(p + vec2(e, 0.0)), hz = wave(p + vec2(0.0, e));
@@ -2102,14 +2103,16 @@ void main(){
   vec3 sun3 = staticSun(vWorld + vec3(0.0, uVat.w + 0.08, 0.0), vec3(0.0, 1.0, 0.0)) * rim;
   vec3 ind = probeLight(vWorld, vec3(0.0, 1.0, 0.0));
   float drift = dot(normalize(vUv - 0.5 + 1e-4), vec2(0.74, 0.5));
-  float sn = nn(p * 4.0 + uTime * 0.03) * 0.6 + nn(p * 11.0 - uTime * 0.02) * 0.4;
+  float sn = nn(p * 3.2 + uTime * 0.03) * 0.72 + nn(p * 7.0 - uTime * 0.02) * 0.28;
   float scum = smoothstep(0.52, 0.78, sn * 0.75 + r * 0.45 + drift * 0.3 - 0.36) * smoothstep(1.0, 0.9, r);
   float wet = smoothstep(0.9, 0.985, r);
   // Thick, opaque dye: its own colour is what you see; froth is a paler tint of the same dye, not grey.
-  vec3 body = uDye * (0.82 + 0.3 * h0);
-  body = mix(body, uDye * 0.55 + vec3(0.3, 0.29, 0.27), scum * 0.6) * (1.0 - wet * 0.62);
+  // (deeper, and so darker, towards the middle; a paler ring of froth where it laps the rim)
+  vec3 body = uDye * (0.82 + 0.3 * h0) * mix(0.66, 1.0, smoothstep(0.15, 0.92, r));
+  float froth = smoothstep(0.8, 0.95, r + (sn - 0.5) * 0.16) * smoothstep(1.0, 0.94, r);
+  body = mix(body, uDye * 0.55 + vec3(0.3, 0.29, 0.27), max(scum * 0.45, froth * 0.6)) * (1.0 - wet * 0.62);
   vec3 c = body * (uSunE * max(uSunDir.y, 0.0) * sun3 * 0.9 + ind * 1.2);
-  float fres = (0.03 + 0.97 * pow(1.0 - max(dot(V, N), 0.0), 5.0)) * 0.5;
+  float fres = (0.035 + 0.965 * pow(1.0 - max(dot(V, N), 0.0), 5.0)) * 0.85;
   vec3 R = reflect(-V, uEnvOn > 0.5 ? Nm : N); R.y = abs(R.y);
   vec3 sky = mix(vec3(0.78, 0.82, 0.8), vec3(0.08, 0.26, 0.7), smoothstep(0.0, 0.8, R.y)) * 2.4;
   vec3 walls = vec3(1.0, 0.95, 0.84) * (0.35 + 1.5 * dot(ind, vec3(0.333)));
@@ -2210,29 +2213,43 @@ float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
 float h3(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h3(i), h3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 0.0)), h3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y), mix(mix(h3(i + vec3(0.0, 0.0, 1.0)), h3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(h3(i + vec3(0.0, 1.0, 1.0)), h3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z); }
-// How much cloud there is at a place on the layer: p for the broad shapes, w (p, swirled) for the finer ones.
-float cloud(vec2 p, vec2 w){
-  float big = n2(p * 0.5 + 11.0) * 0.58 + n2(w * 1.05) * 0.42;
-  float fine = n2(w * 2.3) * 0.46 + n2(w * 4.9 + 3.1) * 0.26 + n2(w * 10.3 - 1.7) * 0.15 + n2(w * 21.7 + 0.6) * 0.08 + n2(w * 45.1 - 4.0) * 0.05;
-  return big * 0.6 + fine * 0.5;
+// Rounded lumps: one minus the distance to the nearest of a scatter of points. Heaped at several sizes and cut off at a
+// level, they give a cloud the billowed edge that smooth noise cannot.
+float lumps(vec2 p){
+  vec2 i = floor(p), f = fract(p); float d = 1.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)), o = vec2(h2(i + g), h2(i + g + 17.3)); d = min(d, length(g + o - f)); }
+  return 1.0 - d;
+}
+// How much cloud there is at a place on the layer: broad shapes say where the heaps stand, lumps build them.
+float cloud(vec2 p, float fine){
+  float where = n2(p * 0.4 + 11.0) * 0.62 + n2(p * 0.9 - 4.0) * 0.38;
+  float c = where * 0.6 + lumps(p * 1.5) * 0.3 + lumps(p * 3.4 + 5.0) * 0.13;
+  if (fine > 0.5) c += lumps(p * 7.7 - 2.0) * 0.055 + n2(p * 16.0) * 0.02;
+  return c;
 }
 void main(){
   vec3 d = normalize(vDir);
   float s = max(dot(d, uSunDir), 0.0);
   vec3 c = skyColor(d);
+  // (overhead, where the blue is deepest, it is let down a little: a dusty sky over a dye town, not a postcard)
+  c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * vec3(0.96, 1.0, 1.06), 0.2 * smoothstep(0.15, 0.85, d.y));
   // The sun's disc, and the glare the eye adds around it.
   c += vec3(1.0, 0.93, 0.78) * (pow(s, 30.0) * 0.35 + pow(s, 400.0) * 4.0);
   c += vec3(1.0, 0.95, 0.85) * smoothstep(0.99955, 0.9998, s) * 60.0;
-  // Fair-weather cloud, as one flat layer seen from below, so that it crowds and flattens towards the horizon the way a
-  // real sky does. Broad shapes say where there is cloud; finer ones, dragged about by a slow swirl, fray its edges.
-  // Each heap is bright on the side towards the sun, grey where it is thick, and fades into the haze far away.
   if (d.y > 0.012) {
-    vec2 p = d.xz / (d.y + 0.11) * 1.7 + vec2(uTime * 0.0045, uTime * 0.0016);
-    vec2 wq = p + (vec2(n2(p * 1.4 + 7.0), n2(p * 1.4 - 3.0)) - 0.5) * 0.32, sd = normalize(uSunDir.xz + 1e-4) * 0.11;
-    float dens = cloud(p, wq), dens2 = cloud(p + sd * 0.6, wq + sd);
-    float cov = smoothstep(0.598, 0.678, dens), thick = smoothstep(0.65, 0.86, dens), far = smoothstep(0.012, 0.16, d.y);
-    float lit = clamp(0.62 + (dens - dens2) * 5.5, 0.0, 1.0);
-    vec3 cc = mix(vec3(0.55, 0.59, 0.68) * 1.65, vec3(1.0, 0.985, 0.955) * 3.05, lit * (1.0 - 0.4 * thick));
+    float far = smoothstep(0.012, 0.16, d.y);
+    // High up, thin streaks of ice cloud, combed out along the wind.
+    vec2 q = d.xz / (d.y + 0.3) * 0.9 + vec2(uTime * 0.0012, 0.0);
+    float ci = n2(q * vec2(0.7, 3.4) + n2(q * 1.3) * 1.2) * n2(q * 0.5 + 4.0);
+    c = mix(c, c * 1.1 + vec3(0.55, 0.56, 0.58), smoothstep(0.28, 0.62, ci) * 0.3 * far);
+    // Fair-weather cloud, as one flat layer of heaps seen from below, so that they shrink and crowd towards the horizon
+    // the way a real sky's do. Each is bright round its edge and on the side towards the sun, and cool grey underneath
+    // where it is thick; far away they fade into the haze.
+    vec2 p = d.xz / (d.y + 0.11) * 1.55 + vec2(uTime * 0.0045, uTime * 0.0016), sd = normalize(uSunDir.xz + 1e-4) * 0.16;
+    float dens = cloud(p, 1.0), dens2 = cloud(p + sd, 0.0);
+    float cov = smoothstep(0.615, 0.652, dens), thick = smoothstep(0.67, 0.84, dens);
+    float lit = clamp(0.55 + (dens - dens2) * 4.5, 0.0, 1.0);
+    vec3 cc = mix(vec3(0.56, 0.6, 0.68) * 1.75, vec3(1.0, 0.985, 0.955) * 3.1, clamp(lit * (1.0 - 0.55 * thick) + (1.0 - thick) * 0.25, 0.0, 1.0));
     cc += vec3(1.0, 0.9, 0.72) * pow(s, 12.0) * (1.0 - thick) * 2.2;                  // thin cloud near the sun shines through
     cc = mix(c * 1.25 + vec3(0.25, 0.24, 0.22), cc, 0.3 + 0.7 * far);                  // lost in the haze low down
     c = mix(c, cc, cov * (0.25 + 0.75 * far) * 0.97);
@@ -2673,7 +2690,8 @@ void main(){
             const tier = f < 8 ? 0 : f < 18 ? 1 : 2, a = (tier === 0 ? f / 8 : tier === 1 ? (f - 8) / 10 : (f - 18) / 4) * TAU + r() * 0.45 + tier * 0.37;
             const up = tier === 0 ? 0.85 + r() * 0.55 : tier === 1 ? 0.2 + r() * 0.4 : -1.0 - r() * 0.4;
             const len = (tier === 0 ? 2.5 : tier === 1 ? 3.2 : 2.2) + r() * 0.8, wd = tier === 2 ? 0.7 : 1.15, droop = tier === 0 ? 0.2 : tier === 1 ? 0.3 : 0.1;
-            const tint = tier === 2 ? [1.25, 0.8, 0.4] : tier === 0 ? [1.0 + r() * 0.2, 1.2, 0.7] : [0.82 + r() * 0.2, 1.0, 0.68];
+            // (dusty greens, the young fronds paler, the old ones dark; the dead ones the brown of straw)
+            const tint = tier === 2 ? [0.95, 0.62, 0.32] : tier === 0 ? [0.66 + r() * 0.16, 0.84, 0.5] : [0.5 + r() * 0.16, 0.68, 0.44];
             const cx = Math.cos(a), cz = Math.sin(a);
             leaf.at(0, 0, 0).color(tint[0], tint[1], tint[2]);
             leaf.sheet(2, 9, (u, v) => {
@@ -4136,7 +4154,7 @@ void main(){
     // Smoke, dust and powder: a rounded body with a lit side, and an edge that frays as the puff ages.
     float sd = vK.z * 13.7, n = pn(p * 5.0 + sd) * 0.55 + pn(p * 11.0 - sd) * 0.3 + pn(p * 23.0 + sd * 2.0) * 0.15;
     float body = 1.0 - r, er = mix(0.08, 0.5, vK.y * vK.y);
-    float a = smoothstep(er, er + 0.3, body + (n - 0.5) * 0.7) * vCol.a;
+    float a = smoothstep(er, er + 0.3, body + (n - 0.5) * 0.7) * vCol.a * smoothstep(1.0, 0.7, r);      // (and nothing reaches the edge of its square)
     vec3 nrm = normalize(vec3(p * 2.2 + (n - 0.5) * 0.5, sqrt(max(0.05, 1.0 - r * r))));
     float lit = 0.62 + 0.5 * dot(nrm, uSunV) + (n - 0.5) * 0.25;
     gl_FragColor = vec4(sfOut(vCol.rgb * clamp(lit, 0.3, 1.25)) * a, a);
@@ -4147,9 +4165,10 @@ void main(){
     float a = pow(max(0.0, 1.0 - r), 2.2);
     gl_FragColor = vec4(sfOut(vCol.rgb * a * vCol.a), 0.0);
   } else {
-    // A chip or a shard: a small hard-edged sliver, tumbling.
-    if (abs(p.y) > 0.2 || abs(p.x) > 0.5) discard;
-    gl_FragColor = vec4(sfOut(vCol.rgb * (0.75 + 0.5 * p.x)), 1.0);
+    // A chip or a shard: a small broken piece, no two the same shape, with a lit face and a dark edge to it.
+    float sd = vK.z * 7.3, top = 0.2 * (0.45 + 0.9 * pn(vec2(p.x * 3.2 + sd, sd))), bot = 0.2 * (0.45 + 0.9 * pn(vec2(p.x * 2.6 - sd, sd + 4.0)));
+    if (p.y > top || p.y < -bot || abs(p.x) > 0.5 - 0.12 * pn(vec2(p.y * 9.0, sd))) discard;
+    gl_FragColor = vec4(sfOut(vCol.rgb * (p.y < -bot + 0.07 ? 0.5 : 0.85 + 0.4 * p.x)), 1.0);
   }
 }`,
       });
@@ -4225,10 +4244,14 @@ void main(){
     float hole = smoothstep(0.34, 0.2, r + rag * 0.5), soot = smoothstep(1.0, 0.25, r + rag);
     gl_FragColor = vec4(vec3(1.0 - max(hole * 0.88, soot * 0.42)), 1.0);
   } else {
-    // Dye that has landed: a ragged pool, darker at its rim where it dried last, with drops flung past it.
-    float rag = 0.15 * sin(a * 3.0 + vSeed) + 0.1 * sin(a * 7.0 - vSeed * 1.7) + 0.06 * sin(a * 13.0 + vSeed * 2.3);
+    // Dye that has landed: a ragged pool, darker at its rim where it dried last, with drops flung past it. No two are
+    // one shape: each has its own number of lobes, is drawn out its own way, and throws its drops its own way.
+    float s1 = fract(sin(vSeed * 12.9898) * 43758.5453), s2 = fract(sin(vSeed * 78.233 + 3.7) * 24634.633), s3 = fract(sin(vSeed * 39.346 + 9.1) * 31718.927);
+    float sa = s3 * 6.2832; vec2 sdr = vec2(cos(sa), sin(sa)); p += sdr * dot(p, sdr) * (s2 * 0.55 - 0.1);
+    a = atan(p.y, p.x); r = length(p) * 2.0;
+    float rag = (0.09 + 0.1 * s1) * sin(a * (2.0 + floor(s1 * 3.0)) + vSeed) + 0.09 * sin(a * (5.0 + floor(s2 * 4.0)) - vSeed * 1.7) + 0.05 * sin(a * (9.0 + floor(s3 * 6.0)) + vSeed * 2.3);
     float body = smoothstep(0.72, 0.6, r + rag), edge = smoothstep(0.5, 0.68, r + rag) * body;
-    float spoke = pow(max(0.0, sin(a * 4.0 + vSeed * 3.0)) * max(0.0, sin(a * 9.0 - vSeed)), 3.0);
+    float spoke = pow(max(0.0, sin(a * (3.0 + floor(s2 * 3.0)) + vSeed * 3.0)) * max(0.0, sin(a * (7.0 + floor(s1 * 5.0)) - vSeed)), 3.0);
     float drops = smoothstep(0.25, 0.6, spoke) * smoothstep(1.0, 0.86, r) * smoothstep(0.6, 0.75, r);
     float k = clamp(max(body * (0.72 + 0.28 * edge), drops * 0.8), 0.0, 1.0) * vTint.a;
     gl_FragColor = vec4(mix(vec3(1.0), vTint.rgb, k), 1.0);
@@ -4353,6 +4376,8 @@ void main(){
         emit(2, x, y + 1.0, z, 0, 0, 0, 7.5, 0.2, 18, 15, 10, 1, { drag: 0 });
         emit(2, x, y + 0.9, z, 0, 1.5, 0, 2.6, 0.34, 22, 17, 9, 1, { grow: 5, drag: 1 });          // the fireball's white heart
         for (let i = 0; i < 12; i++) emit(2, x + rnd(0.9), y + 0.5 + Math.random() * 1.2, z + rnd(0.9), rnd(4), 2 + Math.random() * 4, rnd(4), 1.2 + Math.random(), 0.45 + Math.random() * 0.45, 11, 4.6, 0.9, 1, { grow: 3, drag: 2.4 });
+        // (the fire does not go out at once: it rolls up, darkening, into the smoke)
+        for (let i = 0; i < 10; i++) emit(2, x + rnd(1.1), y + 0.7 + Math.random() * 1.4, z + rnd(1.1), rnd(1.6), 1.6 + Math.random() * 2.2, rnd(1.6), 1.5 + Math.random() * 0.9, 0.9 + Math.random() * 0.8, 6.5, 2.0, 0.35, 1, { grow: 1.6, drag: 1.6 });
         // Two: a skirt of dust along the ground, plumes of powder each in one colour, and what the blast broke.
         for (let i = 0; i < 20; i++) { const a = i / 20 * TAU + rnd(0.15), sp = 8 + Math.random() * 5; emit(0, x + Math.cos(a) * 0.6, y + 0.25, z + Math.sin(a) * 0.6, Math.cos(a) * sp, 0.6, Math.sin(a) * sp, 0.7, 1.5 + Math.random() * 0.6, 0.74, 0.68, 0.58, 0.55, { grow: 1.6, drag: 2.6 }); }
         for (let k = 0; k < 11; k++) {
@@ -4361,7 +4386,7 @@ void main(){
         }
         for (let i = 0; i < 12; i++) emit(0, x + rnd(1.2), y + 0.8 + Math.random() * 1.6, z + rnd(1.2), rnd(2.5), 2 + Math.random() * 3, rnd(2.5), 1.4 + Math.random(), 3.2 + Math.random() * 1.6, 0.17, 0.16, 0.15, 0.72, { grow: 1.2, drag: 1.1, grav: -0.5 });
         for (let i = 0; i < 40; i++) emit(1, x, y + 0.5, z, rnd(16), 4 + Math.random() * 15, rnd(16), 0.09, 0.5 + Math.random() * 0.7, 10, 5, 1.6, 1, { grav: 9, drag: 0.6 });
-        for (let i = 0; i < 34; i++) { const wood = i % 3; emit(3, x + rnd(0.6), y + 0.4, z + rnd(0.6), rnd(10), 4 + Math.random() * 10, rnd(10), 0.045 + Math.pow(Math.random(), 2.2) * 0.5, 2.6, wood ? 0.4 : 0.62, wood ? 0.27 : 0.36, wood ? 0.15 : 0.22, 1, { grav: 9.8, drag: 0.25, floor: y + 0.03, spin: rnd(14) }); }
+        for (let i = 0; i < 34; i++) { const wood = i % 3; emit(3, x + rnd(0.6), y + 0.4, z + rnd(0.6), rnd(10), 4 + Math.random() * 10, rnd(10), 0.05 + Math.pow(Math.random(), 2.2) * 0.2, 2.6, wood ? 0.4 : 0.62, wood ? 0.27 : 0.36, wood ? 0.15 : 0.22, 1, { grav: 9.8, drag: 0.25, floor: y + 0.03, spin: rnd(14) }); }
         // Three: what stays. Scorch where it stood, dye thrown across the floor and up the walls, smoke until the round is over.
         decal(x, y, z, 0, 1, 0, 5.5);
         for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, r2 = 1.5 + Math.random() * 6; splat(x + Math.cos(a) * r2, y, z + Math.sin(a) * r2, 0, 1, 0, 1.4 + Math.random() * 2.4, i % 3, 0.95); }

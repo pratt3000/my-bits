@@ -318,7 +318,8 @@
             const tier = f < 8 ? 0 : f < 18 ? 1 : 2, a = (tier === 0 ? f / 8 : tier === 1 ? (f - 8) / 10 : (f - 18) / 4) * TAU + r() * 0.45 + tier * 0.37;
             const up = tier === 0 ? 0.85 + r() * 0.55 : tier === 1 ? 0.2 + r() * 0.4 : -1.0 - r() * 0.4;
             const len = (tier === 0 ? 2.5 : tier === 1 ? 3.2 : 2.2) + r() * 0.8, wd = tier === 2 ? 0.7 : 1.15, droop = tier === 0 ? 0.2 : tier === 1 ? 0.3 : 0.1;
-            const tint = tier === 2 ? [1.25, 0.8, 0.4] : tier === 0 ? [1.0 + r() * 0.2, 1.2, 0.7] : [0.82 + r() * 0.2, 1.0, 0.68];
+            // (dusty greens, the young fronds paler, the old ones dark; the dead ones the brown of straw)
+            const tint = tier === 2 ? [0.95, 0.62, 0.32] : tier === 0 ? [0.66 + r() * 0.16, 0.84, 0.5] : [0.5 + r() * 0.16, 0.68, 0.44];
             const cx = Math.cos(a), cz = Math.sin(a);
             leaf.at(0, 0, 0).color(tint[0], tint[1], tint[2]);
             leaf.sheet(2, 9, (u, v) => {

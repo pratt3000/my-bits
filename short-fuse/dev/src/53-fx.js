@@ -43,7 +43,7 @@ void main(){
     // Smoke, dust and powder: a rounded body with a lit side, and an edge that frays as the puff ages.
     float sd = vK.z * 13.7, n = pn(p * 5.0 + sd) * 0.55 + pn(p * 11.0 - sd) * 0.3 + pn(p * 23.0 + sd * 2.0) * 0.15;
     float body = 1.0 - r, er = mix(0.08, 0.5, vK.y * vK.y);
-    float a = smoothstep(er, er + 0.3, body + (n - 0.5) * 0.7) * vCol.a;
+    float a = smoothstep(er, er + 0.3, body + (n - 0.5) * 0.7) * vCol.a * smoothstep(1.0, 0.7, r);      // (and nothing reaches the edge of its square)
     vec3 nrm = normalize(vec3(p * 2.2 + (n - 0.5) * 0.5, sqrt(max(0.05, 1.0 - r * r))));
     float lit = 0.62 + 0.5 * dot(nrm, uSunV) + (n - 0.5) * 0.25;
     gl_FragColor = vec4(sfOut(vCol.rgb * clamp(lit, 0.3, 1.25)) * a, a);
@@ -54,9 +54,10 @@ void main(){
     float a = pow(max(0.0, 1.0 - r), 2.2);
     gl_FragColor = vec4(sfOut(vCol.rgb * a * vCol.a), 0.0);
   } else {
-    // A chip or a shard: a small hard-edged sliver, tumbling.
-    if (abs(p.y) > 0.2 || abs(p.x) > 0.5) discard;
-    gl_FragColor = vec4(sfOut(vCol.rgb * (0.75 + 0.5 * p.x)), 1.0);
+    // A chip or a shard: a small broken piece, no two the same shape, with a lit face and a dark edge to it.
+    float sd = vK.z * 7.3, top = 0.2 * (0.45 + 0.9 * pn(vec2(p.x * 3.2 + sd, sd))), bot = 0.2 * (0.45 + 0.9 * pn(vec2(p.x * 2.6 - sd, sd + 4.0)));
+    if (p.y > top || p.y < -bot || abs(p.x) > 0.5 - 0.12 * pn(vec2(p.y * 9.0, sd))) discard;
+    gl_FragColor = vec4(sfOut(vCol.rgb * (p.y < -bot + 0.07 ? 0.5 : 0.85 + 0.4 * p.x)), 1.0);
   }
 }`,
       });
@@ -132,10 +133,14 @@ void main(){
     float hole = smoothstep(0.34, 0.2, r + rag * 0.5), soot = smoothstep(1.0, 0.25, r + rag);
     gl_FragColor = vec4(vec3(1.0 - max(hole * 0.88, soot * 0.42)), 1.0);
   } else {
-    // Dye that has landed: a ragged pool, darker at its rim where it dried last, with drops flung past it.
-    float rag = 0.15 * sin(a * 3.0 + vSeed) + 0.1 * sin(a * 7.0 - vSeed * 1.7) + 0.06 * sin(a * 13.0 + vSeed * 2.3);
+    // Dye that has landed: a ragged pool, darker at its rim where it dried last, with drops flung past it. No two are
+    // one shape: each has its own number of lobes, is drawn out its own way, and throws its drops its own way.
+    float s1 = fract(sin(vSeed * 12.9898) * 43758.5453), s2 = fract(sin(vSeed * 78.233 + 3.7) * 24634.633), s3 = fract(sin(vSeed * 39.346 + 9.1) * 31718.927);
+    float sa = s3 * 6.2832; vec2 sdr = vec2(cos(sa), sin(sa)); p += sdr * dot(p, sdr) * (s2 * 0.55 - 0.1);
+    a = atan(p.y, p.x); r = length(p) * 2.0;
+    float rag = (0.09 + 0.1 * s1) * sin(a * (2.0 + floor(s1 * 3.0)) + vSeed) + 0.09 * sin(a * (5.0 + floor(s2 * 4.0)) - vSeed * 1.7) + 0.05 * sin(a * (9.0 + floor(s3 * 6.0)) + vSeed * 2.3);
     float body = smoothstep(0.72, 0.6, r + rag), edge = smoothstep(0.5, 0.68, r + rag) * body;
-    float spoke = pow(max(0.0, sin(a * 4.0 + vSeed * 3.0)) * max(0.0, sin(a * 9.0 - vSeed)), 3.0);
+    float spoke = pow(max(0.0, sin(a * (3.0 + floor(s2 * 3.0)) + vSeed * 3.0)) * max(0.0, sin(a * (7.0 + floor(s1 * 5.0)) - vSeed)), 3.0);
     float drops = smoothstep(0.25, 0.6, spoke) * smoothstep(1.0, 0.86, r) * smoothstep(0.6, 0.75, r);
     float k = clamp(max(body * (0.72 + 0.28 * edge), drops * 0.8), 0.0, 1.0) * vTint.a;
     gl_FragColor = vec4(mix(vec3(1.0), vTint.rgb, k), 1.0);
@@ -260,6 +265,8 @@ void main(){
         emit(2, x, y + 1.0, z, 0, 0, 0, 7.5, 0.2, 18, 15, 10, 1, { drag: 0 });
         emit(2, x, y + 0.9, z, 0, 1.5, 0, 2.6, 0.34, 22, 17, 9, 1, { grow: 5, drag: 1 });          // the fireball's white heart
         for (let i = 0; i < 12; i++) emit(2, x + rnd(0.9), y + 0.5 + Math.random() * 1.2, z + rnd(0.9), rnd(4), 2 + Math.random() * 4, rnd(4), 1.2 + Math.random(), 0.45 + Math.random() * 0.45, 11, 4.6, 0.9, 1, { grow: 3, drag: 2.4 });
+        // (the fire does not go out at once: it rolls up, darkening, into the smoke)
+        for (let i = 0; i < 10; i++) emit(2, x + rnd(1.1), y + 0.7 + Math.random() * 1.4, z + rnd(1.1), rnd(1.6), 1.6 + Math.random() * 2.2, rnd(1.6), 1.5 + Math.random() * 0.9, 0.9 + Math.random() * 0.8, 6.5, 2.0, 0.35, 1, { grow: 1.6, drag: 1.6 });
         // Two: a skirt of dust along the ground, plumes of powder each in one colour, and what the blast broke.
         for (let i = 0; i < 20; i++) { const a = i / 20 * TAU + rnd(0.15), sp = 8 + Math.random() * 5; emit(0, x + Math.cos(a) * 0.6, y + 0.25, z + Math.sin(a) * 0.6, Math.cos(a) * sp, 0.6, Math.sin(a) * sp, 0.7, 1.5 + Math.random() * 0.6, 0.74, 0.68, 0.58, 0.55, { grow: 1.6, drag: 2.6 }); }
         for (let k = 0; k < 11; k++) {
@@ -268,7 +275,7 @@ void main(){
         }
         for (let i = 0; i < 12; i++) emit(0, x + rnd(1.2), y + 0.8 + Math.random() * 1.6, z + rnd(1.2), rnd(2.5), 2 + Math.random() * 3, rnd(2.5), 1.4 + Math.random(), 3.2 + Math.random() * 1.6, 0.17, 0.16, 0.15, 0.72, { grow: 1.2, drag: 1.1, grav: -0.5 });
         for (let i = 0; i < 40; i++) emit(1, x, y + 0.5, z, rnd(16), 4 + Math.random() * 15, rnd(16), 0.09, 0.5 + Math.random() * 0.7, 10, 5, 1.6, 1, { grav: 9, drag: 0.6 });
-        for (let i = 0; i < 34; i++) { const wood = i % 3; emit(3, x + rnd(0.6), y + 0.4, z + rnd(0.6), rnd(10), 4 + Math.random() * 10, rnd(10), 0.045 + Math.pow(Math.random(), 2.2) * 0.5, 2.6, wood ? 0.4 : 0.62, wood ? 0.27 : 0.36, wood ? 0.15 : 0.22, 1, { grav: 9.8, drag: 0.25, floor: y + 0.03, spin: rnd(14) }); }
+        for (let i = 0; i < 34; i++) { const wood = i % 3; emit(3, x + rnd(0.6), y + 0.4, z + rnd(0.6), rnd(10), 4 + Math.random() * 10, rnd(10), 0.05 + Math.pow(Math.random(), 2.2) * 0.2, 2.6, wood ? 0.4 : 0.62, wood ? 0.27 : 0.36, wood ? 0.15 : 0.22, 1, { grav: 9.8, drag: 0.25, floor: y + 0.03, spin: rnd(14) }); }
         // Three: what stays. Scorch where it stood, dye thrown across the floor and up the walls, smoke until the round is over.
         decal(x, y, z, 0, 1, 0, 5.5);
         for (let i = 0; i < 12; i++) { const a = Math.random() * TAU, r2 = 1.5 + Math.random() * 6; splat(x + Math.cos(a) * r2, y, z + Math.sin(a) * r2, 0, 1, 0, 1.4 + Math.random() * 2.4, i % 3, 0.95); }
