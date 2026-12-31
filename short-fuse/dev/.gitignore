@@ -2,3 +2,4 @@ harness/vendor/
 shots/
 *.log
 node_modules/
+__pycache__/
